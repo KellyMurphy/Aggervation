@@ -17,9 +17,3 @@ bug_reports/
 
 # Local settings, like the admin key (docker compose reads it)
 .env
-
-# Demon Sker font: personal-use licence forbids making it available to others, so it stays out of
-# this public repo. Put DEMON_SKER.ttf in src/aggervation/web/static/fonts/ locally (falls back to Georgia).
-basics/demon_sker.zip
-basics/DEMON_SKER.ttf
-src/aggervation/web/static/fonts/

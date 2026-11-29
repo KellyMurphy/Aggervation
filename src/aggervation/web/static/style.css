@@ -1,6 +1,6 @@
 @font-face {
-  font-family: "Demon Sker";
-  src: url("fonts/DEMON_SKER.ttf") format("truetype");
+  font-family: "Special Elite"; /* Google Fonts, Apache 2.0: see fonts/SpecialElite-LICENSE.txt */
+  src: url("fonts/SpecialElite-Regular.ttf") format("truetype");
   font-display: swap;
 }
 :root {
@@ -141,7 +141,7 @@ h2 { margin: 0; }
 .ring-select { fill: none; stroke: #fff; stroke-width: 5; pointer-events: none; }
 /* "Aggervation" across the middle of the board, as if burned into the wood */
 .board-title {
-  font-family: "Demon Sker", Georgia, serif; font-size: 105px; /* ~460 wide: fits inside the track */
+  font-family: "Special Elite", Georgia, serif; font-size: 72px; /* ~460 wide: fits inside the track */
   text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none;
   fill: #3b2210; fill-opacity: 0.85; stroke: #f3d9b1; stroke-opacity: 0.35; stroke-width: 1.5;
   paint-order: stroke;
@@ -240,7 +240,7 @@ h2 { margin: 0; }
              congrats-out 0.6s ease-in 4.8s forwards;
 }
 .congrats-big {
-  font-family: "Demon Sker", "Segoe UI", system-ui, sans-serif;
+  font-family: "Special Elite", "Segoe UI", system-ui, sans-serif;
   font-size: clamp(2rem, 6vw, 4.5rem); line-height: 1.1;
   color: #fff; text-shadow: 0 0 12px var(--win), 0 3px 0 var(--win2);
 }
@@ -376,7 +376,7 @@ h2 { margin: 0; }
   filter: drop-shadow(3px 5px 3px #0007); pointer-events: none;
 }
 :root[data-theme="gameday"] .card-panel .title, :root[data-theme="gameday"] #home .title {
-  font-family: "Demon Sker", Georgia, serif; font-size: 2.3em; letter-spacing: 0.02em;
+  font-family: "Special Elite", Georgia, serif; font-size: 2.3em; letter-spacing: 0.02em;
   color: #c0392b; text-shadow: 2px 2px 0 #f7b928;
 }
 :root[data-theme="gameday"] .card-panel h2 { font-family: var(--hand); }
