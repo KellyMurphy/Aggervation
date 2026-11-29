@@ -1,0 +1,606 @@
+// Aggravation admin portal: list games and bug reports, watch a game live, or step through a
+// report's game from the first deal. Both use the same viewer: the game's history (every hand
+// dealt, every card played, every fold, with a snapshot of the pegs) is turned into "frames".
+
+const COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
+const HEX = { RED: "#ed1c24", GREEN: "#009d48", BLUE: "#034ea2", YELLOW: "#ffd400" };
+const SUIT = { S: "♠", H: "♥", D: "♦", C: "♣" };
+const ZONE = { b: "base", t: "track", h: "home" };
+const SVGNS = "http://www.w3.org/2000/svg";
+const HOLE_R = 15, PEG_R = 12, RING_R = 21;
+const REFRESH_MS = 5000;
+
+const $ = (id) => document.getElementById(id);
+const title = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : "");
+const key = (color, num) => `${color}:${num}`;
+const label = (card) => card.slice(0, -1) + (SUIT[card.slice(-1)] || "?");
+const isRed = (card) => "HD".includes(card.slice(-1));
+
+function lighten(hex, amount = 0.4) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * amount));
+  return `rgb(${ch.join(",")})`;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+let adminKey = sessionStorage.aggAdminKey || "";
+let layout = null;
+let refreshTimer = null;
+let statuses = ["Reported", "Reviewed+Bug", "Reviewed-Closed"]; // replaced by the server's list
+let closedStatuses = ["Reviewed-Closed"];
+let reportRows = []; // the last list of bug reports, filtered on the page
+
+// ---------- Talking to the server ----------
+
+async function api(path, method = "GET", body = undefined) {
+  const headers = { "X-Admin-Key": adminKey };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401) { signOut("That admin key isn't right"); throw new Error("unauthorized"); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Error ${r.status}`);
+  return r.json();
+}
+
+function showScreen(name) {
+  for (const id of ["login", "lists", "viewer"]) $(id).classList.toggle("hidden", id !== name);
+}
+
+// ---------- Signing in ----------
+
+async function signIn() {
+  adminKey = $("key").value.trim();
+  if (!adminKey) return;
+  try {
+    await api("/api/check");
+  } catch { return; }
+  sessionStorage.aggAdminKey = adminKey;
+  $("login-error").textContent = "";
+  await loadStatuses();
+  openLists();
+}
+
+function signOut(message = "") {
+  adminKey = "";
+  delete sessionStorage.aggAdminKey;
+  closeViewer();
+  clearInterval(refreshTimer);
+  showScreen("login");
+  $("login-error").textContent = message;
+  $("key").focus();
+}
+
+$("sign-in").onclick = signIn;
+$("key").addEventListener("keydown", (e) => { if (e.key === "Enter") signIn(); });
+$("sign-out").onclick = () => signOut();
+
+// ---------- Lists: games in progress, bug reports ----------
+
+function openLists() {
+  closeViewer();
+  showScreen("lists");
+  history.replaceState(null, "", "/");
+  refreshLists();
+  clearInterval(refreshTimer);
+  refreshTimer = setInterval(refreshLists, REFRESH_MS);
+}
+
+function ago(seconds) {
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ago`;
+}
+
+function playersCell(seats) {
+  const td = el("td");
+  for (const c of COLORS) {
+    const s = seats[c];
+    const who = el("div", "who" + (s.kind === "human" && !s.connected ? " away" : ""));
+    const dot = el("span", "dot");
+    dot.style.background = HEX[c];
+    who.appendChild(dot);
+    who.appendChild(document.createTextNode(
+      s.kind === "empty" ? "(empty)" : s.kind === "computer" ? "Computer" : s.name + (s.connected ? "" : " (away)")));
+    td.appendChild(who);
+  }
+  return td;
+}
+
+async function refreshLists() {
+  try {
+    const [{ rooms }, { reports }] = await Promise.all([api("/api/rooms"), api("/api/reports")]);
+    $("lists-error").textContent = "";
+    const tbody = $("rooms");
+    tbody.innerHTML = "";
+    for (const r of rooms) {
+      const tr = el("tr");
+      tr.appendChild(el("td", "mono", r.code));
+      tr.appendChild(playersCell(r.seats));
+      const status = r.phase === "lobby" ? "Waiting room"
+        : r.phase === "over" ? `Over - ${r.winners.map(title).join(" & ")} won`
+        : `Deal ${r.deal}, hand ${r.hand}`;
+      tr.appendChild(el("td", "", `${status}\n${r.people} connected`)).style.whiteSpace = "pre-line";
+      tr.appendChild(el("td", "", String(r.plays)));
+      tr.appendChild(el("td", "", ago(r.idle_seconds)));
+      tr.onclick = () => openLive(r.code);
+      tbody.appendChild(tr);
+    }
+    $("room-count").textContent = rooms.length ? `(${rooms.length})` : "";
+    $("no-rooms").classList.toggle("hidden", rooms.length > 0);
+
+    reportRows = reports;
+    renderReports();
+  } catch (e) {
+    if (e.message !== "unauthorized") $("lists-error").textContent = `Couldn't load: ${e.message}`;
+  }
+}
+
+function statusChip(status) {
+  const cls = status === "Reported" ? "s-reported" : closedStatuses.includes(status) ? "s-closed" : "s-bug";
+  return el("span", `status ${cls}`, status);
+}
+
+// The bug report list, filtered by status and (optionally) without the closed ones.
+function renderReports() {
+  const want = $("status-filter").value, hideClosed = $("hide-closed").checked;
+  const shown = reportRows.filter((r) => (!want || r.status === want) && !(hideClosed && r.closed));
+  const rbody = $("reports");
+  rbody.innerHTML = "";
+  for (const r of shown) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", (r.time || "").replace("T", " ").replace("Z", " UTC")));
+    tr.appendChild(el("td", "mono", r.code || ""));
+    const from = r.reporter ? `${r.reporter.name}${r.reporter.seat ? ` (${title(r.reporter.seat)})` : ""}` : "";
+    tr.appendChild(el("td", "", from));
+    const desc = el("td", "desc", r.description);
+    if (r.comment) desc.appendChild(el("div", "comment", `Comment: ${r.comment}`));
+    tr.appendChild(desc);
+    const st = el("td");
+    st.appendChild(statusChip(r.status));
+    tr.appendChild(st);
+    tr.appendChild(el("td", "", String(r.plays)));
+    tr.onclick = () => openReport(r.id);
+    rbody.appendChild(tr);
+  }
+  const hidden = reportRows.length - shown.length;
+  $("report-count").textContent = reportRows.length
+    ? `(${shown.length}${hidden ? ` shown, ${hidden} filtered out` : ""})` : "";
+  const none = $("no-reports");
+  none.textContent = reportRows.length ? "No reports match the filter." : "No bug reports yet.";
+  none.classList.toggle("hidden", shown.length > 0);
+}
+
+function fillStatusOptions() {
+  const filter = $("status-filter"), pick = $("review-status");
+  filter.innerHTML = '<option value="">All</option>';
+  pick.innerHTML = "";
+  for (const s of statuses) {
+    filter.appendChild(Object.assign(el("option", "", s), { value: s }));
+    pick.appendChild(Object.assign(el("option", "", s), { value: s }));
+  }
+  // The filter is remembered between visits.
+  filter.value = statuses.includes(localStorage.aggReportStatus) ? localStorage.aggReportStatus : "";
+  $("hide-closed").checked = localStorage.aggHideClosed !== "0";
+}
+
+$("status-filter").onchange = (e) => { localStorage.aggReportStatus = e.target.value; renderReports(); };
+$("hide-closed").onchange = (e) => { localStorage.aggHideClosed = e.target.checked ? "1" : "0"; renderReports(); };
+
+async function loadStatuses() {
+  try {
+    const r = await api("/api/statuses");
+    statuses = r.statuses;
+    closedStatuses = r.closed;
+  } catch { /* keep the built-in list */ }
+  fillStatusOptions();
+}
+
+// ---------- Turning a game's history into frames ----------
+
+function parsePegs(snapshot, order) {
+  // 'b0' / 't37' / 'h2', '*' = blocking; players in order, pegs 1-4.
+  return snapshot.map((s, i) => {
+    const m = /^([bth])(\d+)(\*?)$/.exec(s) || ["", "b", "0", ""];
+    return { color: order[Math.floor(i / 4)], num: i % 4, zone: ZONE[m[1]], index: +m[2], blocking: !!m[3] };
+  });
+}
+
+function finalPegs(game) {
+  return game.players.flatMap((p) => p.pegs.map((g, num) => ({
+    color: p.color, num, zone: g.zone, index: g.index, blocking: g.blocking })));
+}
+
+function describe(e) {
+  switch (e.event) {
+    case "deal": return `Deal ${e.deal}, hand ${e.hand}: ${title(e.dealer)} deals`;
+    case "play": return e.text;
+    case "skipped": return `${e.color} was skipped and laid ${label(e.card)}`;
+    case "fold": return `${e.color} can't play and folds (${e.cards.map(label).join(" ") || "no cards"})`;
+    case "win": return `${e.winners.join(" & ")} WIN!`;
+    default: return e.event;
+  }
+}
+
+function buildFrames(game) {
+  const order = game.players.map((p) => p.color);
+  const events = game.history || [];
+  const anySnapshot = events.some((e) => e.pegs);
+  const fallback = finalPegs(game);
+  const frames = [];
+  let hands = {}, played = {}, folded = [], pegs = null, dealer = null, deal = 0, hand = 0;
+  const copy = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [...v]]));
+  events.forEach((e, i) => {
+    let moved = [];
+    if (e.event === "deal") {
+      hands = copy(e.hands);
+      played = Object.fromEntries(order.map((c) => [c, []]));
+      folded = [];
+      ({ dealer, deal, hand } = e);
+    } else if (e.event === "play" || e.event === "skipped") {
+      const h = hands[e.color] || [];
+      const at = h.indexOf(e.card);
+      if (at >= 0) h.splice(at, 1);
+      (played[e.color] ||= []).push(e.card);
+      moved = (e.moved || []).map(([c, n]) => key(c, n));
+    } else if (e.event === "fold") {
+      hands[e.color] = [];
+      folded = [...folded, e.color];
+    }
+    if (e.pegs) pegs = parsePegs(e.pegs, order);
+    frames.push({
+      i, event: e, text: describe(e), hands: copy(hands), played: copy(played), folded,
+      pegs: pegs || fallback, dealer, deal, hand, moved,
+      justPlayed: e.event === "play" || e.event === "skipped" ? e.color : null,
+    });
+  });
+  // Whose turn comes next: the player in the next play / fold, or (at the end) the game's current player.
+  frames.forEach((f, i) => {
+    const n = events[i + 1];
+    f.next = n ? (n.color || null) : (game.players[game.current_idx] || {}).color;
+  });
+  return { frames, anySnapshot };
+}
+
+// ---------- The viewer ----------
+
+const view = {
+  mode: null,       // "live" or "report"
+  code: null,
+  frames: [],
+  idx: 0,
+  seats: null,      // {color: {kind, name, connected}}
+  laid: null,       // live: card the current player has laid but not yet played
+  ws: null,
+  game: null,
+  over: false,
+};
+
+function closeViewer() {
+  if (view.ws) { const ws = view.ws; view.ws = null; ws.close(); }
+  view.mode = null;
+}
+
+$("back").onclick = openLists;
+
+function startViewer(mode) {
+  closeViewer();
+  clearInterval(refreshTimer);
+  view.mode = mode;
+  view.frames = [];
+  view.idx = 0;
+  view.laid = null;
+  $("events").innerHTML = "";
+  $("view-note").classList.add("hidden");
+  $("follow-row").classList.toggle("hidden", mode !== "live");
+  $("review").classList.add("hidden");
+  view.reportId = null;
+  $("follow").checked = true;
+  showScreen("viewer");
+  buildBoard();
+}
+
+function setGame(game, keepPlace) {
+  view.game = game;
+  const atEnd = view.idx >= view.frames.length - 1;
+  const { frames, anySnapshot } = game ? buildFrames(game) : { frames: [], anySnapshot: true };
+  const grew = frames.length !== view.frames.length;
+  view.frames = frames;
+  if (!keepPlace) view.idx = frames.length - 1;
+  else if (view.mode === "live" && $("follow").checked && (atEnd || grew)) view.idx = frames.length - 1;
+  view.idx = Math.max(0, Math.min(view.idx, frames.length - 1));
+  const note = $("view-note");
+  if (!game) { note.textContent = "No game had started yet."; note.classList.remove("hidden"); }
+  else if (!anySnapshot && frames.length) {
+    note.textContent = "This game was saved before board snapshots were kept: the board shows where the pegs ended up.";
+    note.classList.remove("hidden");
+  }
+  if (grew || !keepPlace) buildEventList();
+  renderFrame();
+}
+
+// Live: watch a game as it's played (every hand face up), with its history to step back through.
+function openLive(code) {
+  startViewer("live");
+  view.code = code;
+  history.replaceState(null, "", `/#live/${code}`);
+  $("view-title").textContent = `Game ${code}`;
+  $("view-sub").textContent = "Connecting...";
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/${code}`);
+  view.ws = ws;
+  let first = true;
+  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", key: adminKey }));
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "error") { $("view-sub").textContent = msg.message; return; }
+    if (msg.type !== "admin_state") return;
+    const s = msg.summary;
+    view.seats = s.seats;
+    view.laid = msg.laid;
+    const status = s.phase === "lobby" ? "In the waiting room"
+      : s.phase === "over" ? `Game over - ${s.winners.map(title).join(" & ")} won`
+      : `Live - deal ${s.deal}, hand ${s.hand}${msg.reviewing ? " (looking over the last hand)" : ""}`;
+    $("view-sub").textContent = `${status} · ${s.people} connected · partners ${s.partners ? "on" : "off"}`;
+    setGame(msg.game, !first);
+    first = false;
+  };
+  ws.onclose = () => {
+    if (view.ws === ws) { view.ws = null; $("view-sub").textContent += " · disconnected (the game may have ended)"; }
+  };
+}
+
+// A bug report: what they said, and their game from the first deal to the moment they reported it.
+async function openReport(id) {
+  startViewer("report");
+  history.replaceState(null, "", `/#report/${id}`);
+  $("view-title").textContent = "Bug report";
+  $("view-sub").textContent = "Loading...";
+  let r;
+  try { r = await api(`/api/reports/${encodeURIComponent(id)}`); }
+  catch (e) { $("view-sub").textContent = `Couldn't load the report: ${e.message}`; return; }
+  if (view.mode !== "report") return;
+  view.seats = r.room && r.room.seats;
+  view.reportId = r.id;
+  showReview(r.review);
+  const who = r.reporter ? `${r.reporter.name}${r.reporter.seat ? ` (${title(r.reporter.seat)})` : ""}` : "someone";
+  $("view-title").textContent = `Bug report - game ${r.code}`;
+  const lines = [
+    `"${r.description}"`,
+    `From ${who} at ${(r.time || "").replace("T", " ").replace("Z", " UTC")} · ${r.id}`,
+  ];
+  if (r.client && r.client.error) lines.push(`Error on their screen: ${r.client.error}`);
+  if (r.client && r.client.selection && r.client.selection.msg) lines.push(`Their prompt: ${r.client.selection.msg}`);
+  $("view-sub").textContent = lines.join("\n");
+  view.laid = r.room && r.room.laid !== null && r.room.laid !== undefined && r.game
+    ? { color: r.game.players[r.game.current_idx].color, card: r.game.players[r.game.current_idx].hand[r.room.laid] }
+    : null;
+  setGame(r.game, false); // starts at the moment they reported it
+}
+
+// ---------- Reviewing a report: status and comment ----------
+
+function showReview(review) {
+  $("review").classList.remove("hidden");
+  $("review-status").value = review.status;
+  $("review-comment").value = review.comment || "";
+  $("review-note").textContent = review.time ? `Last saved ${review.time.replace("T", " ").replace("Z", " UTC")}` : "Not reviewed yet";
+  const earlier = review.history.slice(0, -1).reverse();
+  const list = $("review-history");
+  list.innerHTML = "";
+  for (const h of earlier) {
+    list.appendChild(el("li", "", `${h.time.replace("T", " ").replace("Z", " UTC")}: ${h.status}${h.comment ? ` - ${h.comment}` : ""}`));
+  }
+  $("review-history-box").classList.toggle("hidden", earlier.length === 0);
+}
+
+async function saveReview() {
+  if (view.mode !== "report" || !view.reportId) return;
+  const id = view.reportId;
+  $("review-save").disabled = true;
+  $("review-note").textContent = "Saving...";
+  try {
+    const review = await api(`/api/reports/${encodeURIComponent(id)}/review`, "PUT", {
+      status: $("review-status").value,
+      comment: $("review-comment").value,
+    });
+    if (view.reportId === id) { showReview(review); $("review-note").textContent = "Saved"; }
+  } catch (e) {
+    $("review-note").textContent = `Couldn't save: ${e.message}`;
+  } finally {
+    $("review-save").disabled = false;
+  }
+}
+$("review-save").onclick = saveReview;
+$("review-comment").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) saveReview(); // Ctrl+Enter saves
+});
+
+function buildEventList() {
+  const list = $("events");
+  list.innerHTML = "";
+  view.frames.forEach((f, i) => {
+    const li = el("li", f.event.event === "deal" ? "deal" : "");
+    li.appendChild(el("span", "n", String(i + 1)));
+    li.appendChild(el("span", "", f.text));
+    li.onclick = () => go(i);
+    list.appendChild(li);
+  });
+}
+
+function go(i) {
+  if (!view.frames.length) return;
+  view.idx = Math.max(0, Math.min(i, view.frames.length - 1));
+  if (view.mode === "live") $("follow").checked = view.idx === view.frames.length - 1;
+  renderFrame();
+}
+
+function dealIndexes() {
+  return view.frames.map((f, i) => (f.event.event === "deal" ? i : -1)).filter((i) => i >= 0);
+}
+
+$("first").onclick = () => go(0);
+$("last").onclick = () => go(view.frames.length - 1);
+$("prev").onclick = () => go(view.idx - 1);
+$("next").onclick = () => go(view.idx + 1);
+$("prev-deal").onclick = () => go([...dealIndexes()].reverse().find((i) => i < view.idx) ?? 0);
+$("next-deal").onclick = () => go(dealIndexes().find((i) => i > view.idx) ?? view.frames.length - 1);
+$("scrub").oninput = (e) => go(+e.target.value);
+$("follow").onchange = (e) => { if (e.target.checked) go(view.frames.length - 1); };
+
+document.addEventListener("keydown", (e) => {
+  // Typing a comment or picking a status shouldn't step through the game.
+  if (!view.mode || ["TEXTAREA", "SELECT"].includes(e.target.tagName)
+      || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
+  const moves = { ArrowLeft: -1, ArrowRight: 1 };
+  if (e.key in moves) { go(view.idx + moves[e.key]); e.preventDefault(); }
+  else if (e.key === "Home") { go(0); e.preventDefault(); }
+  else if (e.key === "End") { go(view.frames.length - 1); e.preventDefault(); }
+  else if (e.key === "PageUp") { $("prev-deal").click(); e.preventDefault(); }
+  else if (e.key === "PageDown") { $("next-deal").click(); e.preventDefault(); }
+  else if (e.key === "Escape") openLists();
+});
+
+function cardEl(card, extra = "") {
+  return el("span", `card ${isRed(card) ? "red" : ""} ${extra}`, label(card));
+}
+
+function renderFrame() {
+  const frames = view.frames, f = frames[view.idx];
+  const n = frames.length;
+  $("scrub").max = Math.max(0, n - 1);
+  $("scrub").value = view.idx;
+  for (const id of ["first", "prev", "prev-deal"]) $(id).disabled = view.idx <= 0;
+  for (const id of ["last", "next", "next-deal"]) $(id).disabled = view.idx >= n - 1;
+  const atEnd = view.idx === n - 1;
+
+  if (!f) {
+    $("step-info").textContent = "";
+    $("step-text").textContent = "";
+    $("seats").innerHTML = "";
+    drawPegs(view.game ? finalPegs(view.game) : [], new Set());
+    return;
+  }
+  const plays = frames.slice(0, view.idx + 1).filter((x) => x.event.event === "play" || x.event.event === "skipped").length;
+  const totalPlays = frames.filter((x) => x.event.event === "play" || x.event.event === "skipped").length;
+  $("step-info").textContent =
+    `Step ${view.idx + 1} of ${n} · play ${plays} of ${totalPlays} · deal ${f.deal}, hand ${f.hand} · dealer ${title(f.dealer)}` +
+    (atEnd ? (view.mode === "live" ? " · latest" : " · when reported") : "");
+  $("step-text").textContent = f.text;
+  $("step-text").style.color = f.justPlayed ? lighten(HEX[f.justPlayed], 0.35) : "";
+
+  // Seats: every hand face up, what's been played this hand, who's next.
+  const seats = $("seats");
+  seats.innerHTML = "";
+  for (const c of COLORS) {
+    const div = el("div", "seat" + (f.next === c ? " next" : ""));
+    div.style.setProperty("--seat", HEX[c]);
+    div.style.setProperty("--seat-text", lighten(HEX[c]));
+    const s = view.seats && view.seats[c];
+    const name = s ? (s.kind === "computer" ? "Computer" : s.name || "(empty)") : "";
+    div.appendChild(el("div", "name", `${title(c)}${name ? `: ${name}` : ""}`));
+    const tags = [];
+    if (f.dealer === c) tags.push("dealer");
+    if (f.folded.includes(c)) tags.push("folded");
+    if (f.next === c) tags.push("plays next");
+    if (s && s.kind === "human" && s.connected === false) tags.push("away");
+    if (tags.length) div.appendChild(el("div", "tags", tags.join(" · ")));
+
+    const laidHere = atEnd && view.laid && view.laid.color === c ? view.laid.card : null;
+    const hand = el("div", "row");
+    hand.appendChild(el("span", "lbl", "Hand"));
+    const held = [...(f.hands[c] || [])];
+    for (const card of held) hand.appendChild(cardEl(card, card === laidHere ? "laid" : ""));
+    if (!held.length) hand.appendChild(el("span", "hint", "-"));
+    div.appendChild(hand);
+
+    const played = el("div", "row");
+    played.appendChild(el("span", "lbl", "Played"));
+    const laid = f.played[c] || [];
+    laid.forEach((card, k) => played.appendChild(cardEl(card, f.justPlayed === c && k === laid.length - 1 ? "just" : "")));
+    if (!laid.length) played.appendChild(el("span", "hint", "-"));
+    div.appendChild(played);
+    if (laidHere) div.appendChild(el("div", "tags", `Laid ${label(laidHere)} - choosing a move`));
+    seats.appendChild(div);
+  }
+
+  // Event list: highlight this step, dim what's still to come.
+  const items = $("events").children;
+  for (let i = 0; i < items.length; i++) {
+    items[i].classList.toggle("now", i === view.idx);
+    items[i].classList.toggle("after", i > view.idx);
+  }
+  const cur = items[view.idx];
+  if (cur) cur.scrollIntoView({ block: "nearest" });
+
+  drawPegs(f.pegs, new Set(f.moved));
+}
+
+// ---------- Board ----------
+
+const board = $("board");
+let gPegs = null;
+
+function svg(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function buildBoard() {
+  if (gPegs) return;
+  const [w, h] = layout.viewbox;
+  board.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  board.innerHTML = "";
+  svg("circle", { cx: w / 2, cy: h / 2, r: Math.min(w, h) / 2, fill: "#c49a6c" }, board);
+  svg("polygon", { points: layout.track.map(([x, y]) => `${x},${y}`).join(" "), class: "track-line" }, board);
+  const starts = {};
+  for (const c of COLORS) starts[layout.players[c].start_index] = c;
+  layout.track.forEach(([x, y], i) => {
+    if (starts[i]) svg("circle", { cx: x, cy: y, r: HOLE_R + 3, fill: HEX[starts[i]], stroke: "#fff", "stroke-width": 2 }, board);
+    else svg("circle", { cx: x, cy: y, r: HOLE_R, class: "hole" }, board);
+  });
+  for (const c of COLORS) {
+    for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 2 }, board);
+    for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 3 }, board);
+  }
+  gPegs = svg("g", {}, board);
+}
+
+function holeXY(color, zone, index) {
+  if (zone === "track") return layout.track[index];
+  return layout.players[color][zone][index];
+}
+
+function drawPegs(pegs, moved) {
+  gPegs.innerHTML = "";
+  for (const p of pegs) {
+    const xy = holeXY(p.color, p.zone, p.index);
+    if (!xy) continue;
+    const [x, y] = xy;
+    if (moved.has(key(p.color, p.num))) svg("circle", { cx: x, cy: y, r: RING_R + 5, class: "ring-last", stroke: HEX[p.color] }, gPegs);
+    const peg = svg("circle", { cx: x, cy: y, r: PEG_R, fill: HEX[p.color], class: "peg" }, gPegs);
+    if (p.blocking) { peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5); }
+    svg("circle", { cx: x - 4, cy: y - 4, r: 3, fill: "#fff" }, gPegs);
+    const t = svg("title", {}, peg);
+    t.textContent = `${title(p.color)} peg ${p.num + 1}`;
+  }
+}
+
+// ---------- Start ----------
+
+(async function init() {
+  layout = await (await fetch("/api/layout")).json();
+  if (!adminKey) return signOut();
+  try { await api("/api/check"); } catch { return; }
+  await loadStatuses();
+  const m = location.hash.match(/^#(live|report)\/(.+)$/);
+  if (m && m[1] === "live") return openLive(decodeURIComponent(m[2]));
+  if (m && m[1] === "report") return openReport(decodeURIComponent(m[2]));
+  openLists();
+})();

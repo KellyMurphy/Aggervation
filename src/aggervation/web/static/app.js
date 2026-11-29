@@ -26,6 +26,8 @@ let code = null;
 let lastSeq = null;
 let sel = freshSel();
 let boardBuilt = false;
+let reviewEnds = 0;  // when the pause to look over the last hand's cards ends (ms)
+let reviewTimer = null;
 
 function freshSel(msg = "") {
   // seven: the server's answer for a 7 being chosen (board so far + what can happen next).
@@ -116,6 +118,8 @@ function connect() {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") onState(msg);
     else if (msg.type === "seven") onSeven(msg);
+    else if (msg.type === "export") onExport(msg);
+    else if (msg.type === "reported") setReportNote(`Thanks! Your report was saved (${msg.id}).`);
     else if (msg.type === "error") {
       if (msg.fatal) leaveRoom(msg.message);
       else { sel = freshSel(); showError(msg.message); if (state) render(); }
@@ -139,7 +143,15 @@ function onSeven(m) {
   render();
 }
 
+let pageVersion = null; // the server's version when this page loaded
+
 function onState(s) {
+  const prevSeq = lastSeq;
+  // The server was updated since this page loaded: reload to get the new page (you keep your seat).
+  if (s.version) {
+    if (pageVersion === null) pageVersion = s.version;
+    else if (s.version !== pageVersion) { location.reload(); return; }
+  }
   state = s;
   const seq = s.game ? s.game.turn_seq : null;
   if (seq !== lastSeq) {
@@ -147,7 +159,31 @@ function onState(s) {
     lastSeq = seq;
     clearErrors();
   }
+  // Show the play that just happened (not old ones, e.g. after a refresh or reconnect).
+  if (prevSeq !== null && seq === prevSeq + 1 && s.game && s.game.paths && s.game.paths.length) {
+    startMoveAnimation(s.game.paths);
+  }
+  const review = s.game && s.game.review;
+  reviewEnds = review ? Date.now() + review.seconds * 1000 : 0;
+  clearInterval(reviewTimer);
+  if (review) reviewTimer = setInterval(() => { if (state) render(); }, 500);
   render();
+}
+
+// The card I laid this turn. Card laid is card played: once laid it's mine to play, so
+// the selection always comes back to it (after Esc, an error, or a page refresh).
+function myLaid() {
+  const g = state.game;
+  return g && g.laid && g.laid.color === state.you.seat ? g.laid.index : null;
+}
+
+function syncLaid() {
+  const laid = myLaid();
+  if (laid === null || !myTurn() || sel.card === laid) return;
+  sel = freshSel(sel.msg);
+  sel.card = laid;
+  if (cardRank() === "7") requestSeven([]);
+  sel.msg = promptFor();
 }
 
 // ---------- Rendering ----------
@@ -217,6 +253,7 @@ function renderLobby() {
   $("lobby-note").textContent = s.you.host
     ? (empty ? `Start when everyone's here. ${empty} empty seat${empty > 1 ? "s" : ""} will be played by the computer.` : "Everyone's seated - start when ready.")
     : "Waiting for the host to start the game...";
+  showHostTools();
   $("watchers").textContent = s.watchers.length ? `Watching: ${s.watchers.join(", ")}` : "";
 }
 
@@ -233,9 +270,72 @@ $("copy-link").onclick = async () => {
   }
 };
 
+// ---------- Reporting a problem (anyone) ----------
+
+function setReportNote(text) {
+  for (const el of document.querySelectorAll(".report-note")) el.textContent = text;
+}
+
+for (const b of document.querySelectorAll(".report-bug")) {
+  b.onclick = () => {
+    const text = window.prompt("What went wrong? Describe what you saw and what you expected. " +
+      "The whole game is saved along with it so it can be looked into.");
+    if (!text || !text.trim()) return;
+    const g = state && state.game;
+    // What this page knew at the time, in case it differs from the server.
+    const client = {
+      phase: state && state.phase,
+      seat: state && state.you.seat,
+      turn_seq: g ? g.turn_seq : null,
+      hand: g ? g.hand.map((c) => c.label) : null,
+      laid: g ? g.laid : null,
+      selection: { card: sel.card, swapFrom: sel.swapFrom, splitPeg: sel.splitPeg,
+        segments: sel.seven ? sel.seven.segments : null, msg: sel.msg, pending: sel.pending },
+      error: $("table-error").textContent || $("lobby-error").textContent || null,
+      seats: layout && g ? Object.fromEntries(COLORS.map((c) => {
+        const side = sideOf(c), r = $(`seat-${side}`).getBoundingClientRect();
+        return [c, `${side} ${Math.round(r.width)}x${Math.round(r.height)}`];
+      })) : null,
+      browser: navigator.userAgent,
+      screen: `${window.innerWidth}x${window.innerHeight}`,
+    };
+    send({ type: "report", description: text.trim(), client });
+    setReportNote("Sending report...");
+  };
+}
+
+// ---------- Host troubleshooting: copy / restore the whole game ----------
+
+function showHostTools() {
+  for (const el of document.querySelectorAll(".host-only")) el.classList.toggle("hidden", !state.you.host);
+}
+
+$("copy-state").onclick = () => send({ type: "export" });
+
+async function onExport(msg) {
+  const text = JSON.stringify(msg.state);
+  try {
+    await navigator.clipboard.writeText(text);
+    $("state-note").textContent = "Game state copied to the clipboard";
+  } catch {
+    window.prompt("Copy this game state:", text);
+  }
+}
+
+for (const b of document.querySelectorAll(".restore-state")) {
+  b.onclick = () => {
+    const text = window.prompt("Paste a copied game state. This replaces the current game for everyone.");
+    if (!text || !text.trim()) return;
+    let data;
+    try { data = JSON.parse(text); } catch { return showError("That isn't a copied game state"); }
+    send({ type: "restore", state: data });
+    if ($("state-note")) $("state-note").textContent = "";
+  };
+}
+
 function myTurn() {
   const g = state.game;
-  return state.phase === "playing" && g && state.you.seat === g.current;
+  return state.phase === "playing" && g && !g.review && state.you.seat === g.current;
 }
 
 function seatName(color) {
@@ -247,50 +347,42 @@ function seatName(color) {
 function renderTable() {
   const s = state, g = s.game;
   if (!boardBuilt) buildBoard();
+  // First, so the board below knows a laid card is selected (its pegs become clickable at once).
+  syncLaid();
   applyRotation();
   drawPieces();
   $("table-code").textContent = s.code;
+  showHostTools();
   document.documentElement.style.setProperty("--me", s.you.seat ? HEX[s.you.seat] : "#fff");
 
   // Turn line
   let turn;
   if (s.phase === "over") turn = "Game over";
+  else if (g.review) {
+    const secs = Math.max(0, Math.ceil((reviewEnds - Date.now()) / 1000));
+    turn = `Hand over - next hand in ${secs}s`;
+  }
   else if (myTurn()) turn = "Your turn";
   else {
     const seat = s.seats[g.current];
     turn = `${seatName(g.current)}'s turn` + (seat.kind === "computer" ? " (computer)" : "") +
       (seat.kind === "human" && !seat.connected ? " (disconnected)" : "");
   }
-  if (g.control !== g.current && s.phase === "playing") turn += ` - moving ${title(g.control)}'s pegs`;
+  if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${title(g.control)}'s pegs`;
   $("turn").textContent = turn;
-  $("turn").style.color = lighten(HEX[g.current], 0.3);
+  $("turn").style.color = g.review ? "#eee" : lighten(HEX[g.current], 0.3);
 
-  // Hand
-  const hand = $("hand");
-  hand.innerHTML = "";
-  const mine = myTurn();
-  g.hand.forEach((card, i) => {
-    const b = document.createElement("button");
-    b.className = "playing-card" + (card.suit === "H" || card.suit === "D" ? " red-suit" : "");
-    b.textContent = card.label;
-    if (mine) {
-      const playable = g.skip_pending || g.playable[i];
-      b.classList.add(playable ? "playable" : "dim");
-      if (sel.card === i) b.classList.add("selected");
-      b.onclick = () => clickCard(i);
-    } else {
-      b.disabled = true;
-    }
-    hand.appendChild(b);
-  });
-  if (!s.you.seat) hand.innerHTML = '<span class="hint">You\'re watching this game.</span>';
+  renderSeats();
 
   // Prompt
+  const mine = myTurn();
   let prompt = "";
-  if (mine) {
+  if (g.review) prompt = "Have a look at the cards everyone played.";
+  else if (mine) {
     prompt = g.skip_pending ? "Skipped by a jack! Pick a card to lay without moving."
-      : sel.msg || "Pick a card, then the peg to move.";
+      : sel.msg || "Pick a card to lay - card laid is card played!";
   }
+  else if (!s.you.seat && s.phase === "playing") prompt = "You're watching this game.";
   $("prompt").textContent = prompt;
   $("done").classList.toggle("hidden", !(mine && sel.seven && sel.seven.left === 0 && !sel.pending && !sel.loading));
 
@@ -337,10 +429,109 @@ function renderTable() {
   }
 }
 
+// ---------- Each player's cards, on their side of the board ----------
+
+// Which side of the (turned) board a colour's home row is on.
+function sideOf(color) {
+  const [w, h] = layout.viewbox;
+  const home = layout.players[color].home;
+  const x = home.reduce((t, p) => t + p[0], 0) / home.length - w / 2;
+  const y = home.reduce((t, p) => t + p[1], 0) / home.length - h / 2;
+  const a = rotation * Math.PI / 180;
+  const rx = x * Math.cos(a) - y * Math.sin(a), ry = x * Math.sin(a) + y * Math.cos(a);
+  if (Math.abs(rx) > Math.abs(ry)) return rx > 0 ? "right" : "left";
+  return ry > 0 ? "bottom" : "top";
+}
+
+function cardEl(card, cls = "") {
+  const b = document.createElement("button");
+  b.className = `playing-card ${cls}` + (card && (card.suit === "H" || card.suit === "D") ? " red-suit" : "");
+  if (card) b.textContent = card.label;
+  else b.classList.add("card-back");
+  if (cls.includes("small")) b.disabled = true; // other players' and played cards are just for looking at
+  return b;
+}
+
+function renderSeats() {
+  const s = state, g = s.game, review = g.review;
+  for (const color of COLORS) {
+    const el = $(`seat-${sideOf(color)}`);
+    const p = g.players[color], seat = s.seats[color];
+    el.innerHTML = "";
+    seatStyle(el, color);
+    el.classList.toggle("current", !review && s.phase === "playing" && color === g.current);
+
+    const label = document.createElement("div");
+    label.className = "seat-label";
+    const who = seat.kind === "computer" ? "Computer" : seatName(color);
+    const tags = [];
+    const folded = review ? review.folded.includes(color) : p.folded;
+    if (folded) tags.push("folded");
+    if (g.dealer === color) tags.push("dealer");
+    if (seat.kind === "human" && !seat.connected) tags.push("away");
+    label.textContent = `${title(color)}: ${who}`;
+    if (tags.length) {
+      const t = document.createElement("span");
+      t.className = "tag";
+      t.textContent = ` (${tags.join(", ")})`;
+      label.appendChild(t);
+    }
+    el.appendChild(label);
+
+    const cards = document.createElement("div");
+    cards.className = "seat-cards";
+    el.appendChild(cards);
+
+    // In hand: mine face up (and clickable on my turn), everyone else's face down.
+    // Hidden while everyone looks over the last hand.
+    const hand = document.createElement("div");
+    hand.className = "hand";
+    if (!review) {
+      if (color === s.you.seat) renderMyHand(hand);
+      else for (let i = 0; i < p.face_down; i++) hand.appendChild(cardEl(null, "small"));
+    }
+    if (hand.childElementCount) cards.appendChild(hand);
+
+    // Laid this hand, face up for all to see; the card just laid (move still to come) glows.
+    const played = document.createElement("div");
+    played.className = "played";
+    played.title = "Cards played this hand";
+    const laidCards = review ? review.played[color] : p.played;
+    for (const c of laidCards) played.appendChild(cardEl(c, "small"));
+    if (!review && g.laid && g.laid.color === color) played.appendChild(cardEl(g.laid.card, "small laid"));
+    if (!played.childElementCount) {
+      const e = document.createElement("span");
+      e.className = "played-empty";
+      e.textContent = "played";
+      played.appendChild(e);
+    }
+    cards.appendChild(played);
+  }
+}
+
+function renderMyHand(hand) {
+  const g = state.game, mine = myTurn(), laid = myLaid();
+  g.hand.forEach((card, i) => {
+    if (i === laid) return; // it's face up with the played cards now
+    const b = cardEl(card);
+    if (mine && laid === null) {
+      const playable = g.skip_pending || g.playable[i];
+      b.classList.add(playable ? "playable" : "dim");
+      b.onclick = () => clickCard(i);
+    } else if (mine) {
+      b.classList.add("dim", "locked");
+      b.onclick = () => clickCard(i);
+    } else {
+      b.disabled = true;
+    }
+    hand.appendChild(b);
+  });
+}
+
 // ---------- Board ----------
 
 const board = $("board");
-let gPegs, gMarkers, root;
+let gPegs, gAnim, gMarkers, root;
 let rotation = 0;
 
 // Degrees to turn the board so ``color``'s home row is at the bottom.
@@ -387,6 +578,7 @@ function buildBoard() {
     for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 3 }, root);
   }
   gPegs = svg("g", {}, root);
+  gAnim = svg("g", { "pointer-events": "none" }, root);
   gMarkers = svg("g", {}, root);
   boardBuilt = true;
 }
@@ -414,6 +606,7 @@ function drawPieces() {
   for (const p of previewPegs()) {
     const [x, y] = holeXY(p.color, p.zone, p.index);
     const k = key(p.color, p.num);
+    if (moving && moving.keys.has(k)) continue; // drawn by the animation until it lands
     if (last.has(k)) svg("circle", { cx: x, cy: y, r: RING_R + 5, class: "ring-last", stroke: HEX[p.color] }, gPegs);
     const peg = svg("circle", { cx: x, cy: y, r: PEG_R, fill: HEX[p.color], class: "peg" }, gPegs);
     if (p.blocking) { peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5); }
@@ -437,6 +630,88 @@ function drawPieces() {
     t.textContent = steps < 0 ? `\u2212${-steps}` : steps;
     m.onclick = () => chooseSteps(steps);
   }
+}
+
+// ---------- Showing a move: the peg lifts, travels over each hole it passes, and settles ----------
+
+const LIFT_MS = 170, LAND_MS = 170;            // growing / shrinking
+const HOP_MS_MAX = 110, HOP_MS_MIN = 55;       // per hole passed
+const TRAVEL_MS_MAX = 1100;                    // long moves go quicker per hole
+const BUMP_TRAVEL_MS = 380;                    // a peg sent home flies straight there
+const LIFT_SCALE = 1.5;
+let moving = null; // {keys, frame}
+
+// ``legs``: each peg's route, in order. Legs with the same step move together and steps play
+// one after another: the parts of a 7 in the order they were chosen, then any peg knocked home.
+function startMoveAnimation(legs) {
+  stopMoveAnimation();
+  if (!layout || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const steps = [...new Set(legs.map((l) => l.step ?? 0))].sort((a, b) => a - b);
+  const pegKey = (l) => key(l.color, l.num);
+  // Pegs knocked home fly straight there: a leg of just [from, base hole].
+  const isBump = (l) => l.path.length === 2 && l.path[1].zone === "base" && l.path[0].zone !== "base";
+  const timed = [];
+  let clock = 0;
+  for (const st of steps) {
+    const here = legs.filter((l) => (l.step ?? 0) === st);
+    const hops = Math.max(1, ...here.map((l) => l.path.length - 1));
+    const bumpsOnly = here.every(isBump);
+    const hopMs = bumpsOnly ? BUMP_TRAVEL_MS : Math.max(HOP_MS_MIN, Math.min(HOP_MS_MAX, TRAVEL_MS_MAX / hops));
+    for (const l of here) {
+      const pts = l.path.map((h) => holeXY(l.color, h.zone, h.index));
+      timed.push({ l, pts, start: clock, hopMs, end: clock + LIFT_MS + (pts.length - 1) * hopMs + LAND_MS });
+    }
+    clock += LIFT_MS + hops * hopMs + LAND_MS;
+  }
+  // One drawn peg per peg, however many legs it has (a 7 can move the same peg twice).
+  const pegs = new Map();
+  for (const t of timed) {
+    const k = pegKey(t.l);
+    if (!pegs.has(k)) {
+      const g = svg("g", {}, gAnim);
+      svg("circle", { cx: 0, cy: 3, r: PEG_R, fill: "#0005" }, g); // shadow, to look lifted
+      svg("circle", { cx: 0, cy: 0, r: PEG_R, fill: HEX[t.l.color], class: "peg" }, g);
+      svg("circle", { cx: -4, cy: -4, r: 3, fill: "#fff" }, g);
+      pegs.set(k, { g, legs: [] });
+    }
+    pegs.get(k).legs.push(t);
+  }
+  const total = clock;
+  moving = { keys: new Set(pegs.keys()), frame: 0 };
+  const t0 = performance.now();
+  const ease = (x) => x * x * (3 - 2 * x);
+
+  const place = (g, t, local) => {
+    const travel = (t.pts.length - 1) * t.hopMs;
+    let scale, at;
+    if (local <= 0) { scale = 1; at = 0; }
+    else if (local < LIFT_MS) { scale = 1 + (LIFT_SCALE - 1) * ease(local / LIFT_MS); at = 0; }
+    else if (local < LIFT_MS + travel) { scale = LIFT_SCALE; at = (local - LIFT_MS) / t.hopMs; }
+    else { scale = LIFT_SCALE - (LIFT_SCALE - 1) * ease(Math.min(1, (local - LIFT_MS - travel) / LAND_MS)); at = t.pts.length - 1; }
+    const i = Math.max(0, Math.min(Math.floor(at), t.pts.length - 2)), f = Math.min(1, at - i);
+    const [ax, ay] = t.pts[i], [bx, by] = t.pts[i + 1] || t.pts[i];
+    const k = t.pts.length > 1 ? ease(f) : 0;
+    g.setAttribute("transform", `translate(${ax + (bx - ax) * k} ${ay + (by - ay) * k}) scale(${scale})`);
+    g.firstChild.setAttribute("cy", 3 + (scale - 1) * 10); // the shadow drops away as it lifts
+  };
+
+  const step = (now) => {
+    const elapsed = now - t0;
+    for (const { g, legs: mine } of pegs.values()) {
+      // The leg under way (or the last one finished); before its first leg the peg waits where it was.
+      const t = [...mine].reverse().find((x) => x.start <= elapsed) || mine[0];
+      place(g, t, elapsed - t.start);
+    }
+    if (elapsed < total) moving.frame = requestAnimationFrame(step);
+    else { stopMoveAnimation(); render(); }
+  };
+  moving.frame = requestAnimationFrame(step);
+}
+
+function stopMoveAnimation() {
+  if (moving) cancelAnimationFrame(moving.frame);
+  moving = null;
+  if (gAnim) gAnim.innerHTML = "";
 }
 
 // ---------- Choosing a play: card, then peg(s) ----------
@@ -518,13 +793,16 @@ function clickCard(i) {
   if (!myTurn() || sel.pending) return;
   const g = state.game;
   if (g.skip_pending) return sendPlay(i, null);
-  if (sel.card === i) sel = freshSel();
-  else if (!g.playable[i]) sel = freshSel(`${g.hand[i].label} can't move right now - pick another card`);
-  else {
-    sel = freshSel();
-    sel.card = i;
-    if (cardRank() === "7") requestSeven([]);
-    sel.msg = promptFor();
+  const laid = myLaid();
+  if (laid !== null) {
+    if (i !== laid) sel.msg = `Card laid is card played - you have to play your ${g.hand[laid].label}. ${promptFor()}`;
+  } else if (!g.playable[i]) {
+    sel = freshSel(`${g.hand[i].label} can't move right now - pick another card`);
+  } else {
+    // Lay it face up for everyone. It can't be taken back; the new state brings it back as selected.
+    send({ type: "lay", card: i, turn_seq: g.turn_seq });
+    sel = freshSel("Laying it down...");
+    sel.pending = true;
   }
   render();
 }
@@ -572,7 +850,8 @@ function chooseSteps(steps) {
 
 document.addEventListener("keydown", (e) => {
   if (!state || state.phase !== "playing" || e.target.tagName === "INPUT") return;
-  if (e.key === "Escape") { sel = freshSel(); render(); }
+  // Esc starts the peg choice over; the laid card stays laid.
+  if (e.key === "Escape" && !sel.pending) { sel = freshSel(); render(); }
   if (e.key === "Enter") finishSeven();
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= 9) {

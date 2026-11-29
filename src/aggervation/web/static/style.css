@@ -60,14 +60,50 @@ h2 { margin: 0; }
 
 /* Game table */
 #table {
-  display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1em;
-  max-width: 1200px; margin: 0 auto; padding: 0.8em; align-items: start;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1em;
+  max-width: 1300px; margin: 0 auto; padding: 0.8em; align-items: start;
 }
-#board-wrap { width: 100%; max-width: calc(100vh - 1.6em); margin: 0 auto; }
+#board-area {
+  display: grid; gap: 0.4em; align-items: center; justify-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: ". top ." "left board right" ". bottom .";
+}
+#seat-top { grid-area: top; }
+#seat-left { grid-area: left; }
+#seat-right { grid-area: right; }
+#seat-bottom { grid-area: bottom; }
+/* Above the seats, so if anything ever overlaps the board it can't block tapping a peg. */
+#board-wrap { position: relative; z-index: 1; grid-area: board; width: 100%; max-width: calc(100vh - 16em); min-width: 260px; margin: 0 auto; }
 #board { width: 100%; height: auto; display: block; }
 #side { display: flex; flex-direction: column; gap: 0.7em; }
 .turn { font-size: 1.15em; font-weight: 700; }
-.hand { display: flex; gap: 0.5em; flex-wrap: wrap; min-height: 88px; }
+/* A player's spot at the table: name, cards in hand, cards laid this hand */
+.seat-area {
+  display: flex; align-items: center; gap: 0.35em; padding: 0.35em 0.5em; border-radius: 10px;
+  background: #0002; border: 2px solid transparent;
+}
+.seat-area.current { border-color: var(--seat); background: #fff1; }
+.seat-area.horiz { flex-direction: column; justify-self: stretch; }
+.seat-area.vert { flex-direction: column; width: 84px; align-self: center; }
+.seat-label { font-size: 0.85em; font-weight: 700; color: var(--seat-text); text-align: center; overflow-wrap: anywhere; }
+.seat-label .tag { font-weight: 400; color: var(--muted); }
+.seat-cards { display: flex; gap: 0.8em; align-items: flex-end; justify-content: center; flex-wrap: wrap; }
+.vert .seat-cards { flex-direction: column; align-items: center; gap: 0.5em; }
+/* Never squeezed: on the top and bottom, a hand and its played cards each stay in one row. */
+.hand, .played { display: flex; gap: 0.35em; align-items: flex-end; flex: none; }
+.hand { min-height: 56px; }
+.played { min-width: 44px; min-height: 60px; padding: 3px; border: 1px dashed #fff3; border-radius: 8px; }
+.vert .hand, .vert .played { flex-direction: column; align-items: center; gap: 0; min-height: 0; }
+.vert .hand .playing-card + .playing-card, .vert .played .playing-card + .playing-card { margin-top: -30px; }
+.played-empty { color: #fff4; font-size: 0.7em; align-self: center; padding: 0 0.3em; }
+.playing-card.small {
+  width: 38px; height: 54px; font-size: 0.8em; border-radius: 5px; cursor: default;
+  align-items: flex-start; justify-content: flex-start; padding: 2px 3px;
+}
+.playing-card.small:disabled { opacity: 1; }
+.playing-card.small.card-back { border-color: #0008; }
+.playing-card.laid { outline: 3px solid var(--seat, #fff); box-shadow: 0 0 10px 2px var(--seat, #fff); }
+.playing-card.locked { cursor: default; }
 .playing-card {
   width: 58px; height: 84px; border-radius: 8px; background: var(--card); color: var(--ink);
   border: 1px solid var(--ink); font: 700 1.25em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
@@ -105,5 +141,41 @@ h2 { margin: 0; }
 
 @media (max-width: 820px) {
   #table { grid-template-columns: 1fr; padding: 0.4em; }
+  #board-wrap { max-width: none; }
   .card-panel { margin: 3vh 0.6em; }
+}
+
+/* Host troubleshooting: copy / restore the whole game */
+.tools { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; margin-top: 0.8em; }
+.tools button { padding: 0.3em 0.7em; font-size: 0.8em; background: #0003; color: var(--muted); border-color: #fff3; }
+.tools .hint { flex-basis: 100%; font-size: 0.8em; min-height: 1em; }
+
+/* Phones: no room for players down the sides of the board. The other three sit in a row above it
+   (left player, player across, right player), with their cards fanned sideways, and the board
+   gets the whole width so nothing covers it. You stay below the board. */
+@media (max-width: 600px) {
+  #board-area {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "left top right" "board board board" "bottom bottom bottom";
+    align-items: stretch; gap: 0.3em;
+  }
+  #board-wrap { min-width: 0; }
+  #seat-left, #seat-top, #seat-right { width: auto; min-width: 0; justify-self: stretch; align-self: stretch; padding: 0.25em 0.3em; }
+  #seat-left .seat-cards, #seat-top .seat-cards, #seat-right .seat-cards { flex-direction: column; align-items: center; gap: 0.25em; }
+  #seat-left .hand, #seat-top .hand, #seat-right .hand,
+  #seat-left .played, #seat-top .played, #seat-right .played {
+    flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0; min-height: 0; min-width: 0;
+  }
+  #seat-left .played, #seat-top .played, #seat-right .played { min-height: 48px; padding: 2px; }
+  #seat-left .playing-card.small, #seat-top .playing-card.small, #seat-right .playing-card.small {
+    width: 32px; height: 46px; font-size: 0.72em; margin-top: 0 !important;
+  }
+  /* Overlap the cards sideways; each card's rank is in its top-left corner, so it still shows.
+     Five cards are at most 32 + 4 x 18 = 104px wide, which fits a third of a 375px phone. */
+  #seat-left .playing-card + .playing-card, #seat-top .playing-card + .playing-card,
+  #seat-right .playing-card + .playing-card { margin-left: -14px; }
+  #seat-left .hand .playing-card + .playing-card, #seat-top .hand .playing-card + .playing-card,
+  #seat-right .hand .playing-card + .playing-card { margin-left: -20px; } /* face down: nothing to read */
+  .seat-label { font-size: 0.75em; overflow-wrap: normal; line-height: 1.15; }
+  #seat-bottom .seat-cards { gap: 0.5em; }
 }

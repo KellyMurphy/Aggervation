@@ -170,7 +170,7 @@ class App:
         sel, game = self.sel, self.game
         before = (game.current_idx, len(game.log), game.hand_number, game.deal_number)
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
-            sel.reset()
+            sel.cancel()
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             idx = card_at(game, event.pos)
             if sel.seven_done and seven_done_rect().collidepoint(event.pos):
@@ -183,7 +183,7 @@ class App:
                     sel.click_peg(peg)
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
-                sel.reset()
+                sel.cancel()
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 sel.finish_seven()
             elif pygame.K_1 <= event.key <= pygame.K_9:

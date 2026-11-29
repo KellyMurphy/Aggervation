@@ -50,11 +50,15 @@ def test_card_that_cannot_move_is_not_selected():
     assert "can't move" in sel.message
 
 
-def test_clicking_selected_card_again_deselects():
-    game, sel = setup("A")
+def test_card_laid_is_card_played():
+    game, sel = setup("A", "K")
     sel.click_card(0)
     sel.click_card(0)
-    assert sel.card is None
+    assert sel.card_idx == 0  # clicking it again doesn't pick it back up
+    sel.click_card(1)
+    assert sel.card_idx == 0 and "Card laid is card played" in sel.message
+    sel.cancel()  # Esc starts the peg choice over, but the card stays
+    assert sel.card_idx == 0
 
 
 def test_ten_pick_own_peg_then_partner():

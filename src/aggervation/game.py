@@ -18,15 +18,18 @@ from .models import (  # noqa: F401  (re-exported for callers)
     Player,
     Zone,
 )
+from .layout_data import PLAYERS
 from .rules import (
     SPLIT_RANK,
     IllegalMove,
     Move,
+    MoveKind,
     SevenChoice,
     apply_move,
     has_legal_move,
     is_legal_seven,
     legal_moves,
+    position_after,
     seven_choices,
     seven_move,
     seven_preview,
@@ -62,7 +65,16 @@ class Game:
         self.skip_pending = False
         self.log: list[str] = []  # what happened, newest last
         self.last_moved: set[tuple[str, int]] = set()
-        self.folded: set[str] = set()  # players sitting out the rest of this hand  # pegs (color, number) moved by the last play
+        # The route each peg took in the last play, so the page can show it moving (see peg_paths).
+        self.last_paths: list[dict] = []
+        self.folded: set[str] = set()  # players sitting out the rest of this hand
+        # Cards each player has laid face up this hand, in order.
+        self.played: dict[str, list[Card]] = {c: [] for c in colors}
+        # The hand that just finished (cards laid, who folded), so everyone can look it over.
+        self.previous_hand: dict | None = None
+        # Everything that's happened since the start: every hand dealt (with each player's cards),
+        # every card played, every fold. Kept with the saved game, for looking into problems.
+        self.history: list[dict] = []
         self.deck = Deck(self.rng)
         self._start_deal()
         self._fold_stuck_players()
@@ -161,6 +173,110 @@ class Game:
         control, finish_on = self._move_args(self.current_player)
         return seven_move(control, finish_on, segments)
 
+    # --- Saving and restoring (for troubleshooting) ---
+
+    STATE_VERSION = 1
+
+    def to_state(self) -> dict:
+        """Everything needed to rebuild this game exactly, as plain JSON-able data."""
+        return {
+            "version": self.STATE_VERSION,
+            "partners": self.partners,
+            "players": [
+                {
+                    "color": p.color,
+                    "hand": [str(c) for c in p.hand],
+                    "pegs": [
+                        {"zone": g.pos.zone.value, "index": g.pos.index,
+                         "travelled": g.travelled, "blocking": g.blocking}
+                        for g in p.pegs
+                    ],
+                }
+                for p in self.players
+            ],
+            "deck": [str(c) for c in self.deck.cards],
+            "discard": [str(c) for c in self.discard],
+            "dealer_idx": self.dealer_idx,
+            "current_idx": self.current_idx,
+            "deal_number": self.deal_number,
+            "hand_number": self.hand_number,
+            "skip_pending": self.skip_pending,
+            "folded": sorted(self.folded),
+            "played": {c: [str(card) for card in cards] for c, cards in self.played.items()},
+            "last_moved": sorted([c, n] for c, n in self.last_moved),
+            "log": list(self.log),
+            "history": list(self.history),
+        }
+
+    @classmethod
+    def from_state(cls, data: dict, rng: random.Random | None = None) -> Game:
+        """Rebuild a game saved with ``to_state``. Raises ValueError if the data doesn't fit."""
+        try:
+            return cls._from_state(data, rng)
+        except ValueError:
+            raise
+        except (KeyError, TypeError, IndexError, AttributeError) as e:
+            raise ValueError(f"Bad game state: {e!r}") from e
+
+    @classmethod
+    def _from_state(cls, data: dict, rng: random.Random | None) -> Game:
+        if data.get("version") != cls.STATE_VERSION:
+            raise ValueError("Unknown game state version")
+        game = cls.__new__(cls)
+        game.rng = rng or random.Random()
+        game.partners = bool(data["partners"])
+        colors = [p["color"] for p in data["players"]]
+        if colors != PLAYER_ORDER:
+            raise ValueError("Players must be " + ", ".join(PLAYER_ORDER))
+
+        def card(text) -> Card:
+            if not isinstance(text, str) or len(text) < 2:
+                raise ValueError(f"Bad card {text!r}")
+            return Card(text[:-1], text[-1])
+
+        def num(value, lo: int, hi: int) -> int:
+            if not isinstance(value, int) or isinstance(value, bool) or not lo <= value < hi:
+                raise ValueError(f"Bad number {value!r}")
+            return value
+
+        limits = {Zone.BASE: PEGS_PER_PLAYER, Zone.TRACK: TRACK_LEN, Zone.HOME: HOME_LEN}
+        game.players = []
+        for pdata in data["players"]:
+            color = pdata["color"]
+            if len(pdata["pegs"]) != PEGS_PER_PLAYER:
+                raise ValueError(f"{color} needs {PEGS_PER_PLAYER} pegs")
+            pegs = []
+            for n, g in enumerate(pdata["pegs"]):
+                zone = Zone(g["zone"])
+                pos = PegPos(zone, num(g["index"], 0, limits[zone]))
+                pegs.append(Peg(color, n, pos, num(g["travelled"], -TRACK_LEN, 2 * TRACK_LEN),
+                                bool(g["blocking"])))
+            game.players.append(Player(color, pegs, [card(c) for c in pdata["hand"]]))
+
+        game.deck = Deck(game.rng)
+        game.deck.cards = [card(c) for c in data["deck"]]
+        game.discard = [card(c) for c in data["discard"]]
+        game.dealer_idx = num(data["dealer_idx"], 0, 4)
+        game.current_idx = num(data["current_idx"], 0, 4)
+        game.deal_number = num(data["deal_number"], 0, 10**9)
+        game.hand_number = num(data["hand_number"], 0, len(HAND_SIZES))
+        game.skip_pending = bool(data["skip_pending"])
+        game.folded = {c for c in data["folded"] if c in PLAYER_ORDER}
+        played = data.get("played") or {}  # older copies didn't have it
+        game.played = {c: [card(x) for x in played.get(c, [])] for c in PLAYER_ORDER}
+        game.previous_hand = None
+        game.last_moved = {(c, num(n, 0, PEGS_PER_PLAYER)) for c, n in data["last_moved"]
+                           if c in PLAYER_ORDER}
+        game.log = [str(line) for line in data["log"]]
+        game.last_paths = []
+        history = data.get("history") or []  # older copies didn't have it
+        if not isinstance(history, list) or not all(isinstance(e, dict) for e in history):
+            raise ValueError("Bad game history")
+        game.history = list(history)
+        if not game.current_player.hand and not game.winner():
+            raise ValueError("The current player has no cards")
+        return game
+
     # --- Dealing ---
 
     def _left_of(self, idx: int) -> int:
@@ -176,12 +292,21 @@ class Game:
     def _deal_hand(self) -> None:
         """Deal one card at a time, starting left of the dealer, who also plays first."""
         self.folded.clear()
+        self.played = {p.color: [] for p in self.players}
         size = HAND_SIZES[self.hand_number]
         first = self._left_of(self.dealer_idx)
         for _ in range(size):
             for offset in range(len(self.players)):
                 self.players[(first + offset) % len(self.players)].hand.append(self.deck.draw())
         self.current_idx = first
+        self.history.append({
+            "event": "deal",
+            "deal": self.deal_number,
+            "hand": self.hand_number + 1,
+            "dealer": self.dealer.color,
+            "hands": {p.color: [str(c) for c in p.hand] for p in self.players},
+            "pegs": self.peg_snapshot(),
+        })
 
     # --- Turns ---
 
@@ -204,7 +329,9 @@ class Game:
             # Laying another jack passes the skip along; anything else ends it.
             self.skip_pending = card.rank == JACK
             self.last_moved = set()
+            self.last_paths = []
             self.log.append(f"{player.color} was skipped and laid {card.label}")
+            event = {"event": "skipped", "color": player.color, "card": str(card)}
         else:
             control, finish_on = self._move_args(player)
             moves = legal_moves(self.players, control, card, finish_on)
@@ -217,9 +344,11 @@ class Game:
             if move not in moves and not seven_ok:
                 raise IllegalMove("That move isn't allowed")
             before = self._positions()
+            routes = self._routes(control, move)
             apply_move(self.players, control, move)
             after = self._positions()
             self.last_moved = {k for k in before if before[k] != after[k]}
+            self.last_paths = self._peg_paths(routes, before, after)
             action = f"{player.color} {card.label}: {move.describe()}"
             if control != player.color:
                 action = f"{player.color} {card.label} (for {control}): {move.describe()}"
@@ -228,14 +357,113 @@ class Game:
                 action += f", sent {' & '.join(sent)} back to base"
             self.log.append(action)
             self.skip_pending = card.rank == JACK
+            event = {
+                "event": "play",
+                "color": player.color,
+                "card": str(card),
+                "pegs_of": control,
+                "move": move.describe(),
+                # Each peg that moved: [color, peg number, from, to] (positions as "zone:index").
+                "moved": [
+                    [c, n, f"{before[(c, n)].zone.value}:{before[(c, n)].index}",
+                     f"{after[(c, n)].zone.value}:{after[(c, n)].index}"]
+                    for c, n in sorted(self.last_moved)
+                ],
+                "text": action,
+                "pegs": self.peg_snapshot(),
+            }
 
         player.hand.remove(card)
         self.discard.append(card)
+        self.played[player.color].append(card)
+        self.history.append(event)
         if self.winner():
             self.log.append(f"{self.winner_names()} WIN!")
+            self.history.append({"event": "win", "winners": [p.color for p in self.winners()]})
             return
         self._next_player()
         self._fold_stuck_players()
+
+    def peg_snapshot(self) -> list[str]:
+        """Every peg in a few characters, players in order, pegs 1-4: 'b0' base, 't37' track,
+        'h2' home; '*' marks a peg blocking its start. Lets a replay redraw the board at any point."""
+        return [
+            f"{peg.pos.zone.value[0]}{peg.pos.index}{'*' if peg.blocking else ''}"
+            for pl in self.players
+            for peg in pl.pegs
+        ]
+
+    def _routes(self, control: str, move: Move) -> list[list[tuple[tuple[str, int], list[PegPos]]]]:
+        """Before a move is made: the holes each moving peg will pass through.
+
+        Returned as steps in the order they happen, each a list of (peg, holes) moving together:
+        one step per part of a 7 (in the order the player chose), both pegs of a swap at once.
+        """
+        pegs = {(p.color, p.number): p for pl in self.players for p in pl.pegs}
+
+        def along(color: str, num: int, travelled: int, steps: int) -> list[PegPos]:
+            """The holes a peg passes going forward (or back, if ``steps`` < 0) along its own way round."""
+            start = PLAYERS[color]["start_index"]
+            holes = []
+            for k in range(1, abs(steps) + 1):
+                t = travelled + (k if steps > 0 else -k)
+                holes.append(position_after(color, t) or PegPos.track(start + t))
+            return holes
+
+        mover = (control, move.peg)
+        if move.kind is MoveKind.ENTER:
+            return [[(mover, [PegPos.track(PLAYERS[control]["start_index"])])]]
+        if move.kind is MoveKind.FORWARD:
+            return [[(mover, along(control, move.peg, pegs[mover].travelled, move.steps))]]
+        if move.kind is MoveKind.BACKWARD:
+            start = PLAYERS[control]["start_index"]
+            t = pegs[mover].travelled
+            return [[(mover, [PegPos.track(start + t - k) for k in range(1, move.steps + 1)])]]
+        if move.kind is MoveKind.SWAP:
+            return [[(mover, [pegs[move.target].pos]), (move.target, [pegs[mover].pos])]]
+        steps = []
+        travelled = {k: p.travelled for k, p in pegs.items()}
+        for color, num, n in move.segments(control):  # SPLIT: a 7's parts, in order
+            steps.append([((color, num), along(color, num, travelled[(color, num)], n))])
+            travelled[(color, num)] += n
+        return steps
+
+    def _peg_paths(self, steps, before, after) -> list[dict]:
+        """For the page: every leg of the move, in order, as holes from where the peg was.
+
+        Legs with the same ``step`` move together; steps play one after another. A peg sent back
+        to base flies home in the step right after the one that knocked it off.
+        """
+        hole = lambda pos: {"zone": pos.zone.value, "index": pos.index}  # noqa: E731
+        now = dict(before)  # where each peg is as the legs play out
+        legs: list[dict] = []
+        step_no = 0
+
+        def leg(key, holes):
+            legs.append({"color": key[0], "num": key[1], "step": step_no,
+                         "path": [hole(now[key])] + [hole(h) for h in holes]})
+            now[key] = holes[-1]
+
+        for group in steps:
+            moved_holes = set()
+            for key, holes in group:
+                if holes:
+                    leg(key, holes)
+                    moved_holes.update(h for h in holes if h.zone is Zone.TRACK)
+            # Pegs knocked home by this step: they sat on a track hole it passed or landed on.
+            movers = {key for key, _ in group}
+            hit = [k for k, pos in now.items()
+                   if k not in movers and pos in moved_holes
+                   and after[k].zone is Zone.BASE and pos.zone is not Zone.BASE]
+            step_no += 1
+            if hit:
+                for k in sorted(hit):
+                    leg(k, [after[k]])
+                step_no += 1
+        # Anything not where it ended up yet (shouldn't happen) goes straight there at the end.
+        for k in sorted(k for k in before if now[k] != after[k]):
+            leg(k, [after[k]])
+        return legs
 
     def _positions(self) -> dict[tuple[str, int], PegPos]:
         return {(p.color, p.number): p.pos for pl in self.players for p in pl.pegs}
@@ -258,6 +486,10 @@ class Game:
             self.current_idx = idx
             return
         # Everyone is out of cards: next hand, or a fresh deal with the next dealer.
+        self.previous_hand = {
+            "played": {c: list(cards) for c, cards in self.played.items()},
+            "folded": set(self.folded),
+        }
         self.hand_number += 1
         if self.hand_number < len(HAND_SIZES):
             self._deal_hand()
@@ -273,6 +505,7 @@ class Game:
             if has_legal_move(self.players, control, player.hand, finish_on):
                 return
             self.log.append(f"{player.color} can't play and folds ({len(player.hand)} cards)")
+            self.history.append({"event": "fold", "color": player.color, "cards": [str(c) for c in player.hand]})
             self.folded.add(player.color)
             self.discard.extend(player.hand)
             player.hand.clear()

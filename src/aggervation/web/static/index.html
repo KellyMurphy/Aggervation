@@ -40,15 +40,26 @@
       <button id="start" class="primary">Start game</button>
       <p id="lobby-note" class="hint"></p>
       <p id="watchers" class="hint"></p>
+      <div class="tools">
+        <button class="report-bug">Report a problem</button>
+        <button class="restore-state host-only hidden">Restore game state</button>
+        <div class="hint report-note"></div>
+      </div>
       <p id="lobby-error" class="error" role="alert"></p>
     </section>
 
     <!-- The game -->
     <section id="table" class="screen hidden">
-      <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
+      <!-- Each player's cards sit on their side of the board: face down in hand, face up once laid. -->
+      <div id="board-area">
+        <div id="seat-top" class="seat-area horiz"></div>
+        <div id="seat-left" class="seat-area vert"></div>
+        <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
+        <div id="seat-right" class="seat-area vert"></div>
+        <div id="seat-bottom" class="seat-area horiz"></div>
+      </div>
       <aside id="side">
         <div id="turn" class="turn"></div>
-        <div id="hand" class="hand"></div>
         <div id="prompt" class="prompt"></div>
         <button id="done" class="primary hidden">Play 7</button>
         <p id="table-error" class="error" role="alert"></p>
@@ -60,6 +71,12 @@
         <div id="players" class="players"></div>
         <ol id="log" class="log"></ol>
         <div class="code-small">Game <span id="table-code"></span></div>
+        <div class="tools">
+          <button class="report-bug">Report a problem</button>
+          <button id="copy-state" class="host-only hidden">Copy game state</button>
+          <button class="restore-state host-only hidden">Restore game state</button>
+          <div id="state-note" class="hint report-note"></div>
+        </div>
       </aside>
     </section>
   </main>

@@ -16,6 +16,7 @@ from ..bot import choose_play
 from ..game import PLAYER_ORDER, Game
 from ..models import PEGS_PER_PLAYER
 from ..rules import SPLIT_RANK, SPLIT_TOTAL, IllegalMove, seven_used
+from . import reports
 
 # Codes look like XU8R-D4FG. Letters/digits that are easy to mix up (I/1/L, O/0) are left out.
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -23,10 +24,21 @@ CODE_GROUPS, CODE_GROUP_LEN = 2, 4
 NAME_MAX = 20
 LOG_LINES = 8
 # Seconds before a computer plays, so people can follow (env var lets tests speed it up).
-BOT_DELAY = float(os.environ.get("AGGRAVATION_BOT_DELAY", "1.0"))
-DISCONNECT_GRACE = 30.0  # seconds a disconnected player's turn waits before a computer covers it
+BOT_DELAY = float(os.environ.get("AGGRAVATION_BOT_DELAY", "2.0"))
+# Seconds everyone gets to look over the cards laid in a hand before the next one starts.
+HAND_PAUSE = float(os.environ.get("AGGRAVATION_HAND_PAUSE", "5.0"))
+EXTRA_STEP_DELAY = 0.7  # more time per extra part of the last move (a 7 in 3 parts is shown part by part)
+DISCONNECT_GRACE = 30.0
+# The person who made the game is always its host. Only if they've been gone this long can someone
+# else stand in (so a game is never stuck), and they're host again the moment they come back.
+HOST_AWAY_LIMIT = 120.0
+REPORTS_PER_ROOM = 25  # bug reports one game may send (so nobody can fill the disk)  # seconds a disconnected player's turn waits before a computer covers it
 
 LOBBY, PLAYING, OVER = "lobby", "playing", "over"
+
+# Favourite seats: the first person in a game whose name contains one of these (any case:
+# Kim, kimmer, The Kim, KIMster...) is put in that seat when they join.
+NAME_SEATS = (("kim", "GREEN"),)
 
 
 class RoomError(Exception):
@@ -67,13 +79,18 @@ class Member:
 @dataclass
 class Room:
     code: str
-    host_token: str
+    host_token: str  # whoever made the game: always the host (see acting_host)
     members: dict[str, Member] = field(default_factory=dict)
     computers: set[str] = field(default_factory=set)  # seats played by the computer
     partners: bool = True
     phase: str = LOBBY
     game: Game | None = None
     turn_seq: int = 0  # bumps on every play; stale plays are rejected
+    laid: int | None = None  # hand index of the card the current player laid down (it must be played)
+    review_until: float | None = None  # end of the pause after a hand, while everyone sees its cards
+    reports_sent: int = 0
+    favourites_given: set[str] = field(default_factory=set)  # NAME_SEATS names already seated
+    shown_host: str | None = None  # who everyone was last told is host
     last_change: float = field(default_factory=time.monotonic)
     rng: random.Random = field(default_factory=random.Random)
 
@@ -93,8 +110,31 @@ class Room:
         return self.members[token]
 
     def _require_host(self, token: str) -> None:
-        if token != self.host_token:
+        if token != self.acting_host():
             raise RoomError("Only the host can do that")
+
+    def host_changed(self, now: float | None = None) -> bool:
+        """True once when someone starts (or stops) standing in as host, so everyone can be told."""
+        host = self.acting_host(now)
+        if host == self.shown_host:
+            return False
+        first = self.shown_host is None
+        self.shown_host = host
+        return not first
+
+    def acting_host(self, now: float | None = None) -> str:
+        """Who has the host's controls: the game's maker, unless they've been gone a long while.
+
+        A dropped connection (like switching apps to send the invite) never hands it over.
+        """
+        host = self.members.get(self.host_token)
+        if host is None or host.connected or host.disconnected_at is None:
+            return self.host_token
+        now = time.monotonic() if now is None else now
+        if now - host.disconnected_at < HOST_AWAY_LIMIT:
+            return self.host_token
+        # Stand-in: whoever has been in the game longest and is here now.
+        return next((m.token for m in self.members.values() if m.connected), self.host_token)
 
     def _require_lobby(self) -> None:
         if self.phase != LOBBY:
@@ -114,12 +154,32 @@ class Room:
             if self.phase == LOBBY:
                 free = next((c for c in PLAYER_ORDER if self.seat_kind(c) == "empty"), None)
                 member.seat = free
+                self._favourite_seat(member, free)
         member.connected = True
         member.disconnected_at = None
-        if self.host_token not in self.members or not self.members[self.host_token].connected:
-            self.host_token = token
         self._touch()
         return member
+
+    def _favourite_seat(self, member: Member, free: str | None) -> None:
+        """Put the first Kim (see NAME_SEATS) in their seat. Whoever was there takes the seat Kim got."""
+        name = member.name.lower()
+        for part, color in NAME_SEATS:
+            if part not in name or part in self.favourites_given:
+                continue
+            self.favourites_given.add(part)
+            if member.seat == color:
+                return
+            holder = self.holder(color)
+            if holder or color in self.computers:
+                if free is None:
+                    return  # the table's full: nowhere to move them, so nothing changes
+                if holder:
+                    holder.seat = free
+                else:
+                    self.computers.discard(color)
+                    self.computers.add(free)
+            member.seat = color
+            return
 
     def leave(self, token: str) -> None:
         """Their connection dropped. They keep their seat and can come back."""
@@ -128,10 +188,6 @@ class Room:
             return
         member.connected = False
         member.disconnected_at = time.monotonic()
-        if token == self.host_token:
-            other = next((m for m in self.members.values() if m.connected), None)
-            if other:
-                self.host_token = other.token
         self._touch()
 
     def sit(self, token: str, color: str) -> None:
@@ -179,7 +235,8 @@ class Room:
                 self.computers.add(color)
         self.game = Game(partners=self.partners, rng=self.rng)
         self.phase = PLAYING
-        self.turn_seq += 1
+        self.review_until = None
+        self._new_turn()
         self._touch()
 
     def back_to_lobby(self, token: str) -> None:
@@ -190,11 +247,138 @@ class Room:
         self.game = None
         self._touch()
 
+    # --- Saving and restoring (host only, for troubleshooting) ---
+
+    def export_state(self, token: str) -> dict:
+        """The whole game (every hand and the deck) so it can be pasted back later."""
+        self._require_host(token)
+        if self.game is None:
+            raise RoomError("There's no game to copy yet")
+        return {"aggravation": self.game.to_state()}
+
+    def restore_state(self, token: str, data) -> None:
+        """Replace the game with a copied one. Seats stay as they are; empty ones get computers."""
+        self._require_host(token)
+        if not isinstance(data, dict) or not isinstance(data.get("aggravation"), dict):
+            raise RoomError("That isn't a copied game state")
+        try:
+            game = Game.from_state(data["aggravation"], rng=self.rng)
+        except ValueError as e:
+            raise RoomError(f"That game state couldn't be restored ({e})") from e
+        for color in PLAYER_ORDER:
+            if self.seat_kind(color) == "empty":
+                self.computers.add(color)
+        self.game = game
+        self.partners = game.partners
+        self.phase = OVER if game.winner() else PLAYING
+        self.review_until = None
+        self._new_turn()
+        self._touch()
+
+    # --- For the admin portal ---
+
+    def seats_info(self) -> dict:
+        info = {}
+        for c in PLAYER_ORDER:
+            holder = self.holder(c)
+            info[c] = {
+                "kind": self.seat_kind(c),
+                "name": "Computer" if c in self.computers else (holder.name if holder else None),
+                "connected": holder.connected if holder else None,
+            }
+        return info
+
+    def summary(self, now: float | None = None) -> dict:
+        """One line in the admin portal's list of games."""
+        now = time.monotonic() if now is None else now
+        game = self.game
+        return {
+            "code": self.code,
+            "phase": self.phase,
+            "partners": self.partners,
+            "seats": self.seats_info(),
+            "people": sum(1 for m in self.members.values() if m.connected),
+            "deal": game.deal_number if game else None,
+            "hand": game.hand_number + 1 if game else None,
+            "plays": sum(1 for e in game.history if e["event"] in ("play", "skipped")) if game else 0,
+            "winners": [p.color for p in game.winners()] if game else [],
+            "idle_seconds": round(now - self.last_change),
+        }
+
+    def admin_view(self) -> dict:
+        """Everything about the game, every hand face up, with its whole history (admins only)."""
+        game = self.game
+        laid = None
+        if game and self.laid is not None and self.phase == PLAYING:
+            laid = {"color": game.current_player.color, "card": str(game.current_player.hand[self.laid])}
+        return {
+            "type": "admin_state",
+            "summary": self.summary(),
+            "laid": laid,
+            "reviewing": self.reviewing(),
+            "game": game.to_state() if game else None,
+        }
+
+    # --- Bug reports (anyone in the game) ---
+
+    def bug_report(self, token: str, description, client=None) -> dict:
+        """Everything needed to look into a problem: what they said, who/when, and the whole game."""
+        member = self._member(token)
+        try:
+            description = reports.clean_description(description)
+        except ValueError as e:
+            raise RoomError(str(e)) from e
+        if self.reports_sent >= REPORTS_PER_ROOM:
+            raise RoomError("This game has sent all the reports it can - thanks!")
+        self.reports_sent += 1
+        game = self.game
+        return {
+            "id": reports.new_report_id(self.code),
+            "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "description": description,
+            "code": self.code,
+            "reporter": {"name": member.name, "seat": member.seat, "host": token == self.acting_host()},
+            "room": {
+                "phase": self.phase,
+                "partners": self.partners,
+                "turn_seq": self.turn_seq,
+                "laid": self.laid,
+                "reviewing": self.reviewing(),
+                "seats": self.seats_info(),
+            },
+            "client": reports.clean_client(client),
+            # Paste {"aggravation": <this>} into "Restore game state" to load it back.
+            "game": game.to_state() if game else None,
+        }
+
     # --- Playing ---
 
     def _current_color(self) -> str:
         assert self.game is not None
         return self.game.current_player.color
+
+    def _new_turn(self) -> None:
+        self.turn_seq += 1
+        self.laid = None
+
+    def reviewing(self, now: float | None = None) -> bool:
+        """True during the pause after a hand, while everyone looks over the cards laid."""
+        if self.review_until is None:
+            return False
+        now = time.monotonic() if now is None else now
+        return now < self.review_until
+
+    def end_review(self, now: float | None = None) -> bool:
+        """End the pause once its time is up. True if it just ended (so everyone should be told)."""
+        if self.review_until is None or self.reviewing(now):
+            return False
+        self.review_until = None
+        self._touch()
+        return True
+
+    def _hand_id(self) -> tuple[int, int]:
+        assert self.game is not None
+        return self.game.deal_number, self.game.hand_number
 
     def _my_card(self, token: str, card_idx: int, turn_seq: int):
         """The current player's card, after checking it's really their turn."""
@@ -205,10 +389,28 @@ class Room:
             raise RoomError("It's not your turn")
         if turn_seq != self.turn_seq:
             raise RoomError("The board changed - try again")
+        if self.reviewing():
+            raise RoomError("The next hand hasn't started yet")
         hand = self.game.current_player.hand
-        if not isinstance(card_idx, int) or not (0 <= card_idx < len(hand)):
+        if not isinstance(card_idx, int) or isinstance(card_idx, bool) or not (0 <= card_idx < len(hand)):
             raise RoomError("No such card")
+        if self.laid is not None and card_idx != self.laid:
+            raise RoomError(f"Card laid is card played - you have to play your {hand[self.laid].label}")
         return hand[card_idx]
+
+    def lay(self, token: str, card_idx: int, turn_seq: int) -> None:
+        """Lay a card face up for everyone to see. Card laid is card played: it can't be taken back."""
+        card = self._my_card(token, card_idx, turn_seq)
+        game = self.game
+        assert game is not None
+        if self.laid is not None:
+            return  # already laid (that same card, or _my_card would have refused)
+        if game.skip_pending:
+            raise RoomError("Skipped by a jack: just play a card")
+        if not game.can_play(card):
+            raise RoomError(f"{card.label} can't move right now - pick another card")
+        self.laid = card_idx
+        self._touch()
 
     def seven(self, token: str, card_idx: int, segments, turn_seq: int) -> dict:
         """Choosing a 7 piece by piece: the board so far and what can happen next.
@@ -263,16 +465,19 @@ class Room:
             if not (0 <= move_idx < len(moves)):
                 raise RoomError("That move isn't allowed")
             move = moves[move_idx]
+        hand_before = self._hand_id()
         try:
             game.play_card(card, move)
         except IllegalMove as e:
             raise RoomError(str(e)) from e
-        self._after_play()
+        self._after_play(hand_before)
 
-    def _after_play(self) -> None:
-        self.turn_seq += 1
+    def _after_play(self, hand_before: tuple[int, int]) -> None:
+        self._new_turn()
         if self.game and self.game.winner():
             self.phase = OVER
+        elif self.game and self._hand_id() != hand_before and HAND_PAUSE > 0:
+            self.review_until = time.monotonic() + HAND_PAUSE
         self._touch()
 
     def computer_should_play(self, now: float | None = None) -> bool:
@@ -280,7 +485,9 @@ class Room:
         if self.phase != PLAYING or self.game is None:
             return False
         now = time.monotonic() if now is None else now
-        if now - self.last_change < BOT_DELAY:
+        steps = len({leg["step"] for leg in self.game.last_paths})
+        delay = BOT_DELAY + EXTRA_STEP_DELAY * max(0, steps - 1)  # let the last move finish showing
+        if now - self.last_change < delay or self.reviewing(now):
             return False
         color = self._current_color()
         if color in self.computers:
@@ -293,14 +500,19 @@ class Room:
         return False
 
     def play_computer_turn(self) -> None:
-        assert self.game is not None
-        self.game.play_card(*choose_play(self.game, self.rng))
-        self._after_play()
+        """The computer plays the current turn (keeping to a card the player already laid)."""
+        game = self.game
+        assert game is not None
+        laid = game.current_player.hand[self.laid] if self.laid is not None else None
+        hand_before = self._hand_id()
+        game.play_card(*choose_play(game, self.rng, laid))
+        self._after_play(hand_before)
 
     # --- What each person sees ---
 
     def view(self, token: str) -> dict:
         me = self.members.get(token)
+        host = self.acting_host()
         seats = {}
         for color in PLAYER_ORDER:
             holder = self.holder(color)
@@ -308,7 +520,7 @@ class Room:
                 "kind": self.seat_kind(color),
                 "name": "Computer" if color in self.computers else (holder.name if holder else None),
                 "connected": holder.connected if holder else True,
-                "host": bool(holder and holder.token == self.host_token),
+                "host": bool(holder and holder.token == host),
             }
         data = {
             "type": "state",
@@ -319,7 +531,7 @@ class Room:
             "you": {
                 "name": me.name if me else None,
                 "seat": me.seat if me else None,
-                "host": token == self.host_token,
+                "host": token == host,
             },
             "watchers": [m.name for m in self.members.values() if m.seat is None and m.connected],
             "game": self._game_view(me) if self.game else None,
@@ -330,11 +542,16 @@ class Room:
         game = self.game
         assert game is not None
         current = game.current_player
+        reviewing = self.reviewing() and game.previous_hand is not None
+        laid = current.hand[self.laid] if self.laid is not None and self.phase == PLAYING else None
         players = {}
         for p in game.players:
             partner = game.partner_of(p)
             players[p.color] = {
                 "cards": len(p.hand),
+                # Face down in front of them (a laid card is face up with their played cards).
+                "face_down": len(p.hand) - (1 if laid and p is current else 0),
+                "played": [card_json(c) for c in game.played[p.color]],
                 "folded": p.color in game.folded,
                 "all_home": p.has_won(),
                 "partner": partner.color if partner else None,
@@ -351,15 +568,25 @@ class Room:
             "winners": [p.color for p in game.winners()],
             "log": game.log[-LOG_LINES:],
             "last_moved": [list(k) for k in game.last_moved],
+            "paths": game.last_paths,  # the route each peg took in the last play, to show it moving
             "players": players,
             "pegs": pegs_json(game.players),
             "hand": [],
             "moves": None,
             "playable": None,
+            "laid": {"color": current.color, "index": self.laid, "card": card_json(laid)} if laid else None,
+            "review": None,
         }
+        if reviewing:
+            prev = game.previous_hand
+            view["review"] = {
+                "played": {c: [card_json(x) for x in cards] for c, cards in prev["played"].items()},
+                "folded": sorted(prev["folded"]),
+                "seconds": max(0.0, self.review_until - time.monotonic()),
+            }
         if me and me.seat:
             seat_player = game.player(me.seat)
-            view["hand"] = [{"rank": c.rank, "suit": c.suit, "label": c.label} for c in seat_player.hand]
+            view["hand"] = [card_json(c) for c in seat_player.hand]
             if me.seat == current.color and self.phase == PLAYING and not game.skip_pending:
                 # A 7's moves aren't listed: the page asks for them a piece at a time (see seven()).
                 view["moves"] = [
@@ -371,6 +598,10 @@ class Room:
                     for card, moves in zip(current.hand, view["moves"])
                 ]
         return view
+
+
+def card_json(card) -> dict:
+    return {"rank": card.rank, "suit": card.suit, "label": card.label}
 
 
 def move_json(move) -> dict:

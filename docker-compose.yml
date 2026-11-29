@@ -8,14 +8,24 @@ services:
     build: .
     image: aggravation
     ports:
-      - "${AGGRAVATION_PORT:-8500}:8000"
+      - "${AGGRAVATION_PORT:-8500}:8500"
+      # Admin portal: only reachable from this machine. The key is in `docker compose logs`
+      # unless you set AGGRAVATION_ADMIN_KEY.
+      - "127.0.0.1:${AGGRAVATION_ADMIN_PORT:-8501}:8501"
     environment:
       HOST: 0.0.0.0
-      PORT: 8000
-      AGGRAVATION_BOT_DELAY: ${AGGRAVATION_BOT_DELAY:-1.0}
+      PORT: 8500
+      # Set the admin key in a .env file next to this one (AGGRAVATION_ADMIN_KEY=...). It's kept out of git.
+      AGGRAVATION_ADMIN_KEY: ${AGGRAVATION_ADMIN_KEY:-}
+      AGGRAVATION_BOT_DELAY: ${AGGRAVATION_BOT_DELAY:-2.0}
+      AGGRAVATION_REPORTS_DIR: /app/bug_reports
+      ADMIN_HOST: 0.0.0.0
+      ADMIN_PORT: 8501
+    volumes:
+      - ./bug_reports:/app/bug_reports  # players' bug reports land here on your machine
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/layout')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8500/api/layout')"]
       interval: 30s
       timeout: 5s
       retries: 3

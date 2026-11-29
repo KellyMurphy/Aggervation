@@ -24,6 +24,12 @@ from aggervation.web.server import app, manager
 CODE_RE = re.compile(r"^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
 
 
+@pytest.fixture(autouse=True)
+def no_hand_pause(monkeypatch):
+    """Most tests play straight through; the pause after a hand has its own tests."""
+    monkeypatch.setattr(rooms_mod, "HAND_PAUSE", 0.0)
+
+
 # --- Codes ---
 
 def test_codes_look_like_xu8r_d4fg():
@@ -113,11 +119,32 @@ def test_rejoining_keeps_your_seat():
     assert room.members["a"].seat == "GREEN"
 
 
-def test_host_passes_on_when_host_leaves():
+def test_game_maker_stays_host_when_their_connection_drops():
+    room = make_room()
+    room.leave("host")  # e.g. switched apps to send the invite link
+    room.join("a", "Ann")  # a friend joins meanwhile
+    assert room.acting_host() == "host" and room.view("a")["you"]["host"] is False
+    with pytest.raises(RoomError):
+        room.start("a")
+    room.join("host", "Kelly")
+    assert room.view("host")["you"]["host"] and room.view("host")["seats"]["RED"]["host"]
+    room.start("host")
+
+
+def test_someone_stands_in_only_if_the_host_is_gone_a_long_time():
     room = make_room()
     room.join("a", "Ann")
+    room.join("b", "Bo")
     room.leave("host")
-    assert room.host_token == "a"
+    away = room.members["host"].disconnected_at
+    assert room.acting_host(now=away + rooms_mod.HOST_AWAY_LIMIT - 1) == "host"
+    assert room.acting_host(now=away + rooms_mod.HOST_AWAY_LIMIT + 1) == "a"  # in the game longest
+    assert room.host_changed(now=away) is False  # first look: nothing to announce
+    assert room.host_changed(now=away + rooms_mod.HOST_AWAY_LIMIT + 1) is True
+    assert room.host_changed(now=away + rooms_mod.HOST_AWAY_LIMIT + 2) is False
+    room.join("host", "Kelly")  # back: host again straight away
+    assert room.acting_host(now=away + 10_000) == "host"
+    assert room.host_changed() is True
 
 
 def test_partners_setting_carries_into_game():
@@ -332,3 +359,325 @@ def test_unknown_code_gets_fatal_error(client):
     with client.websocket_connect("/ws/ZZZZ-ZZZZ?token=x") as ws:
         msg = ws.receive_json()
         assert msg["type"] == "error" and msg["fatal"]
+
+
+# --- Copy / restore game state (host troubleshooting) ---
+
+def played_room(turns: int = 15) -> Room:
+    room = make_room()
+    room.rng.seed(7)
+    room.start("host")
+    for _ in range(turns):
+        if room.phase != PLAYING:
+            break
+        room.play_computer_turn()
+    return room
+
+
+def test_copy_and_restore_rebuilds_the_same_game():
+    import json
+
+    room = played_room()
+    saved = json.loads(json.dumps(room.export_state("host")))  # survives a trip through text
+    before = room.view("host")["game"]
+    for _ in range(5):
+        room.play_computer_turn()
+    room.restore_state("host", saved)
+    after = room.view("host")["game"]
+    for k in ("pegs", "current", "dealer", "log", "players", "skip_pending", "deal", "hand_number"):
+        assert after[k] == before[k], k
+    assert room.game.to_state() == saved["aggravation"]
+    # And play carries on from there.
+    room.play_computer_turn()
+
+
+def test_only_the_host_can_copy_or_restore():
+    room = played_room(0)
+    room.join("ann", "Ann")
+    with pytest.raises(RoomError):
+        room.export_state("ann")
+    with pytest.raises(RoomError):
+        room.restore_state("ann", room.export_state("host"))
+
+
+def test_restore_from_the_waiting_room_starts_the_game():
+    saved = played_room().export_state("host")
+    room = make_room()
+    room.restore_state("host", saved)
+    assert room.phase == PLAYING and room.seat_kind("BLUE") == "computer"
+
+
+@pytest.mark.parametrize("bad", [None, {}, {"aggravation": {"version": 99}}, {"aggravation": "x"}])
+def test_garbage_state_is_rejected(bad):
+    room = played_room(0)
+    with pytest.raises(RoomError):
+        room.restore_state("host", bad)
+
+
+def test_corrupt_state_is_rejected():
+    room = played_room(0)
+    saved = room.export_state("host")
+    saved["aggravation"]["players"][0]["pegs"][0]["zone"] = "moon"
+    with pytest.raises(RoomError):
+        room.restore_state("host", saved)
+    saved = room.export_state("host")
+    saved["aggravation"]["deck"].append("ZZ")
+    with pytest.raises(RoomError):
+        room.restore_state("host", saved)
+
+
+def test_copy_state_over_websockets(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
+        host.receive_json()
+        host.send_json({"type": "start"})
+        host.receive_json()
+        host.send_json({"type": "export"})
+        while (msg := host.receive_json())["type"] != "export":
+            pass
+        assert msg["state"]["aggravation"]["version"] == 1
+        host.send_json({"type": "restore", "state": msg["state"]})
+        while (msg := host.receive_json())["type"] != "state":
+            pass
+        assert msg["phase"] in ("playing", "over")
+
+
+# --- Card laid is card played; played cards; the pause after a hand ---
+
+def test_laid_card_must_be_played():
+    room, game = seven_room()  # RED holds a 7 and a 2
+    room.lay("host", 1, room.turn_seq)  # the 2
+    with pytest.raises(RoomError, match="Card laid is card played"):
+        room.play("host", 0, None, room.turn_seq, seven=[["RED", 0, 7]])
+    with pytest.raises(RoomError, match="Card laid is card played"):
+        room.seven("host", 0, [], room.turn_seq)
+    with pytest.raises(RoomError, match="Card laid is card played"):
+        room.lay("host", 0, room.turn_seq)
+    room.play("host", 1, 0, room.turn_seq)
+    assert game.played["RED"] == [Card("2", "S")]
+    assert room.laid is None  # next turn starts fresh
+
+
+def test_cant_lay_a_card_that_cant_move():
+    room, game = seven_room()
+    for peg in game.player("RED").pegs:  # everyone back in base: a 2 can't move
+        peg.pos, peg.travelled = type(peg.pos).base(peg.number), 0
+    game.player("RED").hand = [Card("2", "S"), Card("A", "S")]
+    with pytest.raises(RoomError):
+        room.lay("host", 0, room.turn_seq)
+    room.lay("host", 1, room.turn_seq)
+    assert room.laid == 1
+
+
+def test_everyone_sees_the_laid_card_face_up():
+    room, game = seven_room()
+    room.lay("host", 1, room.turn_seq)
+    other = room.view("a")["game"]
+    assert other["laid"] == {"color": "RED", "index": 1, "card": {"rank": "2", "suit": "S", "label": other["laid"]["card"]["label"]}}
+    assert other["players"]["RED"]["face_down"] == 1 and other["players"]["RED"]["cards"] == 2
+
+
+def test_played_cards_show_for_everyone_and_clear_each_hand():
+    room = started_room()
+    color = room.game.current_player.color
+    hand_before = (room.game.deal_number, room.game.hand_number)
+    play_first_legal(room)
+    view = room.view("a")["game"]
+    if (room.game.deal_number, room.game.hand_number) == hand_before:
+        assert len(view["players"][color]["played"]) == 1
+    while (room.game.deal_number, room.game.hand_number) == hand_before:
+        play_first_legal(room)
+    view = room.view("a")["game"]
+    assert all(view["players"][c]["played"] == [] for c in view["players"])
+    prev = room.game.previous_hand
+    assert prev and sum(len(v) for v in prev["played"].values()) > 0
+
+
+def finish_hand(room: Room) -> None:
+    hand = (room.game.deal_number, room.game.hand_number)
+    while (room.game.deal_number, room.game.hand_number) == hand:
+        play_first_legal(room)
+
+
+def test_pause_after_a_hand_shows_its_cards(monkeypatch):
+    monkeypatch.setattr(rooms_mod, "HAND_PAUSE", 5.0)
+    room = started_room()
+    finish_hand(room)
+    assert room.reviewing()
+    review = room.view("a")["game"]["review"]
+    assert review and 0 < review["seconds"] <= 5
+    assert sum(len(v) for v in review["played"].values()) > 0
+    # Nobody plays (not people, not computers) until the pause is over.
+    current = room.game.current_player
+    with pytest.raises(RoomError, match="next hand"):
+        room.play(token_for(room, current.color), 0, 0, room.turn_seq)
+    room.computers.add(current.color)
+    assert not room.computer_should_play(now=room.last_change + 1)
+    assert not room.end_review(now=room.review_until - 0.1)
+    assert room.end_review(now=room.review_until + 0.1)
+    assert room.view("a")["game"]["review"] is None
+    assert room.computer_should_play(now=room.last_change + rooms_mod.BOT_DELAY)
+
+
+def test_computer_covering_a_turn_plays_the_laid_card():
+    room, game = seven_room()
+    room.lay("host", 1, room.turn_seq)  # the 2
+    room.play_computer_turn()
+    assert game.played["RED"] == [Card("2", "S")]
+    assert game.player("RED").hand == [Card("7", "H")]
+
+
+def test_lay_over_websockets(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
+        host.receive_json()
+        host.send_json({"type": "start"})
+        state = host.receive_json()
+        room = manager.rooms[code]
+        room.computers.clear()  # keep the computers from moving while we look
+        game = room.game
+        game.current_idx = 0
+        game.skip_pending = False
+        game.player("RED").hand = [Card("A", "S"), Card("2", "S")]
+        room.turn_seq += 1
+        host.send_json({"type": "lay", "card": 0, "turn_seq": room.turn_seq})
+        while (msg := host.receive_json())["type"] != "state":
+            pass
+        assert msg["game"]["laid"]["card"]["rank"] == "A"
+
+
+# --- Bug reports ---
+
+def test_bug_report_has_description_and_whole_game():
+    room = started_room()
+    play_first_legal(room)
+    report = room.bug_report("a", "  The 7 went the wrong way  ", {"turn_seq": 3})
+    assert report["description"] == "The 7 went the wrong way"
+    assert report["reporter"]["seat"] == "GREEN" and not report["reporter"]["host"]
+    assert report["client"] == {"turn_seq": 3}
+    assert report["game"] == room.game.to_state()
+    assert any(e["event"] == "play" for e in report["game"]["history"])
+    assert report["code"] in report["id"]
+
+
+def test_bug_report_needs_a_description_and_a_member():
+    room = started_room()
+    with pytest.raises(RoomError):
+        room.bug_report("a", "   ")
+    with pytest.raises(RoomError):
+        room.bug_report("stranger", "help")
+
+
+def test_bug_reports_per_game_are_limited():
+    room = make_room()
+    for _ in range(rooms_mod.REPORTS_PER_ROOM):
+        room.bug_report("host", "x")  # works from the waiting room too (no game yet)
+    with pytest.raises(RoomError):
+        room.bug_report("host", "one too many")
+
+
+def test_bug_report_saved_on_the_server(client, tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setenv("AGGRAVATION_REPORTS_DIR", str(tmp_path / "reports"))
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
+        host.receive_json()
+        host.send_json({"type": "start"})
+        host.receive_json()
+        host.send_json({"type": "report", "description": "Pegs jumped", "client": {"seat": "RED"}})
+        while (msg := host.receive_json())["type"] != "reported":
+            assert msg["type"] != "error", msg
+    files = list((tmp_path / "reports").glob("*.json"))
+    assert [f.stem for f in files] == [msg["id"]]
+    saved = json.loads(files[0].read_text())
+    assert saved["description"] == "Pegs jumped" and saved["game"]["history"][0]["event"] == "deal"
+    # And the saved game can be loaded back into a game.
+    room = make_room()
+    room.restore_state("host", {"aggravation": saved["game"]})
+    assert room.phase == PLAYING
+
+
+# --- Browsers stay on the current version ---
+
+def test_pages_tell_browsers_to_check_for_updates(client):
+    for path in ("/", "/g/XU8R-D4FG", "/static/app.js", "/static/style.css"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path
+
+
+def test_updates_carry_the_version(client):
+    from aggervation.web import server
+
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as ws:
+        assert ws.receive_json()["version"] == server.VERSION
+    assert len(server.VERSION) == 12
+
+
+def test_page_links_its_files_by_version(client):
+    from aggervation.web import server
+
+    page = client.get("/g/XU8R-D4FG").text
+    assert f'src="/static/app.js?v={server.VERSION}"' in page
+    assert f'href="/static/style.css?v={server.VERSION}"' in page
+    assert client.get(f"/static/app.js?v={server.VERSION}").status_code == 200
+
+
+# --- Kim sits in green ---
+
+@pytest.mark.parametrize("name", ["Kim", "kimmer", "The Kim", "KIMster", "kIm"])
+def test_first_kim_gets_green(name):
+    room = make_room()  # host Kelly in RED
+    room.join("k", name)
+    assert room.members["k"].seat == "GREEN"
+
+
+def test_kim_takes_green_from_whoever_is_there():
+    room = make_room()
+    room.join("a", "Ann")  # GREEN
+    room.join("k", "Kimberly")
+    assert room.members["k"].seat == "GREEN" and room.members["a"].seat == "BLUE"
+    room.computers.add("YELLOW")
+    room2 = make_room()
+    room2.computers.add("GREEN")
+    room2.join("k", "kim")
+    assert room2.members["k"].seat == "GREEN" and "BLUE" in room2.computers and "GREEN" not in room2.computers
+
+
+def test_only_the_first_kim_and_only_new_people():
+    room = make_room()
+    room.join("k", "Kim")
+    room.join("k2", "Kimster")
+    assert room.members["k"].seat == "GREEN" and room.members["k2"].seat == "BLUE"
+    room.sit("k", "YELLOW")
+    room.join("k", "Kim")  # reconnecting keeps the seat they chose
+    assert room.members["k"].seat == "YELLOW"
+
+
+def test_host_named_kim_gets_green_and_others_unaffected():
+    mgr = RoomManager()
+    room = mgr.create("host", "kim")
+    assert room.members["host"].seat == "GREEN"
+    room.join("a", "Ann")
+    assert room.members["a"].seat == "RED"
+    plain = make_room()
+    plain.join("a", "Tom")
+    assert plain.members["a"].seat == "GREEN"  # just the next free seat
+
+
+def test_full_table_kim_watches_without_moving_anyone():
+    room = make_room()
+    for t, n in (("a", "Ann"), ("b", "Bo"), ("c", "Cy")):
+        room.join(t, n)
+    room.join("k", "Kim")
+    assert room.members["k"].seat is None and room.members["a"].seat == "GREEN"
+
+
+def test_computers_wait_longer_after_a_move_shown_in_parts():
+    room = started_room(humans=("host",))
+    while room.game.current_player.color == "RED":
+        play_first_legal(room)
+    room.game.last_paths = [{"color": "RED", "num": 0, "step": s, "path": []} for s in range(3)]
+    t = room.last_change + rooms_mod.BOT_DELAY
+    assert not room.computer_should_play(now=t)
+    assert room.computer_should_play(now=t + 2 * rooms_mod.EXTRA_STEP_DELAY + 0.01)

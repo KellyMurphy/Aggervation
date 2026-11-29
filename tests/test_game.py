@@ -170,3 +170,101 @@ def test_partners_sit_opposite():
     assert game.partner_of(game.player("RED")).color == "BLUE"
     assert game.partner_of(game.player("GREEN")).color == "YELLOW"
     assert Game(rng=random.Random(1), partners=False).partner_of(game.player("RED")) is None
+
+
+def test_played_cards_are_kept_for_the_hand():
+    game = make_game()
+    player = game.current_player
+    play_one_turn(game)
+    assert len(game.played[player.color]) == 1
+    hand = game.hand_number
+    play_whole_hand(game)
+    assert game.hand_number != hand
+    assert all(cards == [] for cards in game.played.values())
+    prev = game.previous_hand
+    laid = sum(len(cards) for cards in prev["played"].values())
+    folded = 5 * 4 - laid  # the first hand is 5 cards each
+    assert laid > 0 and (folded == 0) == (not prev["folded"])
+
+
+def test_saved_game_keeps_played_cards():
+    game = make_game()
+    play_one_turn(game)
+    again = Game.from_state(game.to_state())
+    assert again.played == game.played
+
+
+def test_history_records_every_deal_play_and_fold():
+    game = make_game()
+    for _ in range(3):
+        play_whole_hand(game)
+    deals = [e for e in game.history if e["event"] == "deal"]
+    assert [(e["deal"], e["hand"]) for e in deals] == [(1, 1), (1, 2), (1, 3), (2, 1)]
+    assert all(len(cards) == 5 for cards in deals[0]["hands"].values())
+    # Every card dealt in the first deal was then played, laid while skipped, or folded.
+    first_deal = game.history[: game.history.index(deals[3])]
+    dealt = sorted(c for e in deals[:3] for cards in e["hands"].values() for c in cards)
+    used = sorted(
+        [e["card"] for e in first_deal if e["event"] in ("play", "skipped")]
+        + [c for e in first_deal if e["event"] == "fold" for c in e["cards"]]
+    )
+    assert used == dealt and len(dealt) == 52
+    play = next(e for e in game.history if e["event"] == "play")
+    assert play["move"] and play["moved"] and play["text"]
+
+
+def test_saved_game_keeps_history():
+    game = make_game()
+    play_whole_hand(game)
+    again = Game.from_state(game.to_state())
+    assert again.history == game.history
+    old = game.to_state()
+    del old["history"]  # games copied before history was kept still load
+    assert Game.from_state(old).history == []
+
+
+def _hole(pos):
+    return {"zone": pos.zone.value, "index": pos.index}
+
+
+def test_peg_paths_follow_every_hole_passed():
+    """The page shows each move hole by hole and leg by leg, so the legs must join up and step one hole at a time."""
+    from aggervation.rules import MoveKind, position_after
+
+    kinds, sevens = set(), 0
+    for seed in range(12):
+        game = make_game(seed)
+        while game.deal_number < 4 and not game.winner():
+            player = game.current_player
+            if game.skip_pending:
+                game.play_card(player.hand[0])
+                assert game.last_paths == []
+                continue
+            options = [(c, m) for c in player.hand for m in game.legal_moves(c)]
+            # Prefer 7s split across pegs, to exercise their ordering.
+            card, move = next((o for o in options if o[1].kind is MoveKind.SPLIT and len(o[1].splits) > 1), options[0])
+            before = {(p.color, p.number): (p.pos, p.travelled) for pl in game.players for p in pl.pegs}
+            game.play_card(card, move)
+            kinds.add(move.kind)
+            now = {(p.color, p.number): p.pos for pl in game.players for p in pl.pegs}
+            legs = game.last_paths
+            assert {(l["color"], l["num"]) for l in legs} == game.last_moved
+            assert [l["step"] for l in legs] == sorted(l["step"] for l in legs)
+            for k in game.last_moved:
+                mine = [l for l in legs if (l["color"], l["num"]) == k]
+                assert mine[0]["path"][0] == _hole(before[k][0]) and mine[-1]["path"][-1] == _hole(now[k])
+                for a, b in zip(mine, mine[1:]):  # each leg starts where the last one ended
+                    assert b["path"][0] == a["path"][-1]
+            if move.kind is MoveKind.FORWARD:
+                mover = next(l for l in legs if l["step"] == 0)
+                _, t = before[(mover["color"], mover["num"])]
+                assert mover["path"][1:] == [_hole(position_after(mover["color"], t + i)) for i in range(1, move.steps + 1)]
+            if move.kind is MoveKind.SPLIT:
+                # The 7's parts come first, one step each, in the order they were chosen.
+                parts = move.segments(legs[0]["color"])  # the first leg is the mover's own colour
+                movers = [l for l in legs if (l["color"], l["num"], len(l["path"]) - 1) in
+                          {(c, n, abs(s)) for c, n, s in parts}][: len(parts)]
+                assert [(l["color"], l["num"]) for l in movers] == [(c, n) for c, n, _ in parts]
+                assert [l["step"] for l in movers] == sorted(set(l["step"] for l in movers))
+                sevens += len(move.splits) > 1
+    assert MoveKind.FORWARD in kinds and MoveKind.ENTER in kinds and sevens > 0
