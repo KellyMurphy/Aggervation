@@ -27,12 +27,18 @@ def admin(monkeypatch, tmp_path):
     server.manager.rooms.clear()
 
 
+def computer_turn(room):
+    if room.game.deal_pending:  # a hand ended: skip to the end of the pause, as the server would
+        room.end_review(now=room.review_until)
+    room.play_computer_turn()
+
+
 def started_room(name="Kelly"):
     room = server.manager.create("host", name)
     room.start("host")
     for _ in range(12):
         if room.phase == PLAYING:
-            room.play_computer_turn()
+            computer_turn(room)
     return room
 
 
@@ -114,7 +120,7 @@ def test_watchers_get_every_change():
     ws = FakeSocket()
     server.connections.add_admin(room.code, ws)
     try:
-        room.play_computer_turn()
+        computer_turn(room)
         asyncio.run(server.broadcast(room.code))
         assert ws.sent and ws.sent[-1]["type"] == "admin_state"
         assert ws.sent[-1]["game"]["history"] == room.game.history

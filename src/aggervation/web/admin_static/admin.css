@@ -113,3 +113,6 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .review-row { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; }
 .review textarea { font: inherit; width: 100%; padding: 0.45em 0.6em; border-radius: 6px; border: 1px solid #0006; resize: vertical; }
 .review-history { margin: 0.3em 0 0; padding-left: 1.2em; font-size: 0.85em; color: var(--muted); }
+
+.gate-edge { stroke: #fff; stroke-width: 11; stroke-linecap: round; }
+.gate-bar { stroke-width: 6; stroke-linecap: round; }

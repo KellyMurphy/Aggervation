@@ -46,16 +46,29 @@ class Connections:
         if room.get(token) is not ws:
             return False
         del room[token]
+        if not room:
+            self.by_room.pop(code, None)  # don't keep an empty entry per finished game
         return True
 
     def sockets(self, code: str) -> dict[str, WebSocket]:
         return dict(self.by_room.get(code, {}))
 
+    async def drop_room(self, code: str, message: str) -> None:
+        """A game was removed: tell anyone still watching it, close their sockets, forget the room."""
+        sockets = list(self.by_room.pop(code, {}).values()) + list(self.admins.pop(code, set()))
+        for ws in sockets:
+            with contextlib.suppress(Exception):
+                await ws.send_json({"type": "error", "fatal": True, "message": message})
+                await ws.close()
+
     def add_admin(self, code: str, ws: WebSocket) -> None:
         self.admins.setdefault(code, set()).add(ws)
 
     def remove_admin(self, code: str, ws: WebSocket) -> None:
-        self.admins.get(code, set()).discard(ws)
+        watchers = self.admins.get(code, set())
+        watchers.discard(ws)
+        if not watchers:
+            self.admins.pop(code, None)
 
     def admin_sockets(self, code: str) -> list[WebSocket]:
         return list(self.admins.get(code, ()))
@@ -92,7 +105,9 @@ async def computer_turns() -> None:
             if room.computer_should_play():
                 room.play_computer_turn()
                 await broadcast(code)
-        manager.cleanup()
+        for code in manager.cleanup():  # games everyone left 15+ minutes ago
+            print(f"Game {code} abandoned (everyone left) and removed", flush=True)
+            await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
 
 
 @contextlib.asynccontextmanager
@@ -134,7 +149,7 @@ async def create_room(req: CreateRequest):
 async def room_info(code: str):
     room = manager.get(code)
     if not room:
-        raise HTTPException(404, "No game with that code")
+        raise HTTPException(404, manager.why_ended(code) or "No game with that code")
     return {"code": room.code, "phase": room.phase}
 
 
@@ -143,7 +158,8 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
     await ws.accept()
     room = manager.get(code)
     if not room or not token:
-        await ws.send_json({"type": "error", "fatal": True, "message": "No game with that code"})
+        await ws.send_json({"type": "error", "fatal": True,
+                            "message": manager.why_ended(code) or "No game with that code"})
         await ws.close()
         return
     code = room.code

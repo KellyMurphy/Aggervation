@@ -63,6 +63,16 @@ class Game:
         self.hand_number = 0  # 0, 1, 2 within the current deal
         # Set by a jack: the current player must play a card without moving.
         self.skip_pending = False
+        self.skip_by: str | None = None  # who played the jack that's skipping the current player
+        self.skip_jack: str | None = None  # ...and which jack (e.g. "JD")
+        # The last play, if it was a skipped player laying a card: who, who jacked them, which jack.
+        self.last_jacked: dict | None = None
+        # Who folded (in order) since the last card was played or hand dealt, so the page can announce it.
+        self.last_folded: list[str] = []
+        # With hold_deal, a finished hand waits (deal_pending) for deal_next_hand() instead of the
+        # next hand being dealt at once, so nobody sees new cards while the last hand is looked over.
+        self.hold_deal = False
+        self.deal_pending = False
         self.log: list[str] = []  # what happened, newest last
         self.last_moved: set[tuple[str, int]] = set()
         # The route each peg took in the last play, so the page can show it moving (see peg_paths).
@@ -160,6 +170,31 @@ class Game:
         control, finish_on = self._move_args(self.current_player)
         return has_legal_move(self.players, control, [card], finish_on)
 
+    def blocked_by(self, card: Card) -> list[str]:
+        """If ``card`` can't move only because blocking pegs are in the way: whose they are."""
+        if self.skip_pending or self.can_play(card):
+            return []
+        control, finish_on = self._move_args(self.current_player)
+        blockers = [p for pl in self.players for p in pl.pegs if p.blocking]
+        found = []
+        for peg in blockers:
+            peg.blocking = False  # would the card work if this one weren't blocking?
+            try:
+                if has_legal_move(self.players, control, [card], finish_on):
+                    found.append(peg.color)
+            finally:
+                peg.blocking = True
+        if not found and blockers:  # only with several out of the way at once
+            for peg in blockers:
+                peg.blocking = False
+            try:
+                if has_legal_move(self.players, control, [card], finish_on):
+                    found = [p.color for p in blockers]
+            finally:
+                for peg in blockers:
+                    peg.blocking = True
+        return sorted(set(found), key=PLAYER_ORDER.index)
+
     # A 7 is chosen one piece at a time (see rules.seven_choices).
     def seven_choices(self, segments) -> list[SevenChoice]:
         control, finish_on = self._move_args(self.current_player)
@@ -201,7 +236,10 @@ class Game:
             "deal_number": self.deal_number,
             "hand_number": self.hand_number,
             "skip_pending": self.skip_pending,
+            "skip_by": self.skip_by,
+            "skip_jack": self.skip_jack,
             "folded": sorted(self.folded),
+            "deal_pending": self.deal_pending,
             "played": {c: [str(card) for card in cards] for c, cards in self.played.items()},
             "last_moved": sorted([c, n] for c, n in self.last_moved),
             "log": list(self.log),
@@ -261,6 +299,12 @@ class Game:
         game.deal_number = num(data["deal_number"], 0, 10**9)
         game.hand_number = num(data["hand_number"], 0, len(HAND_SIZES))
         game.skip_pending = bool(data["skip_pending"])
+        game.skip_by = data.get("skip_by") if data.get("skip_by") in PLAYER_ORDER else None
+        game.skip_jack = str(data["skip_jack"]) if data.get("skip_jack") else None
+        game.last_jacked = None
+        game.last_folded = []
+        game.hold_deal = False
+        game.deal_pending = bool(data.get("deal_pending", False))  # older copies didn't have it
         game.folded = {c for c in data["folded"] if c in PLAYER_ORDER}
         played = data.get("played") or {}  # older copies didn't have it
         game.played = {c: [card(x) for x in played.get(c, [])] for c in PLAYER_ORDER}
@@ -273,7 +317,7 @@ class Game:
         if not isinstance(history, list) or not all(isinstance(e, dict) for e in history):
             raise ValueError("Bad game history")
         game.history = list(history)
-        if not game.current_player.hand and not game.winner():
+        if not game.current_player.hand and not game.winner() and not game.deal_pending:
             raise ValueError("The current player has no cards")
         return game
 
@@ -319,6 +363,8 @@ class Game:
         """
         if self.winner():
             raise IllegalMove("The game is over")
+        if self.deal_pending:
+            raise IllegalMove("The next hand hasn't been dealt yet")
         player = self.current_player
         if card not in player.hand:
             raise IllegalMove(f"{player.color} does not hold {card}")
@@ -327,11 +373,14 @@ class Game:
             if move is not None:
                 raise IllegalMove("A jack was played: play a card without moving")
             # Laying another jack passes the skip along; anything else ends it.
+            self.last_jacked = {"color": player.color, "by": self.skip_by, "jack": self.skip_jack,
+                                "laid": str(card)}
             self.skip_pending = card.rank == JACK
             self.last_moved = set()
             self.last_paths = []
             self.log.append(f"{player.color} was skipped and laid {card.label}")
-            event = {"event": "skipped", "color": player.color, "card": str(card)}
+            event = {"event": "skipped", "color": player.color, "card": str(card),
+                     "by": self.last_jacked["by"], "jack": self.last_jacked["jack"]}
         else:
             control, finish_on = self._move_args(player)
             moves = legal_moves(self.players, control, card, finish_on)
@@ -372,7 +421,10 @@ class Game:
                 "text": action,
                 "pegs": self.peg_snapshot(),
             }
+            self.last_jacked = None
 
+        # A jack (played, or laid while skipped) skips the next player.
+        self.skip_by, self.skip_jack = (player.color, str(card)) if self.skip_pending else (None, None)
         player.hand.remove(card)
         self.discard.append(card)
         self.played[player.color].append(card)
@@ -381,6 +433,7 @@ class Game:
             self.log.append(f"{self.winner_names()} WIN!")
             self.history.append({"event": "win", "winners": [p.color for p in self.winners()]})
             return
+        self.last_folded = []
         self._next_player()
         self._fold_stuck_players()
 
@@ -490,6 +543,24 @@ class Game:
             "played": {c: list(cards) for c, cards in self.played.items()},
             "folded": set(self.folded),
         }
+        self.deal_pending = True
+        if not self.hold_deal:
+            self._deal_following_hand()
+
+    def deal_next_hand(self) -> None:
+        """Deal the hand that's waiting (see hold_deal); anyone who can't move then folds."""
+        if not self.deal_pending:
+            raise IllegalMove("No hand is waiting to be dealt")
+        self.last_folded = []
+        self.last_jacked = None
+        self.last_moved = set()
+        self.last_paths = []
+        self._deal_following_hand()
+        self._fold_stuck_players()
+
+    def _deal_following_hand(self) -> None:
+        """The next hand, or a fresh deal with the next dealer."""
+        self.deal_pending = False
         self.hand_number += 1
         if self.hand_number < len(HAND_SIZES):
             self._deal_hand()
@@ -499,7 +570,7 @@ class Game:
 
     def _fold_stuck_players(self) -> None:
         """A player whose cards can't move folds the rest of this hand."""
-        while not self.skip_pending:
+        while not self.skip_pending and not self.deal_pending:
             player = self.current_player
             control, finish_on = self._move_args(player)
             if has_legal_move(self.players, control, player.hand, finish_on):
@@ -507,6 +578,7 @@ class Game:
             self.log.append(f"{player.color} can't play and folds ({len(player.hand)} cards)")
             self.history.append({"event": "fold", "color": player.color, "cards": [str(c) for c in player.hand]})
             self.folded.add(player.color)
+            self.last_folded.append(player.color)
             self.discard.extend(player.hand)
             player.hand.clear()
             self._next_player()

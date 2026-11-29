@@ -219,7 +219,7 @@ function describe(e) {
   switch (e.event) {
     case "deal": return `Deal ${e.deal}, hand ${e.hand}: ${title(e.dealer)} deals`;
     case "play": return e.text;
-    case "skipped": return `${e.color} was skipped and laid ${label(e.card)}`;
+    case "skipped": return `${e.color} was jacked${e.by ? ` by ${e.by} (${label(e.jack)})` : ""} and laid ${label(e.card)}`;
     case "fold": return `${e.color} can't play and folds (${e.cards.map(label).join(" ") || "no cards"})`;
     case "win": return `${e.winners.join(" & ")} WIN!`;
     default: return e.event;
@@ -579,6 +579,19 @@ function holeXY(color, zone, index) {
 
 function drawPegs(pegs, moved) {
   gPegs.innerHTML = "";
+  // A blocking peg gets a gate across the track on each side: nothing can pass it.
+  for (const p of pegs) {
+    if (!p.blocking || p.zone !== "track") continue;
+    const n = layout.track.length, [cx, cy] = layout.track[p.index];
+    for (const side of [-1, 1]) {
+      const [nx, ny] = layout.track[(p.index + side + n) % n];
+      const mx = (cx + nx) / 2, my = (cy + ny) / 2, len = Math.hypot(nx - cx, ny - cy) || 1;
+      const px = -(ny - cy) / len * 17, py = (nx - cx) / len * 17;
+      const line = { x1: mx - px, y1: my - py, x2: mx + px, y2: my + py };
+      svg("line", { ...line, class: "gate-edge" }, gPegs);
+      svg("line", { ...line, class: "gate-bar", stroke: HEX[p.color] }, gPegs);
+    }
+  }
   for (const p of pegs) {
     const xy = holeXY(p.color, p.zone, p.index);
     if (!xy) continue;

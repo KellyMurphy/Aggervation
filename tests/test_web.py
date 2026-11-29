@@ -61,7 +61,9 @@ def test_bad_codes_rejected():
 
 def make_room() -> Room:
     mgr = RoomManager()
-    return mgr.create("host", "Kelly")
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")  # their page connects
+    return room
 
 
 def test_host_sits_first_and_friends_fill_seats():
@@ -282,6 +284,7 @@ def test_computer_plays_its_turn_after_a_pause(monkeypatch):
     # Find a computer's turn.
     while room.game.current_player.color == "RED":
         play_first_legal(room)
+    room.just_dealt = False  # not timing the deal here (see test_pause_after_a_hand_shows_its_cards)
     assert not room.computer_should_play(now=room.last_change)  # too soon
     assert room.computer_should_play(now=room.last_change + rooms_mod.BOT_DELAY)
     seq = room.turn_seq
@@ -298,12 +301,71 @@ def test_disconnected_players_turn_is_covered_after_grace():
     assert room.computer_should_play(now=now + rooms_mod.DISCONNECT_GRACE + 1)
 
 
-def test_idle_empty_rooms_are_cleaned_up():
+# --- Abandoned games are removed ---
+
+def test_game_everyone_left_is_removed_after_15_minutes():
     mgr = RoomManager()
     room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.join("a", "Ann")
+    room.start("host")
     room.leave("host")
-    mgr.cleanup(now=room.last_change + RoomManager.IDLE_LIMIT + 1)
-    assert room.code not in mgr.rooms
+    room.leave("a")
+    gone = room.nobody_since
+    assert rooms_mod.ABANDON_AFTER == 15 * 60
+    assert mgr.cleanup(now=gone + rooms_mod.ABANDON_AFTER - 1) == []  # still waiting for them
+    assert mgr.cleanup(now=gone + rooms_mod.ABANDON_AFTER) == [room.code]
+    assert room.code not in mgr.rooms and mgr.get(room.code) is None
+    assert "everyone had left" in mgr.why_ended(room.code)
+
+
+def test_anyone_coming_back_keeps_the_game():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.leave("host")
+    gone = room.nobody_since
+    room.join("host", "Kelly")  # back after 10 minutes
+    assert room.nobody_since is None
+    assert mgr.cleanup(now=gone + rooms_mod.ABANDON_AFTER + 1) == []
+    room.leave("host")  # the 15 minutes start again from now
+    again = room.nobody_since
+    assert not room.abandoned(now=again + rooms_mod.ABANDON_AFTER - 1)
+    assert room.abandoned(now=again + rooms_mod.ABANDON_AFTER)
+
+
+def test_one_person_still_here_keeps_the_game():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.join("a", "Ann")
+    room.leave("host")
+    assert mgr.cleanup(now=room.last_change + 10 * rooms_mod.ABANDON_AFTER) == []
+
+
+def test_game_whose_page_never_opened_is_removed():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")  # made, but the page never connected
+    assert not room.anyone_here()
+    assert mgr.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER) == [room.code]
+
+
+def test_computers_wait_while_nobody_is_here():
+    room = started_room()
+    for m in list(room.members.values()):
+        room.leave(m.token)
+    room.computers.update(rooms_mod.PLAYER_ORDER)
+    assert not room.computer_should_play(now=room.last_change + 3600)
+
+
+def test_returning_player_told_the_game_ended(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    room = manager.rooms[code]
+    manager.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER)
+    assert "everyone had left" in client.get(f"/api/rooms/{code}").json()["detail"]
+    with client.websocket_connect(f"/ws/{code}?token=host") as ws:
+        msg = ws.receive_json()
+    assert msg["fatal"] and "everyone had left" in msg["message"]
 
 
 # --- Over the wire ---
@@ -495,7 +557,7 @@ def test_played_cards_show_for_everyone_and_clear_each_hand():
 
 def finish_hand(room: Room) -> None:
     hand = (room.game.deal_number, room.game.hand_number)
-    while (room.game.deal_number, room.game.hand_number) == hand:
+    while (room.game.deal_number, room.game.hand_number) == hand and not room.game.deal_pending:
         play_first_legal(room)
 
 
@@ -507,6 +569,12 @@ def test_pause_after_a_hand_shows_its_cards(monkeypatch):
     review = room.view("a")["game"]["review"]
     assert review and 0 < review["seconds"] <= 5
     assert sum(len(v) for v in review["played"].values()) > 0
+    # The next hand isn't dealt yet: nobody, person or computer, knows their new cards.
+    assert room.game.deal_pending
+    hand_number = room.game.hand_number
+    for color in ("RED", "GREEN", "BLUE", "YELLOW"):
+        assert room.game.player(color).hand == []
+        assert room.view(token_for(room, color))["game"]["hand"] == []
     # Nobody plays (not people, not computers) until the pause is over.
     current = room.game.current_player
     with pytest.raises(RoomError, match="next hand"):
@@ -516,7 +584,14 @@ def test_pause_after_a_hand_shows_its_cards(monkeypatch):
     assert not room.end_review(now=room.review_until - 0.1)
     assert room.end_review(now=room.review_until + 0.1)
     assert room.view("a")["game"]["review"] is None
-    assert room.computer_should_play(now=room.last_change + rooms_mod.BOT_DELAY)
+    # Now it's dealt, as a new turn so pages show it (and announce anyone who folds straight away).
+    assert not room.game.deal_pending and room.game.hand_number != hand_number
+    room.computers.add(room.game.current_player.color)
+    # Computers wait while the page shows the cards being dealt (and any folds announced).
+    wait = rooms_mod.BOT_DELAY + rooms_mod.DEAL_DELAY + rooms_mod.FOLD_DELAY * len(room.game.last_folded)
+    assert room.just_dealt
+    assert not room.computer_should_play(now=room.last_change + wait - 0.1)
+    assert room.computer_should_play(now=room.last_change + wait + 0.1)
 
 
 def test_computer_covering_a_turn_plays_the_laid_card():
@@ -677,7 +752,42 @@ def test_computers_wait_longer_after_a_move_shown_in_parts():
     room = started_room(humans=("host",))
     while room.game.current_player.color == "RED":
         play_first_legal(room)
+    room.just_dealt = False
     room.game.last_paths = [{"color": "RED", "num": 0, "step": s, "path": []} for s in range(3)]
     t = room.last_change + rooms_mod.BOT_DELAY
     assert not room.computer_should_play(now=t)
     assert room.computer_should_play(now=t + 2 * rooms_mod.EXTRA_STEP_DELAY + 0.01)
+
+
+def test_view_says_who_jacked_and_why_cards_are_blocked():
+    room = started_room()
+    game = room.game
+    game.skip_pending, game.skip_by, game.skip_jack = True, "YELLOW", "JS"
+    game.current_idx = 0
+    game.folded.clear()
+    game.player("RED").hand = [Card("4", "H")]
+    room.turn_seq += 1
+    view = room.view("host")["game"]
+    assert view["skip_by"] == "YELLOW" and view["jacked"] is None
+    room.play("host", 0, None, room.turn_seq)
+    after = room.view("a")["game"]
+    assert after["jacked"] == {"color": "RED", "by": "YELLOW", "jack": "JS", "laid": "4H"}
+    # Computers give the announcement time to finish.
+    t = room.last_change + rooms_mod.BOT_DELAY
+    room.computers.add(game.current_player.color)
+    assert not room.computer_should_play(now=t + 0.1)
+    assert room.computer_should_play(now=t + rooms_mod.JACKED_DELAY + 3)
+
+
+def test_view_says_who_folded_and_computers_wait_for_it():
+    room = started_room()
+    game = room.game
+    game.folded.clear()
+    game.last_folded = ["BLUE", "YELLOW"]
+    game.last_jacked, game.last_paths = None, []
+    room.just_dealt = False
+    assert room.view("host")["game"]["folded"] == game.last_folded
+    t = room.last_change + rooms_mod.BOT_DELAY
+    room.computers.add(game.current_player.color)
+    assert not room.computer_should_play(now=t + 2 * rooms_mod.FOLD_DELAY - 0.1)
+    assert room.computer_should_play(now=t + 2 * rooms_mod.FOLD_DELAY + 0.1)

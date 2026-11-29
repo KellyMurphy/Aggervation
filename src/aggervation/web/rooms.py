@@ -10,6 +10,7 @@ import random
 import re
 import secrets
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from ..bot import choose_play
@@ -27,11 +28,16 @@ LOG_LINES = 8
 BOT_DELAY = float(os.environ.get("AGGRAVATION_BOT_DELAY", "2.0"))
 # Seconds everyone gets to look over the cards laid in a hand before the next one starts.
 HAND_PAUSE = float(os.environ.get("AGGRAVATION_HAND_PAUSE", "5.0"))
+JACKED_DELAY = 2.0  # more time after a jacked player lays a card, for the "Jacked by" announcement
+DEAL_DELAY = 2.5  # more time after a hand is dealt, for the cards to be shown going round
+FOLD_DELAY = 2.0  # more time for each player who folded, for the "... folds" announcement
 EXTRA_STEP_DELAY = 0.7  # more time per extra part of the last move (a 7 in 3 parts is shown part by part)
 DISCONNECT_GRACE = 30.0
 # The person who made the game is always its host. Only if they've been gone this long can someone
 # else stand in (so a game is never stuck), and they're host again the moment they come back.
 HOST_AWAY_LIMIT = 120.0
+# A game everyone has left for this long is over: it's removed so it stops using memory.
+ABANDON_AFTER = float(os.environ.get("AGGRAVATION_ABANDON_MINUTES", "15")) * 60
 REPORTS_PER_ROOM = 25  # bug reports one game may send (so nobody can fill the disk)  # seconds a disconnected player's turn waits before a computer covers it
 
 LOBBY, PLAYING, OVER = "lobby", "playing", "over"
@@ -88,9 +94,11 @@ class Room:
     turn_seq: int = 0  # bumps on every play; stale plays are rejected
     laid: int | None = None  # hand index of the card the current player laid down (it must be played)
     review_until: float | None = None  # end of the pause after a hand, while everyone sees its cards
+    just_dealt: bool = False  # the last change was a new hand being dealt (pages show it going round)
     reports_sent: int = 0
     favourites_given: set[str] = field(default_factory=set)  # NAME_SEATS names already seated
     shown_host: str | None = None  # who everyone was last told is host
+    nobody_since: float | None = None  # when the last person left (None while anyone's here)
     last_change: float = field(default_factory=time.monotonic)
     rng: random.Random = field(default_factory=random.Random)
 
@@ -157,6 +165,7 @@ class Room:
                 self._favourite_seat(member, free)
         member.connected = True
         member.disconnected_at = None
+        self.nobody_since = None
         self._touch()
         return member
 
@@ -188,7 +197,19 @@ class Room:
             return
         member.connected = False
         member.disconnected_at = time.monotonic()
+        if not self.anyone_here():
+            self.nobody_since = member.disconnected_at
         self._touch()
+
+    def anyone_here(self) -> bool:
+        return any(m.connected for m in self.members.values())
+
+    def abandoned(self, now: float | None = None) -> bool:
+        """Everyone has been gone for ABANDON_AFTER: the game is over and can be removed."""
+        if self.anyone_here() or self.nobody_since is None:
+            return False
+        now = time.monotonic() if now is None else now
+        return now - self.nobody_since >= ABANDON_AFTER
 
     def sit(self, token: str, color: str) -> None:
         self._require_lobby()
@@ -234,8 +255,10 @@ class Room:
             if self.seat_kind(color) == "empty":
                 self.computers.add(color)
         self.game = Game(partners=self.partners, rng=self.rng)
+        self.game.hold_deal = True  # the next hand is dealt when the pause after a hand ends
         self.phase = PLAYING
         self.review_until = None
+        self.just_dealt = True
         self._new_turn()
         self._touch()
 
@@ -268,6 +291,9 @@ class Room:
         for color in PLAYER_ORDER:
             if self.seat_kind(color) == "empty":
                 self.computers.add(color)
+        game.hold_deal = True
+        if game.deal_pending:
+            game.deal_next_hand()
         self.game = game
         self.partners = game.partners
         self.phase = OVER if game.winner() else PLAYING
@@ -373,12 +399,17 @@ class Room:
         if self.review_until is None or self.reviewing(now):
             return False
         self.review_until = None
+        self._deal_if_waiting()
         self._touch()
         return True
 
-    def _hand_id(self) -> tuple[int, int]:
-        assert self.game is not None
-        return self.game.deal_number, self.game.hand_number
+    def _deal_if_waiting(self) -> None:
+        """Deal the next hand, now that everyone's seen the last one. Only now do the new cards
+        exist, for anyone (people or computers) to see."""
+        if self.game and self.game.deal_pending:
+            self.game.deal_next_hand()
+            self._new_turn()
+            self.just_dealt = True
 
     def _my_card(self, token: str, card_idx: int, turn_seq: int):
         """The current player's card, after checking it's really their turn."""
@@ -465,28 +496,38 @@ class Room:
             if not (0 <= move_idx < len(moves)):
                 raise RoomError("That move isn't allowed")
             move = moves[move_idx]
-        hand_before = self._hand_id()
         try:
             game.play_card(card, move)
         except IllegalMove as e:
             raise RoomError(str(e)) from e
-        self._after_play(hand_before)
+        self._after_play()
 
-    def _after_play(self, hand_before: tuple[int, int]) -> None:
+    def _after_play(self) -> None:
         self._new_turn()
+        self.just_dealt = False
         if self.game and self.game.winner():
             self.phase = OVER
-        elif self.game and self._hand_id() != hand_before and HAND_PAUSE > 0:
-            self.review_until = time.monotonic() + HAND_PAUSE
+        elif self.game and self.game.deal_pending:
+            if HAND_PAUSE > 0:
+                self.review_until = time.monotonic() + HAND_PAUSE
+            else:
+                self._deal_if_waiting()
         self._touch()
 
     def computer_should_play(self, now: float | None = None) -> bool:
         """True when it's a computer's turn (or a disconnected player's, after the grace period)."""
-        if self.phase != PLAYING or self.game is None:
-            return False
+        if self.phase != PLAYING or self.game is None or not self.anyone_here():
+            return False  # nobody here: the game waits (and is removed if they don't come back)
+        if self.game.deal_pending:
+            return False  # the next hand comes when the pause after this one ends
         now = time.monotonic() if now is None else now
         steps = len({leg["step"] for leg in self.game.last_paths})
         delay = BOT_DELAY + EXTRA_STEP_DELAY * max(0, steps - 1)  # let the last move finish showing
+        if self.game.last_jacked:
+            delay += JACKED_DELAY
+        if self.just_dealt:
+            delay += DEAL_DELAY
+        delay += FOLD_DELAY * len(self.game.last_folded)
         if now - self.last_change < delay or self.reviewing(now):
             return False
         color = self._current_color()
@@ -504,9 +545,8 @@ class Room:
         game = self.game
         assert game is not None
         laid = game.current_player.hand[self.laid] if self.laid is not None else None
-        hand_before = self._hand_id()
         game.play_card(*choose_play(game, self.rng, laid))
-        self._after_play(hand_before)
+        self._after_play()
 
     # --- What each person sees ---
 
@@ -565,6 +605,9 @@ class Room:
             "current": current.color,
             "control": game.controlled_color(),
             "skip_pending": game.skip_pending,
+            "skip_by": game.skip_by if game.skip_pending else None,  # who jacked the current player
+            "jacked": game.last_jacked,  # the last play was a jacked player laying a card
+            "folded": game.last_folded,  # who folded after the last play, in order (and if in the next hand)
             "winners": [p.color for p in game.winners()],
             "log": game.log[-LOG_LINES:],
             "last_moved": [list(k) for k in game.last_moved],
@@ -574,6 +617,7 @@ class Room:
             "hand": [],
             "moves": None,
             "playable": None,
+            "blocked_by": None,
             "laid": {"color": current.color, "index": self.laid, "card": card_json(laid)} if laid else None,
             "review": None,
         }
@@ -596,6 +640,10 @@ class Room:
                 view["playable"] = [
                     game.can_play(card) if card.rank == SPLIT_RANK else bool(moves)
                     for card, moves in zip(current.hand, view["moves"])
+                ]
+                # For a card that can't move: whose blocking peg(s) are in the way, if that's why.
+                view["blocked_by"] = [
+                    [] if ok else game.blocked_by(card) for card, ok in zip(current.hand, view["playable"])
                 ]
         return view
 
@@ -648,15 +696,19 @@ def parse_segments(raw) -> tuple[tuple[str, int, int], ...]:
 class RoomManager:
     """All the games being played on this server."""
 
-    IDLE_LIMIT = 6 * 60 * 60  # forget rooms nobody has touched for 6 hours
+    ENDED_REMEMBERED = 2000  # codes of removed games, so latecomers hear why it's gone
 
     def __init__(self):
         self.rooms: dict[str, Room] = {}
+        self.ended: OrderedDict[str, str] = OrderedDict()  # code -> why it ended
 
     def create(self, token: str, name: str) -> Room:
-        code = new_code(self.rooms)
+        code = new_code(set(self.rooms) | set(self.ended))
         room = Room(code=code, host_token=token)
         room.join(token, name)
+        # They're not really here until their page connects. If it never does, the game is
+        # abandoned like any other.
+        room.leave(token)
         self.rooms[code] = room
         return room
 
@@ -664,9 +716,19 @@ class RoomManager:
         normalized = normalize_code(code)
         return self.rooms.get(normalized) if normalized else None
 
-    def cleanup(self, now: float | None = None) -> None:
-        now = time.monotonic() if now is None else now
+    def why_ended(self, code: str) -> str | None:
+        normalized = normalize_code(code)
+        return self.ended.get(normalized) if normalized else None
+
+    def cleanup(self, now: float | None = None) -> list[str]:
+        """Remove games everyone left more than ABANDON_AFTER ago. Returns their codes."""
+        removed = []
         for code, room in list(self.rooms.items()):
-            nobody_here = not any(m.connected for m in room.members.values())
-            if nobody_here and now - room.last_change > self.IDLE_LIMIT:
+            if room.abandoned(now):
                 del self.rooms[code]
+                minutes = round(ABANDON_AFTER / 60)
+                self.ended[code] = f"Game {code} ended: everyone had left for {minutes} minutes"
+                removed.append(code)
+        while len(self.ended) > self.ENDED_REMEMBERED:
+            self.ended.popitem(last=False)
+        return removed

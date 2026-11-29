@@ -93,6 +93,48 @@ def test_folded_players_are_skipped():
     assert game.current_player.color == "YELLOW"
 
 
+def test_last_folded_lists_who_folded_after_the_last_play():
+    game = make_game()
+    game.folded.clear()
+    first, second, third, fourth = game.players  # every peg is still in base
+    first.hand = [Card("A", "S")]
+    second.hand = [Card("5", "H")]  # can't leave base: folds
+    third.hand = [Card("5", "D")]  # nor this one
+    fourth.hand = [Card("A", "C"), Card("K", "C")]
+    game.current_idx = 0
+    play_one_turn(game)
+    assert game.last_folded == [second.color, third.color]
+    assert game.current_player is fourth
+    play_one_turn(game)
+    assert game.last_folded == []
+
+
+def test_held_deal_waits_until_asked():
+    game = make_game()
+    game.hold_deal = True
+    game.folded.clear()
+    for player in game.players:
+        player.hand = []
+    game.player("RED").hand = [Card("A", "S")]
+    game.current_idx = game.players.index(game.player("RED"))
+    hand_before, deck_before = game.hand_number, len(game.deck)
+    play_one_turn(game)
+    # Nobody has new cards yet, and nothing can be played.
+    assert game.deal_pending and game.hand_number == hand_before
+    assert len(game.deck) == deck_before and not any(p.hand for p in game.players)
+    assert game.previous_hand is not None
+    with pytest.raises(IllegalMove):
+        game.play_card(Card("A", "S"))
+    # It survives being saved and restored.
+    copy = Game.from_state(game.to_state())
+    assert copy.deal_pending
+    game.deal_next_hand()
+    assert not game.deal_pending and game.hand_number == hand_before + 1
+    assert game.current_player.hand or game.last_folded
+    with pytest.raises(IllegalMove):
+        game.deal_next_hand()
+
+
 def test_deal_is_5_then_4_then_4_using_whole_deck():
     game = make_game()
     play_whole_hand(game)
@@ -268,3 +310,50 @@ def test_peg_paths_follow_every_hole_passed():
                 assert [l["step"] for l in movers] == sorted(set(l["step"] for l in movers))
                 sevens += len(move.splits) > 1
     assert MoveKind.FORWARD in kinds and MoveKind.ENTER in kinds and sevens > 0
+
+
+# --- Jacks: who jacked whom; blocking pegs: why a card can't move ---
+
+def _turn_to(game, color, hand):
+    game.current_idx = [p.color for p in game.players].index(color)
+    game.folded.clear()
+    game.player(color).hand = hand
+
+
+def test_jacked_player_knows_who_jacked_them_and_it_passes_on():
+    game = make_game()
+    from aggervation.models import PegPos
+    red = game.player("RED").pegs[0]
+    red.pos, red.travelled, red.blocking = PegPos.track(5), 5, False
+    game.skip_pending = False
+    _turn_to(game, "RED", [Card("J", "D")])
+    game.player("GREEN").hand = [Card("J", "C"), Card("2", "S")]
+    game.player("BLUE").hand = [Card("3", "S")]
+    game.play_card(Card("J", "D"), game.legal_moves(Card("J", "D"))[0])
+    assert game.skip_pending and (game.skip_by, game.skip_jack) == ("RED", "JD")
+    assert game.last_jacked is None
+    game.play_card(Card("J", "C"))  # GREEN, jacked, lays a jack: BLUE is jacked next
+    assert game.last_jacked == {"color": "GREEN", "by": "RED", "jack": "JD", "laid": "JC"}
+    assert (game.skip_by, game.skip_jack) == ("GREEN", "JC") and game.current_player.color == "BLUE"
+    game.play_card(Card("3", "S"))
+    assert game.last_jacked == {"color": "BLUE", "by": "GREEN", "jack": "JC", "laid": "3S"}
+    assert not game.skip_pending and game.skip_by is None
+    skipped = [e for e in game.history if e["event"] == "skipped"]
+    assert [(e["color"], e["by"]) for e in skipped] == [("GREEN", "RED"), ("BLUE", "GREEN")]
+
+
+def test_blocked_by_names_the_blocking_peg():
+    from aggervation.layout_data import PLAYERS
+    from aggervation.models import PegPos
+
+    game = make_game()
+    game.skip_pending = False
+    start = PLAYERS["GREEN"]["start_index"]
+    green = game.player("GREEN").pegs[0]
+    green.pos, green.travelled, green.blocking = PegPos.track(start), 0, True
+    red = game.player("RED").pegs[0]
+    red.pos, red.travelled, red.blocking = PegPos.track(start - 3), start - 3, False
+    _turn_to(game, "RED", [Card("5", "S"), Card("2", "S")])
+    assert game.blocked_by(Card("5", "S")) == ["GREEN"]  # would pass Green's blocker
+    assert game.blocked_by(Card("2", "S")) == []  # stops short: it can be played
+    assert green.blocking  # checking doesn't change the board

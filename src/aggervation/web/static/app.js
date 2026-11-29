@@ -15,6 +15,14 @@ function lighten(hex, amount = 0.4) {
   return `rgb(${ch.join(",")})`;
 }
 
+// Player colours as ink on the paper score pads (yellow on cream needs a lot more depth).
+function darken(hex, amount = 0.3) {
+  const n = parseInt(hex.slice(1), 16);
+  const k = 1 - (hex === HEX.YELLOW ? Math.max(amount, 0.42) : amount);
+  const ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k));
+  return `rgb(${ch.join(",")})`;
+}
+
 // A random id kept in this browser, so refreshing the page rejoins the same seat.
 const token = localStorage.aggToken || (localStorage.aggToken = Array.from(
   crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
@@ -24,6 +32,7 @@ let state = null;    // latest state from the server
 let ws = null;
 let code = null;
 let lastSeq = null;
+let lastHandKey = null; // which hand (deal and hand number) the page last showed
 let sel = freshSel();
 let boardBuilt = false;
 let reviewEnds = 0;  // when the pause to look over the last hand's cards ends (ms)
@@ -37,6 +46,15 @@ function freshSel(msg = "") {
 // ---------- Home ----------
 
 $("name").value = localStorage.aggName || "";
+
+// Theme: each player's own choice, kept in this browser. index.html applies it before first paint.
+$("theme").value = localStorage.aggTheme === "gameday" ? "gameday" : "default";
+$("theme").onchange = () => {
+  const theme = $("theme").value;
+  localStorage.aggTheme = theme;
+  if (theme === "default") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+};
 
 function showError(msg) {
   const id = !code ? "home-error" : state?.phase === "lobby" ? "lobby-error" : "table-error";
@@ -147,6 +165,7 @@ let pageVersion = null; // the server's version when this page loaded
 
 function onState(s) {
   const prevSeq = lastSeq;
+  const prevPhase = state ? state.phase : null;
   // The server was updated since this page loaded: reload to get the new page (you keep your seat).
   if (s.version) {
     if (pageVersion === null) pageVersion = s.version;
@@ -160,9 +179,25 @@ function onState(s) {
     clearErrors();
   }
   // Show the play that just happened (not old ones, e.g. after a refresh or reconnect).
-  if (prevSeq !== null && seq === prevSeq + 1 && s.game && s.game.paths && s.game.paths.length) {
-    startMoveAnimation(s.game.paths);
+  const fresh = prevSeq !== null && seq === prevSeq + 1 && s.game;
+  const moveMs = fresh && s.game.paths && s.game.paths.length ? startMoveAnimation(s.game.paths) || 0 : 0;
+  // The game was just won (not a refresh onto the end screen): celebrate once the last peg lands.
+  if (prevPhase === "playing" && s.phase === "over" && s.game.winners.length) {
+    const winners = s.game.winners.slice();
+    setTimeout(() => celebrate(winners), moveMs + 150);
   }
+  noteNewBlockers(s.game, fresh);
+  if (fresh && s.game.jacked) showJacked(s.game.jacked);
+  // A new hand dealt while watching (not on loading the page): show the cards going round,
+  // then announce anyone who couldn't play them.
+  // Coming from the lobby counts: the game's first deal is shown too.
+  const handKey = s.game ? `${s.game.deal}/${s.game.hand_number}` : "lobby";
+  const fromLobby = lastHandKey === "lobby" && s.game;
+  const newHand = s.game && lastHandKey !== null && handKey !== lastHandKey && (fresh || fromLobby);
+  lastHandKey = handKey;
+  const folds = (fresh || fromLobby) && s.game.folded ? s.game.folded.slice() : [];
+  if (newHand) startDeal(s.game, () => folds.forEach(showFolded));
+  else folds.forEach(showFolded);
   const review = s.game && s.game.review;
   reviewEnds = review ? Date.now() + review.seconds * 1000 : 0;
   clearInterval(reviewTimer);
@@ -206,6 +241,7 @@ function render() {
 function seatStyle(el, color) {
   el.style.setProperty("--seat", HEX[color]);
   el.style.setProperty("--seat-text", lighten(HEX[color]));
+  el.style.setProperty("--seat-ink", darken(HEX[color]));
 }
 
 function renderLobby() {
@@ -335,7 +371,14 @@ for (const b of document.querySelectorAll(".restore-state")) {
 
 function myTurn() {
   const g = state.game;
-  return state.phase === "playing" && g && !g.review && state.you.seat === g.current;
+  return state.phase === "playing" && g && !g.review && !dealing && state.you.seat === g.current;
+}
+
+// A player as named in messages: "You", a person's name, or their colour for a computer.
+function whoIs(color) {
+  if (state.you.seat === color) return "You";
+  const seat = state.seats[color];
+  return seat && seat.kind === "human" && seat.name ? seat.name : title(color);
 }
 
 function seatName(color) {
@@ -362,6 +405,7 @@ function renderTable() {
     const secs = Math.max(0, Math.ceil((reviewEnds - Date.now()) / 1000));
     turn = `Hand over - next hand in ${secs}s`;
   }
+  else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
   else if (myTurn()) turn = "Your turn";
   else {
     const seat = s.seats[g.current];
@@ -370,7 +414,7 @@ function renderTable() {
   }
   if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${title(g.control)}'s pegs`;
   $("turn").textContent = turn;
-  $("turn").style.color = g.review ? "#eee" : lighten(HEX[g.current], 0.3);
+  $("turn").style.color = g.review ? "" : darken(HEX[g.current], 0.15);
 
   renderSeats();
 
@@ -379,7 +423,8 @@ function renderTable() {
   let prompt = "";
   if (g.review) prompt = "Have a look at the cards everyone played.";
   else if (mine) {
-    prompt = g.skip_pending ? "Skipped by a jack! Pick a card to lay without moving."
+    prompt = g.skip_pending
+      ? `Jacked${g.skip_by ? ` by ${whoIs(g.skip_by)}` : ""}! Pick a card to lay without moving.`
       : sel.msg || "Pick a card to lay - card laid is card played!";
   }
   else if (!s.you.seat && s.phase === "playing") prompt = "You're watching this game.";
@@ -391,7 +436,7 @@ function renderTable() {
   if (s.phase === "over") {
     const names = g.winners.map((c) => `${seatName(c)} (${title(c)})`).join(" & ");
     $("winner").textContent = `${names} ${g.winners.length > 1 ? "win" : "wins"}!`;
-    $("winner").style.color = lighten(HEX[g.winners[0]], 0.2);
+    $("winner").style.color = darken(HEX[g.winners[0]], 0.15);
     $("again").classList.toggle("hidden", !s.you.host);
     $("again-note").textContent = s.you.host ? "" : "Waiting for the host...";
   }
@@ -486,7 +531,14 @@ function renderSeats() {
     // Hidden while everyone looks over the last hand.
     const hand = document.createElement("div");
     hand.className = "hand";
-    if (!review) {
+    if (dealing) {
+      // Only what's been dealt so far. Someone who'll fold holds theirs until the deal is done.
+      const got = dealing.got[color];
+      if (color === s.you.seat && !p.folded) renderMyHand(hand, Math.min(got, g.hand.length));
+      else for (let i = 0; i < (p.folded ? got : Math.min(got, p.face_down)); i++) {
+        hand.appendChild(cardEl(null, "small"));
+      }
+    } else if (!review) {
       if (color === s.you.seat) renderMyHand(hand);
       else for (let i = 0; i < p.face_down; i++) hand.appendChild(cardEl(null, "small"));
     }
@@ -509,14 +561,15 @@ function renderSeats() {
   }
 }
 
-function renderMyHand(hand) {
+function renderMyHand(hand, upTo = Infinity) {
   const g = state.game, mine = myTurn(), laid = myLaid();
   g.hand.forEach((card, i) => {
-    if (i === laid) return; // it's face up with the played cards now
+    if (i === laid || i >= upTo) return; // laid: it's face up with the played cards now
     const b = cardEl(card);
     if (mine && laid === null) {
       const playable = g.skip_pending || g.playable[i];
       b.classList.add(playable ? "playable" : "dim");
+      if (!playable) b.title = whyNot(i);
       b.onclick = () => clickCard(i);
     } else if (mine) {
       b.classList.add("dim", "locked");
@@ -533,6 +586,7 @@ function renderMyHand(hand) {
 const board = $("board");
 let gPegs, gAnim, gMarkers, root;
 let rotation = 0;
+let boardTitle = null;
 
 // Degrees to turn the board so ``color``'s home row is at the bottom.
 function rotationFor(color) {
@@ -549,6 +603,34 @@ function applyRotation() {
   const [w, h] = layout.viewbox;
   rotation = rotationFor(state.you.seat);
   root.setAttribute("transform", `rotate(${rotation} ${w / 2} ${h / 2})`);
+  // The name turns back the other way, so it always reads the right way up.
+  if (boardTitle) boardTitle.setAttribute("transform", `rotate(${-rotation} ${w / 2} ${h / 2})`);
+}
+
+// The board's wood: muted grain from stretched noise, wavered a little, on a warm gradient. Drawn as an
+// image (one picture, made once) rather than a live filter, so moving pegs don't make it redraw.
+function woodImage(w, h) {
+  const r = Math.min(w, h) / 2;
+  const src = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+    <defs>
+      <radialGradient id="tone" cx="45%" cy="40%" r="65%">
+        <stop offset="0" stop-color="#d9b07f"/><stop offset="0.7" stop-color="#c49a6c"/>
+        <stop offset="1" stop-color="#b68c60"/>
+      </radialGradient>
+      <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.0022 0.065" numOctaves="4" seed="11" result="lines"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" seed="4" result="warp"/>
+        <feDisplacementMap in="lines" in2="warp" scale="45" xChannelSelector="R" yChannelSelector="G" result="wavy"/>
+        <feColorMatrix in="wavy" type="matrix"
+          values="0 0 0 0 0.45  0 0 0 0 0.29  0 0 0 0 0.16  0.9 0 0 0 -0.33" result="dark"/>
+        <feComposite in="dark" in2="SourceGraphic" operator="in" result="streaks"/>
+        <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="streaks"/></feMerge>
+      </filter>
+    </defs>
+    <circle cx="${w / 2}" cy="${h / 2}" r="${r - 5}" fill="url(#tone)" filter="url(#grain)"/>
+    <circle cx="${w / 2}" cy="${h / 2}" r="${r - 5}" fill="none" stroke="#6b4423" stroke-width="10"/>
+  </svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
 }
 
 function svg(tag, attrs, parent) {
@@ -564,7 +646,10 @@ function buildBoard() {
   board.innerHTML = "";
   // Everything goes in one group so the whole board can be turned (your colour at the bottom).
   root = svg("g", {}, board);
-  svg("circle", { cx: w / 2, cy: h / 2, r: Math.min(w, h) / 2, fill: "#c49a6c" }, root);
+  svg("image", { href: woodImage(w, h), x: 0, y: 0, width: w, height: h }, root);
+  // The game's name across the middle of the board (the open space inside the track).
+  boardTitle = svg("text", { x: w / 2, y: h / 2, class: "board-title" }, root);
+  boardTitle.textContent = "Aggervation";
   const pts = layout.track.map(([x, y]) => `${x},${y}`).join(" ");
   svg("polygon", { points: pts, class: "track-line" }, root);
   const starts = {};
@@ -603,13 +688,23 @@ function drawPieces() {
   if (sel.splitPeg) chosen.add(key(...sel.splitPeg));
   const last = new Set(g.last_moved.map(([c, n]) => key(c, n)));
 
+  // Gates across the track on both sides of a blocking peg: nothing can pass it either way.
+  for (const p of previewPegs()) {
+    if (p.blocking && p.zone === "track" && !(moving && moving.keys.has(key(p.color, p.num)))) {
+      drawGate(p.color, p.index, gPegs, blockerAge(p));
+    }
+  }
+
   for (const p of previewPegs()) {
     const [x, y] = holeXY(p.color, p.zone, p.index);
     const k = key(p.color, p.num);
     if (moving && moving.keys.has(k)) continue; // drawn by the animation until it lands
     if (last.has(k)) svg("circle", { cx: x, cy: y, r: RING_R + 5, class: "ring-last", stroke: HEX[p.color] }, gPegs);
     const peg = svg("circle", { cx: x, cy: y, r: PEG_R, fill: HEX[p.color], class: "peg" }, gPegs);
-    if (p.blocking) { peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5); }
+    if (p.blocking) {
+      peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5);
+      svg("title", {}, peg).textContent = `${title(p.color)}'s peg is blocking its start spot: nothing can pass it`;
+    }
     svg("circle", { cx: x - 4, cy: y - 4, r: 3, fill: "#fff", "pointer-events": "none" }, gPegs);
     if (chosen.has(k)) svg("circle", { cx: x, cy: y, r: RING_R, class: "ring-chosen" }, gPegs);
     else if (selectable.has(k)) svg("circle", { cx: x, cy: y, r: RING_R, class: "ring-select" }, gPegs);
@@ -706,12 +801,261 @@ function startMoveAnimation(legs) {
     else { stopMoveAnimation(); render(); }
   };
   moving.frame = requestAnimationFrame(step);
+  return total;
 }
 
 function stopMoveAnimation() {
   if (moving) cancelAnimationFrame(moving.frame);
   moving = null;
   if (gAnim) gAnim.innerHTML = "";
+}
+
+// ---------- Blocking pegs: a gate on each side, flashing when it first appears ----------
+
+const GATE_HALF = 17;        // half the bar's length, across the track
+const GATE_FLASH_MS = 2600;  // how long a new gate flashes
+const blockerSince = new Map(); // peg key -> when it started blocking (this page saw it)
+
+function noteNewBlockers(g, fresh) {
+  if (!g) return;
+  const now = new Set(g.pegs.filter((p) => p.blocking).map((p) => key(p.color, p.num)));
+  for (const k of [...blockerSince.keys()]) if (!now.has(k)) blockerSince.delete(k);
+  for (const k of now) {
+    // Only flash for a peg that just came out; on first load gates simply show.
+    if (!blockerSince.has(k)) blockerSince.set(k, fresh ? performance.now() : -Infinity);
+  }
+}
+
+function blockerAge(p) {
+  const t = blockerSince.get(key(p.color, p.num));
+  return t === undefined ? Infinity : performance.now() - t;
+}
+
+function drawGate(color, index, parent, age) {
+  const n = layout.track.length;
+  const [cx, cy] = layout.track[index];
+  const g = svg("g", { class: "gate" }, parent);
+  for (const side of [-1, 1]) {
+    const [nx, ny] = layout.track[(index + side + n) % n];
+    // Halfway to the next hole, across the line of the track.
+    const mx = (cx + nx) / 2, my = (cy + ny) / 2;
+    const len = Math.hypot(nx - cx, ny - cy) || 1;
+    const px = -(ny - cy) / len * GATE_HALF, py = (nx - cx) / len * GATE_HALF;
+    const line = { x1: mx - px, y1: my - py, x2: mx + px, y2: my + py };
+    svg("line", { ...line, class: "gate-edge" }, g);
+    svg("line", { ...line, class: "gate-bar", stroke: HEX[color] }, g);
+  }
+  if (age < GATE_FLASH_MS) {
+    g.classList.add("gate-new");
+    g.style.animationDelay = `-${Math.round(age)}ms`; // carry on smoothly across redraws
+  }
+}
+
+// ---------- Winning: confetti in the winners' colours and a bobbing congratulations ----------
+
+const CELEBRATE_MS = 5500;
+
+function celebrate(winners) {
+  document.querySelectorAll(".celebrate").forEach((el) => el.remove());
+  const names = winners.map((c) => seatName(c));
+  const mine = winners.includes(state.you.seat);
+  const team = winners.map(title).join(" & ");
+  const box = document.createElement("div");
+  box.className = "celebrate";
+  box.setAttribute("aria-live", "polite");
+  const msg = document.createElement("div");
+  msg.className = "congrats";
+  msg.innerHTML = '<div class="congrats-big"></div><div class="congrats-small"></div>';
+  msg.querySelector(".congrats-big").textContent = mine ? "Congratulations!" : `Congratulations, ${team}!`;
+  msg.querySelector(".congrats-small").textContent = mine
+    ? (winners.length > 1 ? "Your team wins!" : "You win!")
+    : `${names.join(" & ")} ${winners.length > 1 ? "win" : "wins"} the game`;
+  msg.style.setProperty("--win", HEX[winners[0]]);
+  msg.style.setProperty("--win2", HEX[winners[winners.length - 1]]);
+  box.appendChild(msg);
+  document.body.appendChild(box);
+  if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) popConfetti(box, winners);
+  setTimeout(() => box.remove(), CELEBRATE_MS);
+}
+
+function popConfetti(box, winners) {
+  const colours = winners.flatMap((c) => [HEX[c], lighten(HEX[c], 0.35)]);
+  const w = window.innerWidth, h = window.innerHeight;
+  // Two bursts from the bottom corners and one from the middle, aimed up and inwards.
+  const bursts = [
+    { x: 0, y: h, angle: -60, delay: 0 },
+    { x: w, y: h, angle: -120, delay: 0 },
+    { x: w / 2, y: h * 0.55, angle: -90, delay: 350, spread: 160 },
+  ];
+  for (const b of bursts) {
+    for (let i = 0; i < 70; i++) {
+      const bit = document.createElement("div");
+      bit.className = "confetti" + (Math.random() < 0.3 ? " round" : "");
+      bit.style.background = colours[i % colours.length];
+      bit.style.left = `${b.x}px`;
+      bit.style.top = `${b.y}px`;
+      const size = 6 + Math.random() * 7;
+      bit.style.width = `${size}px`;
+      bit.style.height = `${size * (0.4 + Math.random() * 0.6)}px`;
+      box.appendChild(bit);
+      const angle = ((b.angle + (Math.random() - 0.5) * (b.spread || 50)) * Math.PI) / 180;
+      const speed = (0.45 + Math.random() * 0.55) * h;
+      const dx = Math.cos(angle) * speed, dy = Math.sin(angle) * speed;
+      const fall = h * (0.7 + Math.random() * 0.5);
+      const spin = (Math.random() - 0.5) * 1440;
+      const ms = 2600 + Math.random() * 1800;
+      if (!bit.animate) { bit.remove(); continue; }
+      bit.animate([
+        { transform: "translate(0, 0) rotate(0deg)", opacity: 1 },
+        { transform: `translate(${dx * 0.9}px, ${dy}px) rotate(${spin * 0.4}deg)`, opacity: 1, offset: 0.3 },
+        { transform: `translate(${dx * 1.2}px, ${dy + fall}px) rotate(${spin}deg)`, opacity: 0 },
+      ], { duration: ms, delay: b.delay + Math.random() * 150, easing: "cubic-bezier(.2,.7,.4,1)", fill: "both" })
+        .onfinish = () => bit.remove();
+    }
+  }
+}
+
+// ---------- Dealing: one card at a time from the dealer, starting on their left ----------
+
+const DEAL_GAP_MS = 110, DEAL_FLY_MS = 450;
+const HAND_SIZES = [5, 4, 4];
+let dealing = null; // {got: {color: cards landed so far}, timers}
+
+function startDeal(g, done) {
+  stopDeal();
+  const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const size = HAND_SIZES[g.hand_number - 1];
+  if (quiet || !size || !g.dealer) { done(); return; }
+  const first = COLORS.indexOf(g.dealer) + 1;
+  const order = [];
+  for (let n = 0; n < size; n++) for (let k = 0; k < COLORS.length; k++) order.push(COLORS[(first + k) % COLORS.length]);
+  dealing = { got: Object.fromEntries(COLORS.map((c) => [c, 0])), timers: [], cards: [], done };
+  order.forEach((color, n) => {
+    dealing.timers.push(setTimeout(() => flyDealtCard(g.dealer, color), n * DEAL_GAP_MS));
+  });
+  dealing.timers.push(setTimeout(finishDeal, (order.length - 1) * DEAL_GAP_MS + DEAL_FLY_MS + 50));
+}
+
+function flyDealtCard(dealer, color) {
+  if (!dealing) return;
+  const seatRect = (c) => $(`seat-${sideOf(c)}`).getBoundingClientRect();
+  const target = $(`seat-${sideOf(color)}`).querySelector(".seat-cards");
+  const from = seatRect(dealer), to = (target || $(`seat-${sideOf(color)}`)).getBoundingClientRect();
+  const card = cardEl(null, "small dealt");
+  card.style.left = `${from.left + from.width / 2 - 19}px`;
+  card.style.top = `${from.top + from.height / 2 - 27}px`;
+  document.body.appendChild(card);
+  dealing.cards.push(card);
+  const dx = to.left + Math.min(to.width, 60) / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const spin = (Math.random() - 0.5) * 40;
+  const land = () => {
+    card.remove();
+    if (!dealing) return;
+    dealing.got[color]++;
+    render();
+  };
+  if (!card.animate) { land(); return; }
+  card.animate([
+    { transform: `translate(0, 0) rotate(${spin}deg) scale(0.9)` },
+    { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(1)` },
+  ], { duration: DEAL_FLY_MS, easing: "ease-out", fill: "forwards" }).onfinish = land;
+}
+
+function finishDeal() {
+  const done = dealing && dealing.done;
+  stopDeal();
+  render();
+  if (done) done();
+}
+
+function stopDeal() {
+  if (!dealing) return;
+  dealing.timers.forEach(clearTimeout);
+  dealing.cards.forEach((c) => c.remove());
+  dealing = null;
+}
+
+// ---------- Announcements ("Jacked by ...", "... folds"): a card zooms out from a seat, then back ----------
+
+const FLY_GROW_MS = 550, FLY_HOLD_MS = 1500, FLY_BACK_MS = 550;
+const SUITS = { S: "\u2660", H: "\u2665", D: "\u2666", C: "\u2663" };
+let flyQueue = [];
+
+// Several can come at once (a jacked player lays a card, then the next player folds): one at a time.
+function announce(fly) {
+  flyQueue.push(fly);
+  if (flyQueue.length === 1) showFlyout(fly);
+}
+
+function nextFlyout() {
+  flyQueue.shift();
+  if (flyQueue.length) showFlyout(flyQueue[0]);
+  else $("flyout")?.classList.add("hidden");
+}
+
+function showJacked(j) {
+  if (!j.by || !j.jack) return;
+  const by = j.by === state.you.seat ? "you" : whoIs(j.by);
+  const suit = j.jack.slice(-1);
+  announce({
+    from: j.by,
+    text: state.you.seat === j.color ? `Jacked by ${by}` : `${whoIs(j.color)} jacked by ${by}`,
+    card: `J${SUITS[suit] || ""}`,
+    red: "HD".includes(suit),
+  });
+}
+
+function showFolded(color) {
+  announce({
+    from: color,
+    text: state.you.seat === color ? "You have no playable Cards, Folding" : `${whoIs(color)} folds`,
+    card: null, // face down: the cards they couldn't play
+  });
+}
+
+function showFlyout(f) {
+  let box = $("flyout");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "flyout";
+    box.setAttribute("role", "status");
+    document.body.appendChild(box);
+  }
+  box.innerHTML = "";
+  const card = document.createElement("div");
+  card.className = "fly-card" + (f.red ? " red-suit" : "") + (f.card ? "" : " card-back");
+  card.textContent = f.card || "";
+  const msg = document.createElement("div");
+  msg.className = "fly-msg";
+  msg.textContent = f.text;
+  msg.style.color = lighten(HEX[f.from], 0.35);
+  box.append(card, msg);
+  box.classList.remove("hidden");
+
+  // From the player's spot at the table to the middle of the screen, and back.
+  const from = $(`seat-${sideOf(f.from)}`).getBoundingClientRect();
+  const to = card.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const away = `translate(${dx}px, ${dy}px) scale(0.2)`;
+  const total = FLY_GROW_MS + FLY_HOLD_MS + FLY_BACK_MS;
+  const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (card.animate && !quiet) {
+    card.animate([
+      { transform: away, opacity: 0.3, offset: 0 },
+      { transform: "none", opacity: 1, offset: FLY_GROW_MS / total },
+      { transform: "none", opacity: 1, offset: (FLY_GROW_MS + FLY_HOLD_MS) / total },
+      { transform: away, opacity: 0, offset: 1 },
+    ], { duration: total, easing: "ease-in-out", fill: "forwards" });
+    msg.animate([
+      { opacity: 0, offset: 0 }, { opacity: 0, offset: FLY_GROW_MS / total * 0.6 },
+      { opacity: 1, offset: FLY_GROW_MS / total }, { opacity: 1, offset: (FLY_GROW_MS + FLY_HOLD_MS) / total },
+      { opacity: 0, offset: Math.min(1, (FLY_GROW_MS + FLY_HOLD_MS + 150) / total) }, { opacity: 0, offset: 1 },
+    ], { duration: total, fill: "forwards" });
+  }
+  clearTimeout(showFlyout.timer);
+  showFlyout.timer = setTimeout(nextFlyout, quiet ? 2200 : total);
 }
 
 // ---------- Choosing a play: card, then peg(s) ----------
@@ -789,6 +1133,16 @@ function finishSeven() {
 }
 $("done").onclick = finishSeven;
 
+// Why a card in my hand can't be played (a blocking peg in the way, or just no move).
+function whyNot(i) {
+  const g = state.game, label = g.hand[i].label;
+  const by = (g.blocked_by && g.blocked_by[i]) || [];
+  if (!by.length) return `${label} can't move right now`;
+  const whose = by.map((c) => (c === state.you.seat ? "your" : `${whoIs(c)}'s`));
+  const list = whose.length > 1 ? `${whose.slice(0, -1).join(", ")} and ${whose.at(-1)}` : whose[0];
+  return `${label} is blocked by ${list} peg${by.length > 1 ? "s" : ""} on ${by.length > 1 ? "their start spots" : "its start spot"}`;
+}
+
 function clickCard(i) {
   if (!myTurn() || sel.pending) return;
   const g = state.game;
@@ -797,7 +1151,7 @@ function clickCard(i) {
   if (laid !== null) {
     if (i !== laid) sel.msg = `Card laid is card played - you have to play your ${g.hand[laid].label}. ${promptFor()}`;
   } else if (!g.playable[i]) {
-    sel = freshSel(`${g.hand[i].label} can't move right now - pick another card`);
+    sel = freshSel(`${whyNot(i)} - pick another card`);
   } else {
     // Lay it face up for everyone. It can't be taken back; the new state brings it back as selected.
     send({ type: "lay", card: i, turn_seq: g.turn_seq });

@@ -108,16 +108,26 @@ Then open http://localhost:8500.
 - Each player sees the board with their own cards face up and everyone else's face down, on their side of the board.
   **Card laid is card played:** clicking a card lays it face up for everyone, and you must play it.
   Cards played this hand stay face up in front of each player, and after each hand there's a short pause
-  so everyone can look them over. Any number of games can run at once, each with its own code.
+  so everyone can look them over; the next hand is dealt when it ends. When someone folds, everyone sees
+  "*Name* folds" (or, for you, "You have no playable Cards, Folding"). Any number of games can run at once, each with its own code.
+- A peg blocking its start spot has a bar across the track on each side, in its colour: nothing can pass it.
+  The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
+- When a jacked player lays their card, the jack zooms out from the player who played it with
+  "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
+- Two looks, picked in the waiting room (each player's own choice, remembered by their browser): **Default**, and
+  **Game Day**, an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
 - Every move is shown: the peg lifts, travels over each hole it passes (into home, too), and settles in its
   new hole. Pegs sent back to base fly home after it lands.
+- A game everyone has left is paused, and after 15 minutes it's ended and removed from the server.
+  Anyone coming back within that time carries on where they left off.
 - Refreshing or reconnecting puts you back in your seat. If a player drops out, the computer covers their turns
   after 30 seconds until they're back.
 
 Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.0`),
 `AGGRAVATION_BOT_DELAY` (seconds before a computer moves, default 2, time for the last move to be shown),
 `AGGRAVATION_HAND_PAUSE` (seconds to look over the cards after each hand, default 5),
-`AGGRAVATION_REPORTS_DIR` (where bug reports are saved, default `bug_reports`).
+`AGGRAVATION_REPORTS_DIR` (where bug reports are saved, default `bug_reports`),
+`AGGRAVATION_ABANDON_MINUTES` (how long a game everyone has left is kept, default 15).
 
 **Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
 saves one JSON file per report in the reports folder, holding the description, who sent it, the seats, what
