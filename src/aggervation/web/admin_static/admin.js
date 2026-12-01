@@ -9,6 +9,7 @@ const ZONE = { b: "base", t: "track", h: "home" };
 const SVGNS = "http://www.w3.org/2000/svg";
 const HOLE_R = 15, PEG_R = 12, RING_R = 21;
 const REFRESH_MS = 5000;
+const VERSION_CHECK_MS = 30000;
 
 const $ = (id) => document.getElementById(id);
 const title = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : "");
@@ -37,6 +38,43 @@ let closedStatuses = ["Reviewed-Closed"];
 let reportRows = []; // the last list of bug reports, filtered on the page
 let historyRows = []; // the last list of finished games, filtered on the page
 let historyTotal = 0; // how many finished games there are (only the newest are listed)
+
+// ---------- Staying on the current version ----------
+
+// The server links this file as admin.js?v=<version> (freshness.py). When the server's version
+// changes, reload to get the new page. Where you are (the #live/#report/#game address) and your
+// key survive a reload; the list filters are kept for it here. An unsaved review comment would
+// be lost, so the reload waits until it's saved or put back.
+const pageVersion = new URL(import.meta.url).searchParams.get("v");
+const FILTERS = ["status-filter", "hide-closed", "history-filter"];
+
+async function checkVersion() {
+  let version;
+  try { ({ version } = await (await fetch("/api/version", { cache: "no-store" })).json()); }
+  catch { return; } // the server may be restarting; try again next time
+  if (!pageVersion || !version || version === pageVersion) return;
+  if (reviewUnsaved()) {
+    $("review-note").textContent = "The admin portal was updated: it will reload once this review is saved";
+    return;
+  }
+  sessionStorage.aggAdminFilters = JSON.stringify(Object.fromEntries(
+    FILTERS.map((id) => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
+  location.reload();
+}
+setInterval(checkVersion, VERSION_CHECK_MS);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+
+function restoreFilters() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.aggAdminFilters || "null"); } catch { saved = null; }
+  delete sessionStorage.aggAdminFilters;
+  if (!saved) return;
+  for (const id of FILTERS) {
+    if (!(id in saved)) continue;
+    if ($(id).type === "checkbox") $(id).checked = !!saved[id];
+    else if ([...$(id).options].some((o) => o.value === saved[id])) $(id).value = saved[id];
+  }
+}
 
 // ---------- Talking to the server ----------
 
@@ -196,7 +234,7 @@ function duration(seconds) {
 
 function outcomeText(g) {
   const won = g.winners.length ? ` - ${g.winners.map(title).join(" & ")} won` : "";
-  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}${g.partners ? ", partners" : ""}` +
+  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}${g.partners ? ", partners" : ""}${g.hard ? ", Hard Mode" : ""}` +
     `${g.restored ? ", restored" : ""}`;
 }
 
@@ -261,6 +299,11 @@ function renderStats(st) {
         m.avg_plays, m.avg_minutes === null ? null : `${m.avg_minutes} min`];
     })));
   box.appendChild(statsTable(["Partners", "Games"], [["On", st.partners.on], ["Off", st.partners.off]]));
+  if (st.levels) {
+    box.appendChild(statsTable(["Computer level (games with people)", "Played to the end", "People won"],
+      [["Default", "easy"], ["Hard Mode", "hard"]].map(([name, k]) =>
+        [name, st.levels[k].finished, st.levels[k].finished ? `${st.levels[k].humans_won} of ${st.levels[k].finished}` : null])));
+  }
   box.appendChild(statsTable(["Colour", "Wins"], COLORS.map((c) => [title(c), st.wins_by_color[c] || 0])));
   if (st.players.length) {
     box.appendChild(statsTable(["Player (by name)", "Games", "To the end", "Wins"],
@@ -498,7 +541,15 @@ async function openFinished(id) {
 
 // ---------- Reviewing a report: status and comment ----------
 
+let savedReview = null; // the review as last loaded or saved, to tell if there are unsaved edits
+
+function reviewUnsaved() {
+  return view.mode === "report" && savedReview !== null && !$("review").classList.contains("hidden")
+    && ($("review-status").value !== savedReview.status || $("review-comment").value !== savedReview.comment);
+}
+
 function showReview(review) {
+  savedReview = { status: review.status, comment: review.comment || "" };
   $("review").classList.remove("hidden");
   $("review-status").value = review.status;
   $("review-comment").value = review.comment || "";
@@ -726,6 +777,7 @@ function drawPegs(pegs, moved) {
   if (!adminKey) return signOut();
   try { await api("/api/check"); } catch { return; }
   await loadStatuses();
+  restoreFilters();
   const m = location.hash.match(/^#(live|report|game)\/(.+)$/);
   if (m && m[1] === "live") return openLive(decodeURIComponent(m[2]));
   if (m && m[1] === "report") return openReport(decodeURIComponent(m[2]));

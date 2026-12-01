@@ -176,7 +176,21 @@ function onSeven(m) {
   render();
 }
 
-let pageVersion = null; // the server's version when this page loaded
+// This page's own version: the server links app.js as /static/app.js?v=<version> (freshness.py).
+// Taken from that, not from the first update, so a page left open across an update still
+// notices once it joins a game. (null only if the page wasn't served that way.)
+let pageVersion = new URL(import.meta.url).searchParams.get("v");
+
+// A page not in a game gets no updates, so check when it's looked at again.
+async function checkVersion() {
+  try {
+    const { version } = await (await fetch("/api/version", { cache: "no-store" })).json();
+    if (pageVersion && version && version !== pageVersion) location.reload();
+  } catch { /* the server may be restarting; the next look will check again */ }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !code) checkVersion();
+});
 
 // Players who folded after the last play, held back until that play's pegs have moved:
 // they keep their cards (as they were before the play) and aren't marked folded until then.
@@ -323,6 +337,8 @@ function renderLobby() {
 
   $("partners").checked = s.partners;
   $("partners").disabled = !s.you.host;
+  $("hard").checked = !!s.hard;
+  $("hard").disabled = !s.you.host;
   $("start").classList.toggle("hidden", !s.you.host);
   const empty = COLORS.filter((c) => s.seats[c].kind === "empty").length;
   $("lobby-note").textContent = s.you.host
@@ -333,6 +349,7 @@ function renderLobby() {
 }
 
 $("partners").onchange = (e) => send({ type: "partners", on: e.target.checked });
+$("hard").onchange = (e) => send({ type: "hard", on: e.target.checked });
 $("start").onclick = () => send({ type: "start" });
 $("again").onclick = () => send({ type: "lobby" });
 $("copy-link").onclick = async () => {
@@ -1089,6 +1106,20 @@ const FLY_GROW_MS = 550, FLY_HOLD_MS = 1500, FLY_BACK_MS = 550;
 const SUITS = { S: "\u2660", H: "\u2665", D: "\u2666", C: "\u2663" };
 let flyQueue = [];
 
+// Lay the flyout over the board, so what it shows is centred on the board rather than the window
+// (they differ when the hands and seat panels sit to one side). Only the part of the board that's
+// on screen counts, so it's never centred somewhere scrolled out of sight. No board showing (or
+// hardly any of it): the whole window.
+function fitOverBoard(box) {
+  const r = board.getBoundingClientRect();
+  const left = Math.max(r.left, 0), top = Math.max(r.top, 0);
+  const width = Math.min(r.right, window.innerWidth) - left;
+  const height = Math.min(r.bottom, window.innerHeight) - top;
+  Object.assign(box.style, width > 200 && height > 200
+    ? { inset: "auto", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }
+    : { inset: "0", left: "", top: "", width: "", height: "" });
+}
+
 // Several can come at once (a jacked player lays a card, then the next player folds): one at a time.
 function announce(fly) {
   flyQueue.push(fly);
@@ -1139,8 +1170,9 @@ function showFlyout(f) {
   msg.style.color = lighten(HEX[f.from], 0.35);
   box.append(card, msg);
   box.classList.remove("hidden");
+  fitOverBoard(box);
 
-  // From the player's spot at the table to the middle of the screen, and back.
+  // From the player's spot at the table to the middle of the board, and back.
   const from = $(`seat-${sideOf(f.from)}`).getBoundingClientRect();
   const to = card.getBoundingClientRect();
   const dx = from.left + from.width / 2 - (to.left + to.width / 2);
