@@ -337,6 +337,9 @@ class Game:
         """Deal one card at a time, starting left of the dealer, who also plays first."""
         self.folded.clear()
         self.played = {p.color: [] for p in self.players}
+        # Card effects end with the hand: a jack laid last doesn't skip anyone in the next one.
+        self.skip_pending = False
+        self.skip_by = self.skip_jack = None
         size = HAND_SIZES[self.hand_number]
         first = self._left_of(self.dealer_idx)
         for _ in range(size):
