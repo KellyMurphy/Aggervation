@@ -14,7 +14,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-from ..bot import choose_play
+from .. import bot, hard_bot
 from ..game import PLAYER_ORDER, Game
 from ..models import PEGS_PER_PLAYER
 from ..rules import SPLIT_RANK, SPLIT_TOTAL, IllegalMove, seven_used
@@ -93,6 +93,7 @@ class Room:
     members: dict[str, Member] = field(default_factory=dict)
     computers: set[str] = field(default_factory=set)  # seats played by the computer
     partners: bool = True
+    hard: bool = False  # computers play Hard Mode (hard_bot.py) instead of the default bot
     phase: str = LOBBY
     game: Game | None = None
     turn_seq: int = 0  # bumps on every play; stale plays are rejected
@@ -259,6 +260,17 @@ class Room:
         self.partners = bool(on)
         self._touch()
 
+    def set_hard(self, token: str, on: bool) -> None:
+        """Host: computers play Hard Mode, or the default bot (good for new players)."""
+        self._require_host(token)
+        self._require_lobby()
+        self.hard = bool(on)
+        self._touch()
+
+    @property
+    def computer_name(self) -> str:
+        return "Computer (Hard)" if self.hard else "Computer"
+
     def start(self, token: str) -> None:
         """Host starts the game. Any empty seats are filled with computers."""
         self._require_host(token)
@@ -336,6 +348,7 @@ class Room:
             "members": [{"token": m.token, "name": m.name, "seat": m.seat} for m in self.members.values()],
             "computers": sorted(self.computers),
             "partners": self.partners,
+            "hard": self.hard,
             "phase": self.phase,
             "turn_seq": self.turn_seq,
             "laid": self.laid,
@@ -373,6 +386,7 @@ class Room:
                                                    connected=False, disconnected_at=now)
         room.computers = {c for c in data["computers"] if c in PLAYER_ORDER}
         room.partners = bool(data["partners"])
+        room.hard = bool(data.get("hard", False))  # saved before Hard Mode existed: the default bot
         if data["phase"] not in (LOBBY, PLAYING, OVER):
             raise ValueError("Bad phase")
         room.phase = data["phase"]
@@ -425,6 +439,7 @@ class Room:
             "ended": _iso(now),
             "seconds": round(now - (self.started_at or now)),
             "partners": game.partners,
+            "hard": self.hard,
             "seats": seats,
             "humans": humans,
             "mode": store.mode_of(humans),
@@ -445,7 +460,7 @@ class Room:
             holder = self.holder(c)
             info[c] = {
                 "kind": self.seat_kind(c),
-                "name": "Computer" if c in self.computers else (holder.name if holder else None),
+                "name": self.computer_name if c in self.computers else (holder.name if holder else None),
                 "connected": holder.connected if holder else None,
             }
         return info
@@ -458,6 +473,7 @@ class Room:
             "code": self.code,
             "phase": self.phase,
             "partners": self.partners,
+            "hard": self.hard,
             "seats": self.seats_info(),
             "people": sum(1 for m in self.members.values() if m.connected),
             "deal": game.deal_number if game else None,
@@ -503,6 +519,7 @@ class Room:
             "room": {
                 "phase": self.phase,
                 "partners": self.partners,
+                "hard": self.hard,
                 "turn_seq": self.turn_seq,
                 "laid": self.laid,
                 "reviewing": self.reviewing(),
@@ -682,7 +699,8 @@ class Room:
         game = self.game
         assert game is not None
         laid = game.current_player.hand[self.laid] if self.laid is not None else None
-        game.play_card(*choose_play(game, self.rng, laid))
+        choose = hard_bot.choose_play if self.hard else bot.choose_play
+        game.play_card(*choose(game, self.rng, laid))
         self._after_play()
 
     # --- What each person sees ---
@@ -695,7 +713,7 @@ class Room:
             holder = self.holder(color)
             seats[color] = {
                 "kind": self.seat_kind(color),
-                "name": "Computer" if color in self.computers else (holder.name if holder else None),
+                "name": self.computer_name if color in self.computers else (holder.name if holder else None),
                 "connected": holder.connected if holder else True,
                 "host": bool(holder and holder.token == host),
             }
@@ -704,6 +722,7 @@ class Room:
             "code": self.code,
             "phase": self.phase,
             "partners": self.partners,
+            "hard": self.hard,
             "seats": seats,
             "you": {
                 "name": me.name if me else None,

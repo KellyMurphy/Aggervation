@@ -176,7 +176,21 @@ function onSeven(m) {
   render();
 }
 
-let pageVersion = null; // the server's version when this page loaded
+// This page's own version: the server links app.js as /static/app.js?v=<version> (freshness.py).
+// Taken from that, not from the first update, so a page left open across an update still
+// notices once it joins a game. (null only if the page wasn't served that way.)
+let pageVersion = new URL(import.meta.url).searchParams.get("v");
+
+// A page not in a game gets no updates, so check when it's looked at again.
+async function checkVersion() {
+  try {
+    const { version } = await (await fetch("/api/version", { cache: "no-store" })).json();
+    if (pageVersion && version && version !== pageVersion) location.reload();
+  } catch { /* the server may be restarting; the next look will check again */ }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !code) checkVersion();
+});
 
 // Players who folded after the last play, held back until that play's pegs have moved:
 // they keep their cards (as they were before the play) and aren't marked folded until then.
@@ -323,6 +337,8 @@ function renderLobby() {
 
   $("partners").checked = s.partners;
   $("partners").disabled = !s.you.host;
+  $("hard").checked = !!s.hard;
+  $("hard").disabled = !s.you.host;
   $("start").classList.toggle("hidden", !s.you.host);
   const empty = COLORS.filter((c) => s.seats[c].kind === "empty").length;
   $("lobby-note").textContent = s.you.host
@@ -333,6 +349,7 @@ function renderLobby() {
 }
 
 $("partners").onchange = (e) => send({ type: "partners", on: e.target.checked });
+$("hard").onchange = (e) => send({ type: "hard", on: e.target.checked });
 $("start").onclick = () => send({ type: "start" });
 $("again").onclick = () => send({ type: "lobby" });
 $("copy-link").onclick = async () => {

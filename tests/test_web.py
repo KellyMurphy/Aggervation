@@ -156,6 +156,38 @@ def test_partners_setting_carries_into_game():
     assert room.game.partners is False
 
 
+def test_hard_mode_is_off_by_default_and_only_the_host_sets_it():
+    room = make_room()
+    room.join("a", "Ann")
+    assert room.hard is False and room.view("a")["hard"] is False
+    with pytest.raises(RoomError):
+        room.set_hard("a", True)
+    room.set_hard("host", True)
+    assert room.view("a")["hard"] is True
+    assert room.view("a")["seats"]["BLUE"]["kind"] == "empty"
+    room.start("host")
+    assert room.view("a")["seats"]["BLUE"]["name"] == "Computer (Hard)"
+    with pytest.raises(RoomError):
+        room.set_hard("host", False)  # only in the waiting room
+
+
+def test_hard_mode_computers_use_the_hard_bot(monkeypatch):
+    from aggervation import bot, hard_bot
+
+    used = []
+    for mod, name in ((bot, "easy"), (hard_bot, "hard")):
+        real = mod.choose_play
+        monkeypatch.setattr(mod, "choose_play", lambda *a, _r=real, _n=name: used.append(_n) or _r(*a))
+    room = make_room()
+    room.set_hard("host", True)
+    room.rng = random.Random(4)
+    room.start("host")
+    room.play_computer_turn()
+    room.hard = False  # can't be changed mid-game; set directly to check the other bot
+    room.play_computer_turn()
+    assert used == ["hard", "easy"]
+
+
 # --- Playing ---
 
 def started_room(humans=("host", "a", "b", "c")) -> Room:
@@ -791,3 +823,10 @@ def test_view_says_who_folded_and_computers_wait_for_it():
     room.computers.add(game.current_player.color)
     assert not room.computer_should_play(now=t + 2 * rooms_mod.FOLD_DELAY - 0.1)
     assert room.computer_should_play(now=t + 2 * rooms_mod.FOLD_DELAY + 0.1)
+
+
+def test_version_can_be_checked_without_a_game(client):
+    from aggervation.web import server
+
+    r = client.get("/api/version")
+    assert r.json() == {"version": server.VERSION}

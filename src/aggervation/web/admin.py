@@ -70,6 +70,12 @@ async def admin_page():
     return versioned_page(STATIC / "admin.html", VERSION)
 
 
+@admin_app.get("/api/version")
+async def version():
+    """The admin page checks this now and then and reloads when it changes (no key: it's just a hash)."""
+    return {"version": VERSION}
+
+
 @admin_app.get("/api/layout")
 async def layout():
     return {"viewbox": VIEWBOX, "track": TRACK, "players": PLAYERS}

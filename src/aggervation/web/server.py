@@ -169,6 +169,12 @@ async def index(code: str | None = None):
     return versioned_page(STATIC / "index.html", VERSION)
 
 
+@app.get("/api/version")
+async def version():
+    """For pages not in a game (no updates coming in) to check they're current."""
+    return {"version": VERSION}
+
+
 @app.get("/api/layout")
 async def layout():
     return {"viewbox": VIEWBOX, "track": TRACK, "players": PLAYERS}
@@ -252,6 +258,8 @@ def handle(room, token: str, msg: dict) -> None:
         room.set_computer(token, msg["seat"], bool(msg["on"]))
     elif kind == "partners":
         room.set_partners(token, bool(msg["on"]))
+    elif kind == "hard":
+        room.set_hard(token, bool(msg["on"]))
     elif kind == "start":
         room.start(token)
     elif kind == "play":

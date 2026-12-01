@@ -171,6 +171,19 @@ def stats(summaries: list[dict], in_progress: int = 0) -> dict:
             "on": sum(1 for s in summaries if s.get("partners")),
             "off": sum(1 for s in summaries if not s.get("partners")),
         },
+        # How people do against each computer level (games with people and computers in them).
+        "levels": {
+            level: {
+                "finished": len(games),
+                "humans_won": sum(1 for s in games if s.get("humans_won")),
+            }
+            for level, games in (
+                (lv, [s for s in won if s.get("mode") != "computers"
+                      and any(seat.get("kind") == "computer" for seat in (s.get("seats") or {}).values())
+                      and bool(s.get("hard")) == (lv == "hard")])
+                for lv in ("easy", "hard")
+            )
+        },
         "wins_by_color": dict(wins_by_color),
         "players": top,
         "first": summaries[0].get("started") if summaries else None,

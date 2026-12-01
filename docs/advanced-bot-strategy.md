@@ -8,6 +8,54 @@ and for blocking pegs, and subtracts 0.7 × the opponents' score. It looks one m
 nothing about its partner's cards or about timing. That means it will never find the plays below,
 because each one pays off turns later.
 
+## How it fits in: a Hard Mode setting
+
+Decided 2026-12-01: the advanced bot is an option, not a replacement.
+
+- **The current bot stays the default.** It's a good match for new and casual players, so don't make
+  it smarter or change how it plays.
+- **The advanced bot is "Hard Mode",** a setting you choose for the computer players.
+- Build the advanced bot as its own player alongside `bot.py`, so the two can be compared and played
+  against each other.
+
+**Built (first version):** [src/aggervation/hard_bot.py](../src/aggervation/hard_bot.py). The host turns
+it on in the waiting room. It still looks one play ahead, but its score covers these strategies:
+
+| Strategy | How the score covers it |
+| --- | --- |
+| 1. Wait before your partner's home entry | A small bonus for a peg 1–4 spots before it, while the partner has a peg far from home |
+| 2. Knock back and block | A bigger blocking bonus, plus the rest-of-hand look below (it sees an A or K left to come out with) |
+| 3. Start spot and the 6 shortcut | The rest-of-hand look sees what a 6 left in hand could do next turn |
+| 4. Pack the home row | Points off for each peg still to come in that can't reach a free home spot |
+| 5. Off the home entry | Comes from strategy 7: a peg on the board can be hit, one in home can't |
+| 6. Stop opponents near home | Steps past 60 count extra (more for a player's last peg), and opponents count 0.8, not 0.7 |
+| 7. Out of reach | Each peg that an opponent's next card could hit (1–13 in front, 6 behind, or on their start) loses part of its value. How much depends on the chance they hold that card, worked out from the cards not seen yet this deal |
+
+It also scores a jack's skip and, for every play, what the cards left in hand could do next turn.
+
+Not built yet: anything that needs looking more than one play ahead, such as guessing what the
+partner holds, or deciding when to open a block to let the partner through (strategy 2).
+
+**Testing it:** `uv run python tools/bot_match.py -n 200` plays Hard Mode against the default bot.
+The two teams swap seats every game. `--easy-vs-easy` checks the match itself, and should come out
+near 50%.
+
+Results on 2026-12-01 (200 games each):
+
+| Match | Hard Mode won |
+| --- | --- |
+| Partners on | 79% ± 6% |
+| Partners off (Hard in Red & Blue's seats, but not a team) | 74% ± 6% |
+| Default against default (the check) | 49% ± 7% |
+
+Hard Mode took about 10 ms per play on average, and 0.9 s for its slowest play.
+
+**Keep it fast.** Scoring the rest of the hand for every possible play adds up quickly. A hand of
+three 7s with three pegs out once took nearly a minute for one play, because every way of splitting
+one 7 was scored against every way of splitting the next. Now each board is scored once, cards of the
+same rank are tried once, and a 7 left in hand is judged by moving one peg all 7. `bot_match.py`
+prints the slowest play, so check it after changing the bot.
+
 ## 1. Wait just before your partner's home entry
 
 A peg parked just before your **partner's** home entry lets your partner play a 10 to swap onto
@@ -40,3 +88,63 @@ this shortcut.
 - A peg on start plus a 6 in hand is a strong combination.
 - That's another reason not to hurry a peg off its start spot, on top of its blocking value
   (strategy 2).
+
+## Ideas from watching people play
+
+These come from replaying finished games and comparing each human play with what the current bot
+would have played in the same spot. So far that's one game, `20261201-113238-CXNU-CW6J-f47b86`:
+Kelly (RED) with three computers, partners on, which GREEN and YELLOW won. Kelly made 45 plays.
+In 15 of them only one play was possible, and 39 of them were what the bot would have picked. The 6
+that differed are below. One game is a small sample, so treat these as leads to test, not rules.
+
+### 4. Keep the home row packed to the far end
+
+Home has 4 spots, and no peg may jump another in home. A peg that stops near the front of home
+leaves the spots beyond it out of reach for the pegs still to come, until it's moved up by an exact
+small card.
+
+- Kelly moved pegs up inside home on purpose. Play 161: an A moved a peg from the first home spot
+  to the second, which reopened the way in for the last peg on the board. Play 86: a split 7 moved
+  one peg to the back of home and took the peg waiting at the home entry in behind it.
+- The bot sees a move inside home as only 1 step of progress, so it does this only when nothing
+  else scores better.
+- **To build in:** count how many pegs are still to come in against how many home spots they can
+  still reach, and take points off for each one short. Prefer entering home as deep as possible.
+
+### 5. Get pegs off the home entry and into home
+
+A peg on its home entry is still on the board, where it can be landed on. In play 86 Kelly used a
+7 to put that peg into home, instead of the bot's choice (a 10 swap that moved another peg much
+further). Exact counts into home are hard to come by, so a card that gives one now is worth more
+than its step count.
+
+### 6. Stop an opponent's peg that's about to go home
+
+Play 150: GREEN's last peg was sitting on GREEN's home entry. Kelly used a 10 to swap it far back,
+even though Kelly's own peg lost more ground than GREEN's did. The bot scored this as a bad trade,
+because it counts an opponent's step as 0.7 of its own wherever that step happens.
+
+- **To build in:** weigh an opponent's progress more as their pegs get close to home, especially a
+  player's last peg. When that peg is home, the player starts moving their partner's pegs, so it
+  speeds up the whole team.
+- Kelly confirmed this was the reason: to keep GREEN from getting home.
+
+### 7. Don't stop where an opponent's peg can reach you
+
+Play 97 shows the risk the hard way. Kelly's Q stopped 5 spots in front of a GREEN peg, and GREEN
+sent it back to base with a 7 on the next turn. The bot doesn't look at this either: it never
+considers what opponents can do next.
+
+- **To build in:** take points off a peg that ends 1–13 spots in front of an opponent's peg (any
+  card can reach that), and more off one that's 1–7 spots in front (a 7 can reach it and still move
+  other pegs).
+- **Behind counts too:** a peg that stops exactly 6 spots behind an opponent's peg can be sent back
+  to base by that opponent backing up with a 6. Take points off that spot as well.
+
+### Not strategy
+
+- **Play 64, two 10s:** a mistake, not a tactic. Kelly swapped a peg off the home entry and back
+  again with two 10s before noticing the 3 that went straight into home.
+- **Play 89:** the bot's choice was better here. A 10 swapping Kelly's peg with partner BLUE's peg
+  moved both of them forward (59 and 37 steps). Swaps with your partner that help you both are
+  worth looking for, and the bot already finds them.

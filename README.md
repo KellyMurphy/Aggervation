@@ -103,6 +103,9 @@ Then open http://localhost:8500.
 - **Start a new game** gives you a code like `XU8R-D4FG` and an invite link to send to up to 3 friends.
 - Friends enter the code (or open the link) to join the **waiting room**, where everyone can pick a seat.
   The host can put computers in seats, switch partners on/off, and start the game. Empty seats become computers.
+- **Hard Mode** (off by default) makes the computers play like experienced players: they keep out of reach,
+  stop opponents near home, keep their home row packed, and plan with the rest of their hand. The default
+  computer is the better match for new players. The host turns Hard Mode on in the waiting room.
   The first person in a game with "kim" in their name (any case: Kim, kimmer, The Kim...) is seated in Green.
 - Each player sees the board with their own cards face up and everyone else's face down, on their side of the board.
   **Card laid is card played:** clicking a card lays it face up for everyone, and you must play it.
@@ -179,6 +182,10 @@ a crash loses at most the last couple of seconds. Inside the folder:
 - `history/` has one file per finished game (with the whole game, for replaying), and `index.jsonl`, one line
   per finished game, which the admin portal's list and stats are read from.
 
+**Open pages update themselves.** After an update, pages already open in a browser reload to the new version
+by themselves. Players in a game keep their seat. The admin portal keeps what you were looking at, but waits
+until an unsaved bug-report review is saved.
+
 ## Desktop version
 
 ```
@@ -209,6 +216,13 @@ uv run aggervation
 uv run --with pytest pytest
 ```
 
+To see how Hard Mode does against the default computer, play them against each other (many games at
+once, on every CPU):
+
+```
+uv run python tools/bot_match.py -n 200
+```
+
 ## Project layout
 
 | Path | What it is |
@@ -216,8 +230,10 @@ uv run --with pytest pytest
 | `src/aggervation/main.py` | The window: setup screen, turns, pass-the-screen, game over |
 | `src/aggervation/view.py` | Board geometry and drawing |
 | `src/aggervation/selection.py` | Turning clicks into a play (card, then peg) |
-| `src/aggervation/bot.py` | The computer player |
-| `docs/advanced-bot-strategy.md` | Strategy ideas for a smarter computer player |
+| `src/aggervation/bot.py` | The computer player (the default) |
+| `src/aggervation/hard_bot.py` | The Hard Mode computer player |
+| `tools/bot_match.py` | Plays Hard Mode against the default computer and counts the wins |
+| `docs/advanced-bot-strategy.md` | Plans and strategy ideas for a "Hard Mode" computer player |
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
 | `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |

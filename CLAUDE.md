@@ -49,7 +49,13 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
-  randomly among ties. Ideas for improving it are in `docs/advanced-bot-strategy.md`.
+  randomly among ties. It stays the default computer player, a good match for new players: don't
+  make it smarter.
+- `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). Same one-ply search with a richer score:
+  danger from opponents' next card (by the odds they hold it), opponents near home, home-row packing,
+  blocking, parking for the partner, jacks, and what the rest of the hand could do. Ideas and what's
+  built are in `docs/advanced-bot-strategy.md`. `tools/bot_match.py` plays it against `bot.py`; run
+  it after changing either one.
 - `web/rooms.py`: `RoomManager` → `Room` (lobby/playing/over) wraps a `Game`. It covers seats, the host,
   computer seats, disconnect grace (a computer covers after 30s), and abandon cleanup. `room.view(token)`
   builds each player's **private** view, where other hands are hidden. `turn_seq` increments on every play,
@@ -72,7 +78,10 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   which is git-ignored). Each includes the full `game` state, so a report can be replayed with the host's
   **Restore game state**.
 - `web/freshness.py`: cache busting. Pages and assets are sent `Cache-Control: no-cache`, and asset URLs
-  get `?v=<hash of static files>`. Every update carries `version`, and open tabs reload when it changes.
+  get `?v=<hash of static files>`. Each page reads its own version from its script's `?v=`. The game page
+  reloads when an update's `version` differs, or, when it's not in a game, when `/api/version` does (checked
+  when the tab is looked at again). The admin page checks its own `/api/version` every 30s and reloads, keeping
+  its view and filters, but it waits while a bug-report review has unsaved edits.
   **Keep this in place.** The site sits behind a proxy, possibly Cloudflare, and stale `app.js` has made
   fixes look broken before.
 - `web/static/app.js`: one plain-JS file. It renders the board as SVG from `/api/layout`, plus the

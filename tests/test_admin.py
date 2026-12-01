@@ -192,3 +192,9 @@ def test_bad_reviews_rejected(admin):
     assert admin.put(url, json={"status": "Reported"}).status_code == 401
     assert admin.put("/api/reports/nope/review", headers=H, json={"status": "Reported"}).status_code == 404
     assert admin.put("/api/reports/..%2Fx/review", headers=H, json={"status": "Reported"}).status_code == 404
+
+
+def test_admin_version_needs_no_key_and_matches_the_page(admin):
+    version = admin.get("/api/version").json()["version"]
+    assert version == admin_mod.VERSION
+    assert f'src="/static/admin.js?v={version}"' in admin.get("/").text

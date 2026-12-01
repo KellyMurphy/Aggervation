@@ -46,6 +46,16 @@ def round_trip(room, now=100.0):
 
 # --- Saving and loading a room ---
 
+def test_hard_mode_is_kept_and_old_saves_default_to_easy():
+    _, room = new_room()
+    room.set_hard("host", True)
+    room.start("host")
+    assert round_trip(room).hard is True
+    state = json.loads(json.dumps(room.to_state()))
+    del state["hard"]  # saved before Hard Mode existed
+    assert Room.from_state(state, now=1.0).hard is False
+
+
 def test_room_comes_back_as_it_was():
     _, room = new_room()
     room.start("host")
@@ -173,6 +183,17 @@ def test_multiplayer_and_stats():
     assert sum(st["wins_by_color"].values()) == len(room.game.winners())
     kelly = next(p for p in st["players"] if p["name"] == "Kelly")
     assert kelly["games"] == 2 and kelly["finished"] == 1
+    # The finished game had people and computers, with the default bot.
+    assert st["levels"]["easy"]["finished"] == 1 and st["levels"]["hard"]["finished"] == 0
+
+
+def test_stats_by_computer_level():
+    def line(hard, humans_won, mode="single"):
+        seats = {"RED": {"kind": "human", "name": "Kelly"}, "GREEN": {"kind": "computer", "name": "Computer"}}
+        return {"outcome": "won", "mode": mode, "hard": hard, "humans_won": humans_won, "seats": seats}
+
+    st = store.stats([line(True, True), line(True, False), line(False, True), line(None, False, "computers")])
+    assert st["levels"] == {"easy": {"finished": 1, "humans_won": 1}, "hard": {"finished": 2, "humans_won": 1}}
 
 
 # --- On disk, through the server ---
