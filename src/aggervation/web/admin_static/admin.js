@@ -35,6 +35,8 @@ let refreshTimer = null;
 let statuses = ["Reported", "Reviewed+Bug", "Reviewed-Closed"]; // replaced by the server's list
 let closedStatuses = ["Reviewed-Closed"];
 let reportRows = []; // the last list of bug reports, filtered on the page
+let historyRows = []; // the last list of finished games, filtered on the page
+let historyTotal = 0; // how many finished games there are (only the newest are listed)
 
 // ---------- Talking to the server ----------
 
@@ -113,7 +115,8 @@ function playersCell(seats) {
 
 async function refreshLists() {
   try {
-    const [{ rooms }, { reports }] = await Promise.all([api("/api/rooms"), api("/api/reports")]);
+    const [{ rooms }, { reports }, finished, stats] = await Promise.all(
+      [api("/api/rooms"), api("/api/reports"), api("/api/history"), api("/api/stats")]);
     $("lists-error").textContent = "";
     const tbody = $("rooms");
     tbody.innerHTML = "";
@@ -135,6 +138,10 @@ async function refreshLists() {
 
     reportRows = reports;
     renderReports();
+    historyRows = finished.games;
+    historyTotal = finished.total;
+    renderHistory();
+    renderStats(stats);
   } catch (e) {
     if (e.message !== "unauthorized") $("lists-error").textContent = `Couldn't load: ${e.message}`;
   }
@@ -173,6 +180,93 @@ function renderReports() {
   const none = $("no-reports");
   none.textContent = reportRows.length ? "No reports match the filter." : "No bug reports yet.";
   none.classList.toggle("hidden", shown.length > 0);
+}
+
+// ---------- Finished games and stats ----------
+
+const OUTCOME = { won: "Played to the end", abandoned: "Abandoned", replaced: "Replaced (restore)" };
+const MODE = { single: "Single player", multi: "Multiplayer", computers: "Computers only" };
+const when = (iso) => (iso || "").replace("T", " ").replace("Z", " UTC");
+
+function duration(seconds) {
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.round(seconds / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+function outcomeText(g) {
+  const won = g.winners.length ? ` - ${g.winners.map(title).join(" & ")} won` : "";
+  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}${g.partners ? ", partners" : ""}` +
+    `${g.restored ? ", restored" : ""}`;
+}
+
+function renderHistory() {
+  const total = historyTotal;
+  const want = $("history-filter").value;
+  const shown = historyRows.filter((g) => !want || g.outcome === want || g.mode === want);
+  const tbody = $("history");
+  tbody.innerHTML = "";
+  for (const g of shown) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", when(g.ended)));
+    tr.appendChild(playersCell(Object.fromEntries(COLORS.map((c) => [c, { ...g.seats[c], connected: true }]))));
+    tr.appendChild(el("td", "", outcomeText(g))).style.whiteSpace = "pre-line";
+    tr.appendChild(el("td", "", String(g.plays)));
+    tr.appendChild(el("td", "", duration(g.seconds)));
+    tr.onclick = () => openFinished(g.id);
+    tbody.appendChild(tr);
+  }
+  const older = total - historyRows.length;
+  $("history-count").textContent = total
+    ? `(${shown.length}${shown.length !== historyRows.length ? " shown" : ""}${older > 0 ? `, ${older} older not listed` : ""})` : "";
+  const none = $("no-history");
+  none.textContent = historyRows.length ? "No games match." : "No finished games yet.";
+  none.classList.toggle("hidden", shown.length > 0);
+}
+
+$("history-filter").onchange = renderHistory;
+
+function statsTable(head, rows) {
+  const table = el("table", "list stats-table");
+  const thead = el("thead"), htr = el("tr");
+  head.forEach((h, i) => htr.appendChild(el("th", i ? "num" : "", h)));
+  thead.appendChild(htr);
+  table.appendChild(thead);
+  const tbody = el("tbody");
+  for (const r of rows) {
+    const tr = el("tr");
+    r.forEach((v, i) => tr.appendChild(el("td", i ? "num" : "", v === null || v === undefined ? "-" : String(v))));
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  return table;
+}
+
+function renderStats(st) {
+  const box = $("stats");
+  box.innerHTML = "";
+  const tiles = el("div", "stat-tiles");
+  const tile = (n, l) => { const t = el("div", "stat-tile"); t.appendChild(el("div", "n", String(n))); t.appendChild(el("div", "l", l)); tiles.appendChild(t); };
+  tile(st.games, "games finished or abandoned");
+  tile(st.outcomes.won, "played to the end");
+  tile(st.outcomes.abandoned, "abandoned");
+  tile(st.in_progress, "being played now");
+  box.appendChild(tiles);
+  if (!st.games) { box.appendChild(el("p", "hint", "Stats appear once a game has finished.")); return; }
+
+  box.appendChild(statsTable(["Kind of game", "Games", "To the end", "Abandoned", "People won", "Avg plays", "Avg length"],
+    Object.entries(MODE).map(([k, name]) => {
+      const m = st.by_mode[k];
+      return [name, m.games, m.finished, m.abandoned, m.finished ? `${m.humans_won} of ${m.finished}` : null,
+        m.avg_plays, m.avg_minutes === null ? null : `${m.avg_minutes} min`];
+    })));
+  box.appendChild(statsTable(["Partners", "Games"], [["On", st.partners.on], ["Off", st.partners.off]]));
+  box.appendChild(statsTable(["Colour", "Wins"], COLORS.map((c) => [title(c), st.wins_by_color[c] || 0])));
+  if (st.players.length) {
+    box.appendChild(statsTable(["Player (by name)", "Games", "To the end", "Wins"],
+      st.players.map((p) => [p.name, p.games, p.finished, p.wins])));
+  }
+  if (st.first) box.appendChild(el("p", "hint", `Since ${when(st.first)}. "People won" counts a win by a person, or a team with a person on it.`));
 }
 
 function fillStatusOptions() {
@@ -380,6 +474,26 @@ async function openReport(id) {
     ? { color: r.game.players[r.game.current_idx].color, card: r.game.players[r.game.current_idx].hand[r.room.laid] }
     : null;
   setGame(r.game, false); // starts at the moment they reported it
+}
+
+// A finished game, from the first deal to the end.
+async function openFinished(id) {
+  startViewer("finished");
+  history.replaceState(null, "", `/#game/${id}`);
+  $("view-title").textContent = "Finished game";
+  $("view-sub").textContent = "Loading...";
+  let g;
+  try { g = await api(`/api/history/${encodeURIComponent(id)}`); }
+  catch (e) { $("view-sub").textContent = `Couldn't load the game: ${e.message}`; return; }
+  if (view.mode !== "finished") return;
+  view.seats = g.seats;
+  $("view-title").textContent = `Finished game ${g.code}`;
+  $("view-sub").textContent = [
+    outcomeText(g).replace("\n", " · "),
+    `${when(g.started)} to ${when(g.ended)} (${duration(g.seconds)}) · ${g.plays} plays · ${g.id}`,
+  ].join("\n");
+  view.laid = null;
+  setGame(g.game, false);
 }
 
 // ---------- Reviewing a report: status and comment ----------
@@ -612,8 +726,9 @@ function drawPegs(pegs, moved) {
   if (!adminKey) return signOut();
   try { await api("/api/check"); } catch { return; }
   await loadStatuses();
-  const m = location.hash.match(/^#(live|report)\/(.+)$/);
+  const m = location.hash.match(/^#(live|report|game)\/(.+)$/);
   if (m && m[1] === "live") return openLive(decodeURIComponent(m[2]));
   if (m && m[1] === "report") return openReport(decodeURIComponent(m[2]));
+  if (m && m[1] === "game") return openFinished(decodeURIComponent(m[2]));
   openLists();
 })();

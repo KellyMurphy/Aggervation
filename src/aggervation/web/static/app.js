@@ -168,6 +168,10 @@ function onSeven(m) {
   sel.seven = m;
   sel.loading = false;
   sel.splitPeg = null;
+  if (m.left === 0) {
+    finishSeven();
+    return;
+  }
   sel.msg = promptFor();
   render();
 }
@@ -459,7 +463,6 @@ function renderTable() {
   }
   else if (!s.you.seat && s.phase === "playing") prompt = "You're watching this game.";
   $("prompt").textContent = prompt;
-  $("done").classList.toggle("hidden", !(mine && sel.seven && sel.seven.left === 0 && !sel.pending && !sel.loading));
 
   // Game over
   $("over").classList.toggle("hidden", s.phase !== "over");
@@ -1169,7 +1172,7 @@ const cardRank = () => state.game.hand[sel.card].rank;
 
 // A 7 is chosen a piece at a time: any peg, any number of steps, the same peg again,
 // until all 7 are used. A moved peg can be clicked to take steps back. The server
-// works out what's allowed; the player presses Play 7 at the end.
+// works out what's allowed; using all 7 steps automatically plays the card.
 function requestSeven(segments) {
   sel.loading = true;
   send({ type: "seven", card: sel.card, segments, turn_seq: state.game.turn_seq });
@@ -1214,7 +1217,7 @@ function promptFor() {
   if (rank === "7") {
     if (!sel.seven) return "7: ...";
     const left = sel.seven.left;
-    if (left === 0) return "7 used: press Play 7, or click a moved peg to take steps back";
+    if (left === 0) return "Sending...";
     const back = sel.seven.segments.length ? ", or a moved peg to take steps back" : "";
     return `7: click a peg to move (${left} step${left === 1 ? "" : "s"} left)${back}`;
   }
@@ -1235,7 +1238,6 @@ function finishSeven() {
   if (sel.pending || sel.loading || !sel.seven || sel.seven.left !== 0) return;
   sendPlay(sel.card, null, sel.seven.segments);
 }
-$("done").onclick = finishSeven;
 
 // Why a card in my hand can't be played (a blocking peg in the way, or just no move).
 function whyNot(i) {
@@ -1310,7 +1312,6 @@ document.addEventListener("keydown", (e) => {
   if (!state || state.phase !== "playing" || e.target.tagName === "INPUT") return;
   // Esc starts the peg choice over; the laid card stays laid.
   if (e.key === "Escape" && !sel.pending) { sel = freshSel(); render(); }
-  if (e.key === "Enter") finishSeven();
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= 9) {
     if (sel.splitPeg) chooseSteps(n);

@@ -6,4 +6,5 @@ basics
 tests
 .pytest_cache
 bug_reports
+games
 .env

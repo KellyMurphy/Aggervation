@@ -18,12 +18,13 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from ..layout_data import PLAYERS, TRACK, VIEWBOX
-from . import reports
+from . import reports, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 from .rooms import RoomError, RoomManager, clean_name
 
 STATIC = Path(__file__).parent / "static"
 TICK = 0.25  # how often to check for computer turns
+SAVE_EVERY = 2.0  # seconds between saving changed games to disk (see store.py)
 VERSION = build_version(STATIC)  # sent with every update; a page on an older version reloads
 
 
@@ -93,10 +94,29 @@ async def broadcast(code: str) -> None:
                 await ws.send_json(view)
 
 
+async def save_games(everything: bool = False) -> None:
+    """Write finished games to the history folder and changed games to disk (off the event loop)."""
+    finished = manager.take_finished()
+    changed = manager.take_changed(everything)
+    if not finished and not changed:
+        return
+    try:
+        await asyncio.to_thread(store.archive, finished)
+        await asyncio.to_thread(store.save_active, changed)
+    except OSError as e:
+        print(f"Couldn't save games: {e}", flush=True)
+
+
 async def computer_turns() -> None:
-    """Background loop: let computers (and stand-ins for disconnected players) take their turns."""
+    """Background loop: let computers (and stand-ins for disconnected players) take their turns,
+    and save games to disk every few seconds."""
+    loop = asyncio.get_running_loop()
+    next_save = loop.time() + SAVE_EVERY
     while True:
         await asyncio.sleep(TICK)
+        if loop.time() >= next_save:
+            next_save = loop.time() + SAVE_EVERY
+            await save_games()
         for code, room in list(manager.rooms.items()):
             if room.end_review():  # the pause after a hand is over: show everyone the new one
                 await broadcast(code)
@@ -105,16 +125,33 @@ async def computer_turns() -> None:
             if room.computer_should_play():
                 room.play_computer_turn()
                 await broadcast(code)
-        for code in manager.cleanup():  # games everyone left 15+ minutes ago
+        removed = manager.cleanup()  # games everyone left 15+ minutes ago
+        for code in removed:
             print(f"Game {code} abandoned (everyone left) and removed", flush=True)
             await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
+        if removed:
+            await save_games()  # their records go to the history folder
+            await asyncio.to_thread(store.remove_active, removed)
+
+
+def load_games() -> None:
+    """Bring back the games that were on the server when it last stopped."""
+    bad = manager.load(store.load_active())
+    for code in bad:
+        store.mark_bad(code)
+    if manager.rooms:
+        print(f"Brought back {len(manager.rooms)} saved game(s)", flush=True)
 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
+    await asyncio.to_thread(load_games)
     task = asyncio.create_task(computer_turns())
     yield
     task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    await save_games(everything=True)  # nothing is lost when the server is stopped or restarted
 
 
 app = FastAPI(title="Aggravation", lifespan=lifespan)

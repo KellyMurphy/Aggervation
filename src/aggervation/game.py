@@ -19,6 +19,7 @@ from .models import (  # noqa: F401  (re-exported for callers)
     Zone,
 )
 from .layout_data import PLAYERS
+from .versioning import Migration, upgrade
 from .rules import (
     SPLIT_RANK,
     IllegalMove,
@@ -211,6 +212,9 @@ class Game:
     # --- Saving and restoring (for troubleshooting) ---
 
     STATE_VERSION = 1
+    # When the saved shape changes: bump STATE_VERSION and add {old_version: step} here, where the
+    # step turns version-N data into version N + 1 (see versioning.py). Old saves then still load.
+    STATE_MIGRATIONS: dict[int, Migration] = {}
 
     def to_state(self) -> dict:
         """Everything needed to rebuild this game exactly, as plain JSON-able data."""
@@ -258,8 +262,7 @@ class Game:
 
     @classmethod
     def _from_state(cls, data: dict, rng: random.Random | None) -> Game:
-        if data.get("version") != cls.STATE_VERSION:
-            raise ValueError("Unknown game state version")
+        data = upgrade(data, cls.STATE_VERSION, cls.STATE_MIGRATIONS, "game state")
         game = cls.__new__(cls)
         game.rng = rng or random.Random()
         game.partners = bool(data["partners"])

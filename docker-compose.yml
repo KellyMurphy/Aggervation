@@ -19,10 +19,12 @@ services:
       AGGRAVATION_ADMIN_KEY: ${AGGRAVATION_ADMIN_KEY:-}
       AGGRAVATION_BOT_DELAY: ${AGGRAVATION_BOT_DELAY:-2.0}
       AGGRAVATION_REPORTS_DIR: /app/bug_reports
+      AGGRAVATION_GAMES_DIR: /app/games
       ADMIN_HOST: 0.0.0.0
       ADMIN_PORT: 8501
     volumes:
       - ./bug_reports:/app/bug_reports  # players' bug reports land here on your machine
+      - ./games:/app/games  # games in progress (kept across restarts) and finished games
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8500/api/layout')"]

@@ -47,11 +47,34 @@
         </table>
         <p id="no-reports" class="hint hidden">No bug reports yet.</p>
       </div>
+      <div class="panel">
+        <h2>Finished games <span id="history-count" class="hint"></span></h2>
+        <div class="filters">
+          <label>Show
+            <select id="history-filter">
+              <option value="">All</option>
+              <option value="won">Played to the end</option>
+              <option value="abandoned">Abandoned</option>
+              <option value="single">Single player</option>
+              <option value="multi">Multiplayer</option>
+            </select>
+          </label>
+        </div>
+        <table class="list">
+          <thead><tr><th>Ended</th><th>Players</th><th>How it ended</th><th>Plays</th><th>Length</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+        <p id="no-history" class="hint hidden">No finished games yet.</p>
+      </div>
+      <div class="panel">
+        <h2>Stats</h2>
+        <div id="stats"></div>
+      </div>
     </div>
     <p id="lists-error" class="error" role="alert"></p>
   </section>
 
-  <!-- Watching a game live, or replaying a bug report -->
+  <!-- Watching a game live, or replaying a bug report or finished game -->
   <section id="viewer" class="screen hidden">
     <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
     <aside class="side">

@@ -11,6 +11,7 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-ENV HOST=0.0.0.0 PORT=8500 ADMIN_HOST=0.0.0.0 ADMIN_PORT=8501 AGGRAVATION_REPORTS_DIR=/app/bug_reports
+ENV HOST=0.0.0.0 PORT=8500 ADMIN_HOST=0.0.0.0 ADMIN_PORT=8501 AGGRAVATION_REPORTS_DIR=/app/bug_reports \
+    AGGRAVATION_GAMES_DIR=/app/games
 EXPOSE 8500 8501
 CMD ["uv", "run", "--no-sync", "aggervation-web"]

@@ -21,12 +21,13 @@ from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocke
 from pydantic import BaseModel
 
 from ..layout_data import PLAYERS, TRACK, VIEWBOX
-from . import reports
+from . import reports, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 
 STATIC = Path(__file__).parent / "admin_static"
 REPORT_ID_RE = re.compile(r"^\d{8}-\d{6}-[A-Z0-9]{4}-[A-Z0-9]{4}-[0-9a-f]{6}$")
 REPORTS_LISTED = 300  # newest first
+HISTORY_LISTED = 300  # finished games listed, newest first
 AUTH_TIMEOUT = 10.0  # seconds a watching socket has to send the key
 VERSION = build_version(STATIC)
 
@@ -161,6 +162,34 @@ async def review_report(report_id: str, req: ReviewRequest):
             raise HTTPException(400, str(e)) from None
         except OSError:
             raise HTTPException(500, "Couldn't save the review") from None
+
+
+@admin_app.get("/api/history", dependencies=[Depends(require_key)])
+async def list_history():
+    """Finished games, newest first (summaries only)."""
+    summaries = await asyncio.to_thread(store.read_index)
+    return {"games": summaries[::-1][:HISTORY_LISTED], "total": len(summaries)}
+
+
+@admin_app.get("/api/history/{game_id}", dependencies=[Depends(require_key)])
+async def get_finished(game_id: str):
+    """One finished game in full, to replay."""
+    path = store.finished_path(game_id)
+    if path is None:
+        raise HTTPException(404, "No such game")
+    try:
+        return json.loads(await asyncio.to_thread(path.read_text, encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(404, "No such game") from None
+
+
+@admin_app.get("/api/stats", dependencies=[Depends(require_key)])
+async def game_stats():
+    from .server import manager
+
+    in_progress = sum(1 for r in list(manager.rooms.values()) if r.game is not None and not r.archived)
+    summaries = await asyncio.to_thread(store.read_index)
+    return store.stats(summaries, in_progress)
 
 
 @admin_app.websocket("/ws/{code}")

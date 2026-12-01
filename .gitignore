@@ -16,5 +16,8 @@ bug_reports
 # Players' bug reports (saved by the website)
 bug_reports/
 
+# Saved games: in progress and finished (saved by the website)
+games/
+
 # Local settings, like the admin key (docker compose reads it)
 .env
