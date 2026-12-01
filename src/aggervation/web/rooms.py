@@ -12,12 +12,14 @@ import secrets
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from ..bot import choose_play
 from ..game import PLAYER_ORDER, Game
 from ..models import PEGS_PER_PLAYER
 from ..rules import SPLIT_RANK, SPLIT_TOTAL, IllegalMove, seven_used
-from . import reports
+from ..versioning import Migration, upgrade
+from . import reports, store
 
 # Codes look like XU8R-D4FG. Letters/digits that are easy to mix up (I/1/L, O/0) are left out.
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -103,6 +105,13 @@ class Room:
     nobody_since: float | None = None  # when the last person left (None while anyone's here)
     last_change: float = field(default_factory=time.monotonic)
     rng: random.Random = field(default_factory=random.Random)
+    # The game being played, for its record when it finishes (see _finish and store.py).
+    game_id: str | None = None
+    started_at: float | None = None  # wall-clock time it started
+    restored: bool = False  # the host loaded a copied game state into it
+    archived: bool = False  # its record has been made (it's over, or was replaced)
+    finished: list[dict] = field(default_factory=list)  # records waiting to be saved to disk
+    dirty: bool = True  # changed since it was last saved to disk
 
     # --- Seats ---
 
@@ -152,6 +161,7 @@ class Room:
 
     def _touch(self) -> None:
         self.last_change = time.monotonic()
+        self.dirty = True
 
     def join(self, token: str, name: str) -> Member:
         """Add someone (or reconnect them). In the waiting room they get the first free seat."""
@@ -258,6 +268,7 @@ class Room:
                 self.computers.add(color)
         self.game = Game(partners=self.partners, rng=self.rng)
         self.game.hold_deal = True  # the next hand is dealt when the pause after a hand ends
+        self._new_game_record()
         self.phase = PLAYING
         self.review_until = None
         self.just_dealt = True
@@ -290,6 +301,8 @@ class Room:
             game = Game.from_state(data["aggravation"], rng=self.rng)
         except ValueError as e:
             raise RoomError(f"That game state couldn't be restored ({e})") from e
+        if self.phase == PLAYING:
+            self._finish("replaced")
         for color in PLAYER_ORDER:
             if self.seat_kind(color) == "empty":
                 self.computers.add(color)
@@ -299,9 +312,130 @@ class Room:
         self.game = game
         self.partners = game.partners
         self.phase = OVER if game.winner() else PLAYING
+        self._new_game_record(restored=True)
+        self.archived = self.phase == OVER  # it was over before it was loaded: no new record
         self.review_until = None
         self._new_turn()
         self._touch()
+
+    # --- Keeping games on disk (see store.py) ---
+
+    SAVE_VERSION = 1
+    # When the saved shape changes: bump SAVE_VERSION and add {old_version: step} here, where the
+    # step turns version-N data into version N + 1 (see versioning.py), so games survive a restart.
+    # The game inside is upgraded separately by Game.STATE_MIGRATIONS.
+    SAVE_MIGRATIONS: ClassVar[dict[int, Migration]] = {}
+
+    def to_state(self) -> dict:
+        """Everything needed to bring this game back after a restart. Who's connected isn't kept:
+        everyone comes back as away, and their pages reconnect by themselves."""
+        return {
+            "version": self.SAVE_VERSION,
+            "code": self.code,
+            "host_token": self.host_token,
+            "members": [{"token": m.token, "name": m.name, "seat": m.seat} for m in self.members.values()],
+            "computers": sorted(self.computers),
+            "partners": self.partners,
+            "phase": self.phase,
+            "turn_seq": self.turn_seq,
+            "laid": self.laid,
+            "reports_sent": self.reports_sent,
+            "favourites_given": sorted(self.favourites_given),
+            "game_id": self.game_id,
+            "started_at": self.started_at,
+            "restored": self.restored,
+            "archived": self.archived,
+            "game": self.game.to_state() if self.game else None,
+        }
+
+    @classmethod
+    def from_state(cls, data: dict, now: float | None = None) -> Room:
+        """Rebuild a room saved with ``to_state``. Raises ValueError if the data doesn't fit."""
+        try:
+            return cls._from_state(data, time.monotonic() if now is None else now)
+        except ValueError:
+            raise
+        except (KeyError, TypeError, IndexError, AttributeError) as e:
+            raise ValueError(f"Bad saved game: {e!r}") from e
+
+    @classmethod
+    def _from_state(cls, data: dict, now: float) -> Room:
+        data = upgrade(data, cls.SAVE_VERSION, cls.SAVE_MIGRATIONS, "saved game")
+        code = normalize_code(data["code"])
+        if code != data["code"]:
+            raise ValueError("Bad game code")
+        room = cls(code=code, host_token=str(data["host_token"]))
+        for m in data["members"]:
+            seat = m.get("seat")
+            if seat is not None and seat not in PLAYER_ORDER:
+                raise ValueError(f"Bad seat {seat!r}")
+            room.members[str(m["token"])] = Member(str(m["token"]), clean_name(m["name"]), seat,
+                                                   connected=False, disconnected_at=now)
+        room.computers = {c for c in data["computers"] if c in PLAYER_ORDER}
+        room.partners = bool(data["partners"])
+        if data["phase"] not in (LOBBY, PLAYING, OVER):
+            raise ValueError("Bad phase")
+        room.phase = data["phase"]
+        room.turn_seq = int(data["turn_seq"])
+        room.reports_sent = int(data.get("reports_sent", 0))
+        room.favourites_given = {str(x) for x in data.get("favourites_given", [])}
+        room.game_id = data.get("game_id")
+        room.started_at = data.get("started_at")
+        room.restored = bool(data.get("restored"))
+        room.archived = bool(data.get("archived"))
+        if data.get("game") is not None:
+            room.game = Game.from_state(data["game"], rng=room.rng)
+            room.game.hold_deal = True
+        if room.phase != LOBBY and room.game is None:
+            raise ValueError("A started game with no game state")
+        laid = data.get("laid")
+        if room.phase == PLAYING and isinstance(laid, int) and 0 <= laid < len(room.game.current_player.hand):
+            room.laid = laid
+        if room.phase == PLAYING and room.game.deal_pending:
+            room._deal_if_waiting()  # the pause after the last hand was cut short by the restart
+        room.nobody_since = now  # removed as usual if nobody comes back (see abandoned)
+        room.last_change = now
+        room.dirty = False
+        return room
+
+    # --- Finished games' records (saved by store.archive) ---
+
+    def _new_game_record(self, restored: bool = False) -> None:
+        self.game_id = reports.new_report_id(self.code)  # same shape: time, code, a little random
+        self.started_at = time.time()
+        self.restored = restored
+        self.archived = False
+
+    def _finish(self, outcome: str) -> None:
+        """The game is over ("won"), everyone left ("abandoned"), or the host loaded another
+        ("replaced"): make its record, to be saved in the history folder."""
+        game = self.game
+        if game is None or self.archived or self.game_id is None:
+            return
+        self.archived = True
+        now = time.time()
+        seats = {c: {"kind": s["kind"], "name": s["name"]} for c, s in self.seats_info().items()}
+        humans = sum(1 for s in seats.values() if s["kind"] == "human")
+        winners = [p.color for p in game.winners()]
+        self.finished.append({
+            "id": self.game_id,
+            "code": self.code,
+            "outcome": outcome,
+            "started": _iso(self.started_at or now),
+            "ended": _iso(now),
+            "seconds": round(now - (self.started_at or now)),
+            "partners": game.partners,
+            "seats": seats,
+            "humans": humans,
+            "mode": store.mode_of(humans),
+            "winners": winners,
+            "humans_won": any(seats[c]["kind"] == "human" for c in winners),
+            "plays": sum(1 for e in game.history if e["event"] in ("play", "skipped")),
+            "deals": game.deal_number,
+            "restored": self.restored,
+            "game": game.to_state(),
+        })
+        self.dirty = True
 
     # --- For the admin portal ---
 
@@ -509,6 +643,7 @@ class Room:
         self.just_dealt = False
         if self.game and self.game.winner():
             self.phase = OVER
+            self._finish("won")
         elif self.game and self.game.deal_pending:
             if HAND_PAUSE > 0:
                 self.review_until = time.monotonic() + HAND_PAUSE
@@ -650,6 +785,10 @@ class Room:
         return view
 
 
+def _iso(t: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+
 def card_json(card) -> dict:
     return {"rank": card.rank, "suit": card.suit, "label": card.label}
 
@@ -703,6 +842,7 @@ class RoomManager:
     def __init__(self):
         self.rooms: dict[str, Room] = {}
         self.ended: OrderedDict[str, str] = OrderedDict()  # code -> why it ended
+        self.finished: list[dict] = []  # records of removed rooms' games, waiting to be saved
 
     def create(self, token: str, name: str) -> Room:
         code = new_code(set(self.rooms) | set(self.ended))
@@ -727,6 +867,9 @@ class RoomManager:
         removed = []
         for code, room in list(self.rooms.items()):
             if room.abandoned(now):
+                room._finish("abandoned")
+                self.finished.extend(room.finished)
+                room.finished = []
                 del self.rooms[code]
                 minutes = round(ABANDON_AFTER / 60)
                 self.ended[code] = f"Game {code} ended: everyone had left for {minutes} minutes"
@@ -734,3 +877,37 @@ class RoomManager:
         while len(self.ended) > self.ENDED_REMEMBERED:
             self.ended.popitem(last=False)
         return removed
+
+    # --- Keeping games on disk (see store.py) ---
+
+    def take_finished(self) -> list[dict]:
+        """Records of games that have finished since this was last asked."""
+        out, self.finished = self.finished, []
+        for room in self.rooms.values():
+            out.extend(room.finished)
+            room.finished = []
+        return out
+
+    def take_changed(self, everything: bool = False) -> list[dict]:
+        """The saved form of every room that's changed since it was last saved (or every room)."""
+        out = []
+        for room in list(self.rooms.values()):
+            if room.dirty or everything:
+                room.dirty = False
+                out.append(room.to_state())
+        return out
+
+    def load(self, states: list[dict], now: float | None = None) -> list[str]:
+        """Bring back games saved before a restart. Returns the codes of any that couldn't be."""
+        bad = []
+        for data in states:
+            try:
+                room = Room.from_state(data, now)
+            except ValueError as e:
+                code = data.get("code") if isinstance(data, dict) else None
+                print(f"Couldn't bring back saved game {code}: {e}", flush=True)
+                if isinstance(code, str):
+                    bad.append(code)
+                continue
+            self.rooms.setdefault(room.code, room)
+        return bad

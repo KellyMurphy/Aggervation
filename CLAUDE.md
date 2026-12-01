@@ -1,0 +1,110 @@
+# CLAUDE.md
+
+Notes for working in this repo. The README covers the rules and how to play and run the game. Read
+it before changing game behaviour.
+
+## What this is
+
+**Aggravation** is a four-player board game played with cards instead of dice, using house rules. This
+repo has two front ends that share one game engine:
+
+- **Desktop** (pygame, hot-seat): `uv run aggervation` runs `aggervation.main:main`.
+- **Website** (FastAPI, WebSockets, plain JS): `uv run aggervation-web` runs `aggervation.web.server:main`.
+  The game is on :8500. The admin portal runs in the same process on 127.0.0.1:8501.
+
+The package is spelled **`aggervation`**; the game is spelled **Aggravation**. Both spellings are
+intentional and in use, so don't "fix" either one.
+
+## Commands
+
+```
+uv run --with pytest pytest                 # all tests (pytest is also in the dev group)
+uv run --with pytest pytest tests/test_rules.py -k seven
+uv run aggervation-web                      # website; admin key is printed in the log
+uv run python tools/extract_layout.py       # regenerate layout_data.py after editing the board SVG
+docker compose up --build -d                # how the site is actually hosted
+```
+
+Python 3.12 is managed by uv (`uv.lock` is committed). There's no linter config. The JavaScript has no
+build step and no tests.
+
+## Architecture
+
+Dependencies point one way: `cards` → `models` → `rules` → `game` → `bot`. Then the front ends sit on
+top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
+
+- `layout_data.py`: hole coordinates generated from `basics/*.svg` by `tools/extract_layout.py`. **Don't
+  edit it by hand.** It has 96 track holes and 4 base and 4 home holes per colour. `TRACK_LEN` comes from it.
+- `models.py`: `PegPos(zone, index)` with zones BASE/TRACK/HOME. `Peg.travelled` counts steps from the
+  player's start hole (90 = home entry; negative means just behind the start). `Peg.blocking` is set
+  when an A/K brings a peg out onto its start.
+- `rules.py`: pure functions over `list[Player]`. `legal_moves()` generates candidate `Move`s and filters
+  them. `apply_move()` mutates a board, so call `copy_pegs()` first to try one out. 7-splits are
+  built piece by piece (`seven_choices`, `seven_preview`, `is_legal_seven`), because one peg may move
+  more than once. The module docstring is the authoritative summary of the rules as coded.
+- `game.py`: stateful `Game`. It handles deals (hands of 5/4/4 from one 52-card deck), turn order, jack
+  skips (`skip_pending`), auto-folding, partners (`controlled_color` switches to the partner's pegs once
+  yours are all home), and winning. No pygame here. `to_state()`/`from_state()` serialize the whole
+  game, used for export/restore and bug reports. `history` records every deal, play and fold, and
+  `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
+  pause between hands.
+- `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
+  randomly among ties. Ideas for improving it are in `docs/advanced-bot-strategy.md`.
+- `web/rooms.py`: `RoomManager` → `Room` (lobby/playing/over) wraps a `Game`. It covers seats, the host,
+  computer seats, disconnect grace (a computer covers after 30s), and abandon cleanup. `room.view(token)`
+  builds each player's **private** view, where other hands are hidden. `turn_seq` increments on every play,
+  and stale requests are rejected. Card and move choices are sent as **indexes** into the server's lists.
+- `web/server.py`: HTTP and `/ws/{code}`. Each client message is dispatched by `handle()` and followed by
+  `broadcast()`, which sends every socket its own view. A background `computer_turns()` loop (every 0.25s)
+  plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
+  Games are played in memory, so run one process.
+- `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
+  saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `history/<id>.json`
+  holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
+  from the index, so there's no separate counter. A room makes its finished record in `_finish()`, which runs
+  when a game is won, abandoned, or replaced by a restore. The server collects records with
+  `manager.take_finished()`. Rooms don't do file I/O themselves. Writes are temp-file-plus-rename with no
+  fsync, run in a worker thread.
+- `web/admin.py`: a second FastAPI app that watches the same `manager`. Every route needs the
+  `X-Admin-Key` header (`AGGRAVATION_ADMIN_KEY`, or a random key printed at startup). It covers live
+  watching, the bug-report list and review, and the replay viewer in `admin_static/`.
+- `web/reports.py`: bug reports, one JSON file each in `AGGRAVATION_REPORTS_DIR` (default `bug_reports/`,
+  which is git-ignored). Each includes the full `game` state, so a report can be replayed with the host's
+  **Restore game state**.
+- `web/freshness.py`: cache busting. Pages and assets are sent `Cache-Control: no-cache`, and asset URLs
+  get `?v=<hash of static files>`. Every update carries `version`, and open tabs reload when it changes.
+  **Keep this in place.** The site sits behind a proxy, possibly Cloudflare, and stale `app.js` has made
+  fixes look broken before.
+- `web/static/app.js`: one plain-JS file. It renders the board as SVG from `/api/layout`, plus the
+  lobby, hands, seat panels, animations (moves, dealing, jack zoom, blocker gates, confetti) and three
+  themes (Default, Game Day, Lakeside). All game logic is on the server. The page only shows state and
+  sends indexes.
+
+## Conventions
+
+- **Rules live in several places, so keep them in sync** when a rule changes: the `rules.py` docstring,
+  the README "Rules" section, and the Show Rules dialog in `web/static/index.html`. `basics/rules.txt`
+  holds the original house rules as printed on the board, so leave it alone.
+- Docs and user-facing text are plain, short, everyday English (see the README). Code comments explain why.
+- Update the README's "Project layout" table and settings list when you add modules or env vars.
+- Put design notes, strategy and plans under `docs/` and link them from the README. Don't keep them only in
+  local memory.
+- Tests use seeded `random.Random` and build boards directly. `tests/test_web.py` drives the server through
+  FastAPI's `TestClient`, and an autouse fixture zeroes `HAND_PAUSE`. New timing constants in `rooms.py`
+  may need the same treatment.
+- `tests/conftest.py` points `AGGRAVATION_GAMES_DIR` at a temp folder for every test.
+- If you add a field to `Room` that matters after a restart, add it to `Room.to_state()`/`_from_state()`.
+- **Saved state must migrate.** When the shape of `Game.to_state()` or `Room.to_state()` changes, bump
+  `STATE_VERSION`/`SAVE_VERSION` and add a step to `Game.STATE_MIGRATIONS`/`Room.SAVE_MIGRATIONS`
+  (see `versioning.py`) that turns the old shape into the new one. That way games in progress come back
+  after a restart, and old bug reports and exports still restore. Add a test that loads a save in the old
+  shape. For an added field that has a safe default, reading it with `data.get(...)` is fine and needs
+  no new version. If an old save really can't be converted, **tell the user plainly, before the change
+  ships, that restarting the server will lose the games in progress.** Files that fail to load are put
+  aside as `.bad`.
+- `bug_reports/`, `games/`, `output/` and `.env` (which holds the admin key) are local files. Don't commit them.
+
+## Environment variables
+
+`PORT`, `HOST`, `ADMIN_PORT`, `ADMIN_HOST`, `AGGRAVATION_ADMIN_KEY`, `AGGRAVATION_BOT_DELAY`,
+`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_GAMES_DIR`. The README has the defaults.

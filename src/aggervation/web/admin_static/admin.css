@@ -116,3 +116,13 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 
 .gate-edge { stroke: #fff; stroke-width: 11; stroke-linecap: round; }
 .gate-bar { stroke-width: 6; stroke-linecap: round; }
+
+/* Stats */
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(7em, 1fr)); gap: 0.5em; margin-bottom: 0.8em; }
+.stat-tile { background: #0003; border-radius: 8px; padding: 0.5em 0.7em; }
+.stat-tile .n { font-size: 1.5em; font-weight: 700; color: var(--board); font-variant-numeric: tabular-nums; }
+.stat-tile .l { color: var(--muted); font-size: 0.82em; }
+.stats-table { margin-bottom: 0.8em; }
+.stats-table td, .stats-table th { cursor: default; }
+.stats-table td.num, .stats-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.stats-table tbody tr:hover { background: none; }
