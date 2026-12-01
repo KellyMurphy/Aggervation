@@ -108,8 +108,10 @@ class Selection:
         if game.skip_pending:
             self._play(hand[idx], None)
             return
-        if idx == self.card_idx:
-            self.reset()
+        if self.card_idx is not None:
+            # Card laid is card played: once a card is picked it can't be swapped for another.
+            if idx != self.card_idx:
+                self.message = f"Card laid is card played - play your {self.card.label}. {self._prompt()}"
             return
         card = hand[idx]
         moves = [] if card.rank == SPLIT_RANK else game.legal_moves(card)
@@ -119,6 +121,14 @@ class Selection:
         self.reset()
         self.card_idx, self.moves = idx, moves
         self.message = self._prompt()
+
+    def cancel(self):
+        """Start the peg choice over (Esc / right-click). The card stays picked: card laid is card played."""
+        idx, moves = self.card_idx, self.moves
+        self.reset()
+        if idx is not None:
+            self.card_idx, self.moves = idx, moves
+            self.message = self._prompt()
 
     def click_peg(self, peg: Peg):
         key = (peg.color, peg.number)

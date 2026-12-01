@@ -70,9 +70,18 @@ def test_entering_kills_opponent_on_your_start():
     assert green.pos.zone is Zone.BASE
 
 
-def test_cannot_enter_onto_own_peg():
+def test_entering_onto_own_peg_sends_it_back_to_base():
     game = new_game()
-    place(game, "RED", 1, 0)
+    own = place(game, "RED", 1, 0)  # on Red's start, but not blocking (e.g. backed up there with a 6)
+    (c,) = give(game, "K")
+    game.play_card(c, Move(MoveKind.ENTER, peg=0))
+    assert game.player("RED").pegs[0].pos == PegPos.track(0)
+    assert own.pos.zone is Zone.BASE
+
+
+def test_cannot_enter_onto_own_blocking_peg():
+    game = new_game()
+    place(game, "RED", 1, 0, blocking=True)
     (c,) = give(game, "K")
     assert Move(MoveKind.ENTER, peg=0) not in game.legal_moves(c)
 
@@ -156,12 +165,35 @@ def test_landing_on_opponent_sends_it_to_base():
     assert "sent BLUE back to base" in game.last_action
 
 
-def test_cannot_land_on_own_peg():
+def test_landing_on_own_peg_sends_it_back_to_base():
+    # Bug report 20261130-010403-8TV8-6366-79c264: a 9 that would land on your own peg
+    # couldn't be played on that peg. It's a hit like any other.
     game = new_game()
-    place(game, "RED", 0, 10)
-    place(game, "RED", 1, 15)
+    mover = place(game, "RED", 0, 10)
+    own = place(game, "RED", 1, 15)
     (c,) = give(game, "5")
-    assert fwd(0, 5) not in game.legal_moves(c)
+    game.play_card(c, fwd(0, 5))
+    assert mover.pos == position_after("RED", 15)
+    assert own.pos.zone is Zone.BASE
+    assert "own peg 2" in game.last_action
+
+
+def test_backing_onto_own_peg_sends_it_back_to_base():
+    game = new_game()
+    mover = place(game, "RED", 0, 20)
+    own = place(game, "RED", 1, 14)
+    (c,) = give(game, "6")
+    game.play_card(c, Move(MoveKind.BACKWARD, peg=0, steps=6))
+    assert mover.pos == position_after("RED", 14)
+    assert own.pos.zone is Zone.BASE
+
+
+def test_cannot_land_on_own_peg_in_home():
+    game = new_game()
+    place(game, "RED", 0, 88)
+    place(game, "RED", 1, 92)  # in home
+    (c,) = give(game, "4")
+    assert fwd(0, 4) not in game.legal_moves(c)
 
 
 def test_can_jump_ordinary_pegs():
@@ -362,13 +394,13 @@ def test_seven_sends_back_own_pegs_it_passes_too():
     assert "own peg 2" in game.last_action
 
 
-def test_seven_still_cannot_land_on_own_peg():
+def test_seven_landing_on_own_peg_sends_it_back_to_base():
     game = new_game()
     place(game, "RED", 0, 10)
-    place(game, "RED", 1, 17)
-    place(game, "RED", 2, 50)
+    own = place(game, "RED", 1, 17)
     (c,) = give(game, "7")
-    assert Move(MoveKind.SPLIT, splits=((0, 7),)) not in game.legal_moves(c)
+    game.play_card(c, Move(MoveKind.SPLIT, splits=((0, 7),)))
+    assert own.pos.zone is Zone.BASE
 
 
 def test_seven_must_use_all_steps():
@@ -418,6 +450,24 @@ def test_jack_skip_passes_on_when_skipped_player_lays_a_jack():
     assert game.legal_moves(c) == []
     game.play_card(c)
     assert not game.skip_pending
+
+
+def test_jack_laid_last_in_a_hand_does_not_skip_anyone_in_the_next():
+    # Bug report 20261130-020035-EHVD-82ZW-eead50: Red's jack ended the hand, and Green was
+    # skipped at the start of the next one.
+    game = new_game("RED")
+    place(game, "RED", 0, 10)
+    for player in game.players:
+        player.hand = []
+    (j,) = give(game, "J")  # the only card left in the hand
+    hand = game.hand_number
+    game.play_card(j, fwd(0, 11))
+    assert game.hand_number == hand + 1  # the next hand was dealt
+    assert not game.skip_pending
+    assert (game.skip_by, game.skip_jack) == (None, None)
+    assert game.history[-1]["event"] != "skipped" and game.last_jacked is None
+    # Green leads the new hand (unless their cards can't move, when they fold).
+    assert game.current_player.color == "GREEN" or "GREEN" in game.folded
 
 
 # --- Winning ---

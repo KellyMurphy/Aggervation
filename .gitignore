@@ -8,6 +8,13 @@ wheels/
 
 # Virtual environments
 .venv
+bug_reports
 
 # Illustrator temp/lock files
 ~ai-*.tmp
+
+# Players' bug reports (saved by the website)
+bug_reports/
+
+# Local settings, like the admin key (docker compose reads it)
+.env

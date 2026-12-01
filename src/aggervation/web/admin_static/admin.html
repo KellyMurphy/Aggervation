@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aggravation admin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+  <!-- Sign in with the admin key -->
+  <section id="login" class="screen panel narrow hidden">
+    <h1>Aggravation admin</h1>
+    <label class="field">Admin key
+      <input id="key" type="password" autocomplete="current-password">
+    </label>
+    <button id="sign-in" class="primary">Sign in</button>
+    <p class="hint">The key is the <code>AGGRAVATION_ADMIN_KEY</code> setting, or the one printed in the server log at startup.</p>
+    <p id="login-error" class="error" role="alert"></p>
+  </section>
+
+  <!-- Games in progress and bug reports -->
+  <section id="lists" class="screen hidden">
+    <header class="bar">
+      <h1>Aggravation admin</h1>
+      <button id="sign-out">Sign out</button>
+    </header>
+    <div class="columns">
+      <div class="panel">
+        <h2>Games in progress <span id="room-count" class="hint"></span></h2>
+        <table class="list">
+          <thead><tr><th>Game</th><th>Players</th><th>Status</th><th>Plays</th><th>Last activity</th></tr></thead>
+          <tbody id="rooms"></tbody>
+        </table>
+        <p id="no-rooms" class="hint hidden">No games right now.</p>
+      </div>
+      <div class="panel">
+        <h2>Bug reports <span id="report-count" class="hint"></span></h2>
+        <div class="filters">
+          <label>Status
+            <select id="status-filter"><option value="">All</option></select>
+          </label>
+          <label class="check"><input type="checkbox" id="hide-closed" checked> Hide closed</label>
+        </div>
+        <table class="list">
+          <thead><tr><th>When</th><th>Game</th><th>From</th><th>What's wrong</th><th>Status</th><th>Plays</th></tr></thead>
+          <tbody id="reports"></tbody>
+        </table>
+        <p id="no-reports" class="hint hidden">No bug reports yet.</p>
+      </div>
+    </div>
+    <p id="lists-error" class="error" role="alert"></p>
+  </section>
+
+  <!-- Watching a game live, or replaying a bug report -->
+  <section id="viewer" class="screen hidden">
+    <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
+    <aside class="side">
+      <div class="bar">
+        <button id="back">&larr; Back</button>
+        <h2 id="view-title"></h2>
+      </div>
+      <div id="view-sub" class="sub"></div>
+      <p id="view-note" class="note hidden"></p>
+
+      <!-- Reviewing a bug report: status and comment -->
+      <div id="review" class="review hidden">
+        <div class="review-row">
+          <label>Status <select id="review-status"></select></label>
+          <button id="review-save" class="primary">Save</button>
+          <span id="review-note" class="hint"></span>
+        </div>
+        <textarea id="review-comment" rows="3" maxlength="4000" placeholder="Comment: what you found, what was fixed, why it's closed..."></textarea>
+        <details id="review-history-box" class="hidden">
+          <summary class="hint">Earlier changes</summary>
+          <ol id="review-history" class="review-history"></ol>
+        </details>
+      </div>
+
+      <div class="controls">
+        <button id="first" title="Start (Home)">&#x23EE;</button>
+        <button id="prev-deal" title="Previous hand dealt (Page Up)">&#x23EA;</button>
+        <button id="prev" title="Back one (&larr;)">&#x25C0;</button>
+        <button id="next" title="Forward one (&rarr;)">&#x25B6;</button>
+        <button id="next-deal" title="Next hand dealt (Page Down)">&#x23E9;</button>
+        <button id="last" title="Latest (End)">&#x23ED;</button>
+        <label id="follow-row" class="check hidden"><input type="checkbox" id="follow" checked> Follow live</label>
+      </div>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Point in the game">
+      <div id="step-info" class="step-info"></div>
+      <div id="step-text" class="step-text"></div>
+
+      <div id="seats" class="seats"></div>
+      <ol id="events" class="events"></ol>
+    </aside>
+  </section>
+  <script type="module" src="/static/admin.js"></script>
+</body>
+</html>

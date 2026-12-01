@@ -1,7 +1,10 @@
 """The Aggravation website: create/join games by code and play live over WebSockets.
 
 Run locally:
-    uv run aggervation-web            (then open http://localhost:8000)
+    uv run aggervation-web            (then open http://localhost:8500)
+
+The same process also runs the admin portal on its own port (see admin.py), so it can watch
+the games held in memory here.
 """
 
 from __future__ import annotations
@@ -12,15 +15,16 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..layout_data import PLAYERS, TRACK, VIEWBOX
+from . import reports
+from .freshness import FreshStaticFiles, build_version, versioned_page
 from .rooms import RoomError, RoomManager, clean_name
 
 STATIC = Path(__file__).parent / "static"
 TICK = 0.25  # how often to check for computer turns
+VERSION = build_version(STATIC)  # sent with every update; a page on an older version reloads
 
 
 class Connections:
@@ -28,6 +32,7 @@ class Connections:
 
     def __init__(self):
         self.by_room: dict[str, dict[str, WebSocket]] = {}
+        self.admins: dict[str, set[WebSocket]] = {}  # admin portal sockets watching each room
 
     def add(self, code: str, token: str, ws: WebSocket) -> WebSocket | None:
         room = self.by_room.setdefault(code, {})
@@ -41,10 +46,32 @@ class Connections:
         if room.get(token) is not ws:
             return False
         del room[token]
+        if not room:
+            self.by_room.pop(code, None)  # don't keep an empty entry per finished game
         return True
 
     def sockets(self, code: str) -> dict[str, WebSocket]:
         return dict(self.by_room.get(code, {}))
+
+    async def drop_room(self, code: str, message: str) -> None:
+        """A game was removed: tell anyone still watching it, close their sockets, forget the room."""
+        sockets = list(self.by_room.pop(code, {}).values()) + list(self.admins.pop(code, set()))
+        for ws in sockets:
+            with contextlib.suppress(Exception):
+                await ws.send_json({"type": "error", "fatal": True, "message": message})
+                await ws.close()
+
+    def add_admin(self, code: str, ws: WebSocket) -> None:
+        self.admins.setdefault(code, set()).add(ws)
+
+    def remove_admin(self, code: str, ws: WebSocket) -> None:
+        watchers = self.admins.get(code, set())
+        watchers.discard(ws)
+        if not watchers:
+            self.admins.pop(code, None)
+
+    def admin_sockets(self, code: str) -> list[WebSocket]:
+        return list(self.admins.get(code, ()))
 
 
 manager = RoomManager()
@@ -57,7 +84,13 @@ async def broadcast(code: str) -> None:
         return
     for token, ws in connections.sockets(code).items():
         with contextlib.suppress(Exception):
-            await ws.send_json(room.view(token))
+            await ws.send_json({**room.view(token), "version": VERSION})
+    admins = connections.admin_sockets(code)
+    if admins:
+        view = room.admin_view()
+        for ws in admins:
+            with contextlib.suppress(Exception):
+                await ws.send_json(view)
 
 
 async def computer_turns() -> None:
@@ -65,10 +98,16 @@ async def computer_turns() -> None:
     while True:
         await asyncio.sleep(TICK)
         for code, room in list(manager.rooms.items()):
+            if room.end_review():  # the pause after a hand is over: show everyone the new one
+                await broadcast(code)
+            if room.host_changed():  # the host has been away a long while (or is back)
+                await broadcast(code)
             if room.computer_should_play():
                 room.play_computer_turn()
                 await broadcast(code)
-        manager.cleanup()
+        for code in manager.cleanup():  # games everyone left 15+ minutes ago
+            print(f"Game {code} abandoned (everyone left) and removed", flush=True)
+            await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
 
 
 @contextlib.asynccontextmanager
@@ -79,7 +118,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Aggravation", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.mount("/static", FreshStaticFiles(directory=STATIC), name="static")
 
 
 class CreateRequest(BaseModel):
@@ -90,7 +129,7 @@ class CreateRequest(BaseModel):
 @app.get("/")
 @app.get("/g/{code}")
 async def index(code: str | None = None):
-    return FileResponse(STATIC / "index.html")
+    return versioned_page(STATIC / "index.html", VERSION)
 
 
 @app.get("/api/layout")
@@ -110,7 +149,7 @@ async def create_room(req: CreateRequest):
 async def room_info(code: str):
     room = manager.get(code)
     if not room:
-        raise HTTPException(404, "No game with that code")
+        raise HTTPException(404, manager.why_ended(code) or "No game with that code")
     return {"code": room.code, "phase": room.phase}
 
 
@@ -119,7 +158,8 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
     await ws.accept()
     room = manager.get(code)
     if not room or not token:
-        await ws.send_json({"type": "error", "fatal": True, "message": "No game with that code"})
+        await ws.send_json({"type": "error", "fatal": True,
+                            "message": manager.why_ended(code) or "No game with that code"})
         await ws.close()
         return
     code = room.code
@@ -137,6 +177,17 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
                     await ws.send_json(
                         room.seven(token, int(msg["card"]), msg["segments"], int(msg["turn_seq"]))
                     )
+                    continue
+                if msg.get("type") == "report":  # saved on the server; only the reporter hears back
+                    report = room.bug_report(token, msg.get("description"), msg.get("client"))
+                    try:
+                        await asyncio.to_thread(reports.save_report, report)
+                    except OSError:
+                        raise RoomError("Sorry, the report couldn't be saved") from None
+                    await ws.send_json({"type": "reported", "id": report["id"]})
+                    continue
+                if msg.get("type") == "export":  # only the host gets the copy
+                    await ws.send_json({"type": "export", "state": room.export_state(token)})
                     continue
                 handle(room, token, msg)
             except RoomError as e:
@@ -170,8 +221,12 @@ def handle(room, token: str, msg: dict) -> None:
         move = msg.get("move")
         room.play(token, int(msg["card"]), None if move is None else int(move), int(msg["turn_seq"]),
                   seven=msg.get("seven"))
+    elif kind == "lay":
+        room.lay(token, int(msg["card"]), int(msg["turn_seq"]))
     elif kind == "lobby":
         room.back_to_lobby(token)
+    elif kind == "restore":
+        room.restore_state(token, msg["state"])
     elif kind == "rename":
         room.join(token, msg["name"])
     else:
@@ -179,10 +234,34 @@ def handle(room, token: str, msg: dict) -> None:
 
 
 def main() -> None:
+    """Run the game (PORT, default 8500) and the admin portal (ADMIN_PORT, default 8501) together."""
     import uvicorn
 
-    uvicorn.run(
-        "aggervation.web.server:app",
-        host=os.environ.get("HOST", "0.0.0.0"),
-        port=int(os.environ.get("PORT", "8000")),
-    )
+    from .admin import admin_app, announce_admin
+
+    class Server(uvicorn.Server):
+        # Two servers share one process, so Ctrl+C / stop signals are handled once, below.
+        @contextlib.contextmanager
+        def capture_signals(self):
+            yield
+
+    game_server = Server(uvicorn.Config(
+        app, host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8500"))))
+    admin_host = os.environ.get("ADMIN_HOST", "127.0.0.1")  # only this computer, unless told otherwise
+    admin_port = int(os.environ.get("ADMIN_PORT", "8501"))
+    admin_server = Server(uvicorn.Config(admin_app, host=admin_host, port=admin_port))
+    announce_admin(admin_host, admin_port)
+
+    async def both():
+        import signal
+
+        def stop():
+            game_server.should_exit = admin_server.should_exit = True
+
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with contextlib.suppress(NotImplementedError):  # Windows
+                loop.add_signal_handler(sig, stop)
+        await asyncio.gather(game_server.serve(), admin_server.serve())
+
+    asyncio.run(both())

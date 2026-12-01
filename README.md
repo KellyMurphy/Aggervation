@@ -3,7 +3,90 @@
 A pygame version of the Aggravation board game with house rules, played with a deck of cards instead of dice.
 Four players race their pegs from base, around the board, and into home.
 
-The house rules are in [basics/rules.txt](basics/rules.txt) and printed on the board art.
+The house rules are in [basics/rules.txt](basics/rules.txt) and printed on the board art. The full rules,
+as the game enforces them, are below.
+
+## Rules
+
+### The board
+
+- Four players: Red, Green, Blue and Yellow. Each has 4 pegs, which start in their **base**.
+- Pegs come out onto their colour's **start spot**, go once around the track, and turn into their own
+  **home** row. You can't go around a second time.
+- **Partners** (on by default) are the players sitting opposite each other: Red & Blue, and Green & Yellow.
+  The host can turn partners off so everyone plays alone.
+
+### Dealing and turns
+
+- Cards replace dice. Each **deal** uses a full, freshly shuffled 52-card deck, split into three
+  **hands**: 5 cards each, then 4, then 4.
+- Cards are dealt one at a time, starting with the player to the dealer's left, who also plays first.
+  Turns go to the left.
+- When everyone's cards from a hand are played, the next hand is dealt. After the third hand, the
+  dealer moves one seat to the left and a new deal starts.
+- On your turn you play one card and move with it. **If any card in your hand can be played, you must
+  play one.**
+- **Card laid is card played:** once you pick a card, you can't swap it for another.
+- **Folding:** if none of your cards can be played, you fold. Your remaining cards are discarded, and
+  you sit out until the next hand is dealt.
+
+### The cards
+
+| Card | What it does |
+| --- | --- |
+| **A** | Bring a peg out of base onto your start spot, **or** move 1 |
+| **K** | Bring a peg out of base onto your start spot, **or** move 13 |
+| **Q** | Move 12 |
+| **J** | Move 11. Then the **next player is skipped**: they must lay a card without moving. If they lay a jack, the skip passes on to the player after them, and so on. |
+| **10** | **Swap** one of your pegs on the track with any other peg on the track (yours, your partner's or an opponent's). It doesn't move forward 10. It's the only card that can move a blocking peg off its start spot. |
+| **7** | **Split 7** forward among your pegs in play, in any amounts and in any order. You can use the same peg more than once, and all 7 must be used. **Every peg it passes or lands on goes back to base, even your own.** A 7 can't bring a peg out of base. |
+| **6** | Move one of your pegs on the track **backwards** 6 |
+| **2-5, 8, 9** | Move forward that many |
+
+- Only an Ace or King brings a peg out of base. If your start spot holds a peg (anyone's, even your own),
+  coming out sends it back to base, unless it's your own peg blocking there.
+- While choosing a 7 online, you can take steps back off a peg you've moved until you press **Play 7**.
+  For example, move a peg 4, take 2 back, and have 5 left to use.
+
+### Moving, jumping and sending pegs home
+
+- Pegs may **jump** over other pegs, except a blocking peg on its start spot, or any peg in a home row.
+- **Landing** on any peg on the track sends it back to base: an opponent's, your partner's, or your own.
+- A 7 goes further: it sends back **every** peg it passes as well as the one it lands on, your own
+  included.
+- Moving backwards with a 6 works the same way. You can't pass a blocking peg, and landing on any peg
+  sends it to base.
+- Only pegs on the track can be swapped (with a 10) or moved backwards (with a 6). Pegs in base or home
+  can't.
+
+### The start spot (blocking)
+
+- A peg brought **straight out of base** with an Ace or King **blocks** its start spot. No peg can pass
+  it or land on it, including your own, and it can't be sent back to base.
+- It stops blocking as soon as it moves. A 10 swap is the only way for another player to move it.
+- A peg that reaches the start spot any other way (for example by moving back with a 6, or by a swap)
+  doesn't block.
+
+### Home
+
+- When a peg reaches its home entry it must turn into home, and it must move up the home row by an exact
+  count. With 2 spaces left you need a 2 or an Ace; a 3 can't be played on that peg.
+- Pegs in home are safe and can't be sent back. No peg may jump another peg in the home row.
+- Pegs already in home can keep moving up the row (exact count) with any forward card, including part
+  of a 7.
+- **Shortcut:** each home entry is 6 holes behind its start spot. A peg that backs up with a 6 onto or
+  behind its own home entry turns into home on its next forward move. The classic case is backing up 6
+  from the start spot, which lands right on the home entry. A peg only part of the way past its start
+  that backs up lands between the entry and the start, and still has to go all the way round.
+
+### Partners and winning
+
+- You play your own pegs until all 4 are home. After that, every card you play moves your **partner's**
+  pegs, including bringing them out of base with an Ace or King.
+- A 7 that brings your last peg home can use the rest of its count on your partner's pegs.
+- Partner pegs are otherwise like anyone else's: landing on one, or passing it with a 7, sends it to base.
+- **With partners**, a team wins when all 8 of its pegs are home. **Without partners**, the first player
+  with all 4 pegs home wins.
 
 ## Running it
 
@@ -15,17 +98,63 @@ Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 and everything e
 uv run aggervation-web
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8500.
 
 - **Start a new game** gives you a code like `XU8R-D4FG` and an invite link to send to up to 3 friends.
 - Friends enter the code (or open the link) to join the **waiting room**, where everyone can pick a seat.
   The host can put computers in seats, switch partners on/off, and start the game. Empty seats become computers.
-- Each player sees the board and only their own cards. Any number of games can run at once, each with its own code.
+  The first person in a game with "kim" in their name (any case: Kim, kimmer, The Kim...) is seated in Green.
+- Each player sees the board with their own cards face up and everyone else's face down, on their side of the board.
+  **Card laid is card played:** clicking a card lays it face up for everyone, and you must play it.
+  Cards played this hand stay face up in front of each player, and after each hand there's a short pause
+  so everyone can look them over; the next hand is dealt when it ends. When someone folds, everyone sees
+  "*Name* folds" (or, for you, "You have no playable Cards, Folding"). Any number of games can run at once, each with its own code.
+- A peg blocking its start spot has a bar across the track on each side, in its colour: nothing can pass it.
+  The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
+- When a jacked player lays their card, the jack zooms out from the player who played it with
+  "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
+- Three looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged): **Default**, and
+  **Game Day**, an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window. **Up North — Lakeside Fire** adds a lakeside campfire backdrop,
+  a smoked-cedar board, recessed holes and a pine-and-lake engraving, preserving all 128 original hole positions.
+- Every move is shown: the peg lifts, travels over each hole it passes (into home, too), and settles in its
+  new hole. Pegs sent back to base fly home after it lands.
+- **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
+- A game everyone has left is paused, and after 15 minutes it's ended and removed from the server.
+  Anyone coming back within that time carries on where they left off.
 - Refreshing or reconnecting puts you back in your seat. If a player drops out, the computer covers their turns
   after 30 seconds until they're back.
 
-Settings (environment variables): `PORT` (default 8000), `HOST` (default `0.0.0.0`),
-`AGGRAVATION_BOT_DELAY` (seconds before a computer moves, default 1).
+Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.0`),
+`AGGRAVATION_BOT_DELAY` (seconds before a computer moves, default 2, time for the last move to be shown),
+`AGGRAVATION_HAND_PAUSE` (seconds to look over the cards after each hand, default 5),
+`AGGRAVATION_REPORTS_DIR` (where bug reports are saved, default `bug_reports`),
+`AGGRAVATION_ABANDON_MINUTES` (how long a game everyone has left is kept, default 15).
+
+**Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
+saves one JSON file per report in the reports folder, holding the description, who sent it, the seats, what
+the reporter's page was showing, and the whole game: every hand, the deck, and the history of every hand dealt
+(with each player's cards), every card played and every fold since the start. To replay it, put the report's
+`game` value into `{"aggravation": ...}` and paste that into the host's **Restore game state**.
+With Docker Compose, reports land in `./bug_reports` next to `docker-compose.yml`.
+
+### Admin portal
+
+The same server runs an admin portal on its own port: http://localhost:8501. It asks for the admin key, which is
+`AGGRAVATION_ADMIN_KEY` if you set it, otherwise a random key printed in the server log at startup
+(`docker compose logs` shows it).
+
+- **Games in progress** lists every game with its players, hand and last activity. Click one to watch it live
+  with every hand face up. You can step back through everything played so far; tick **Follow live** to catch up.
+- **Bug reports** lists the reports players sent. Click one to see the description and replay the game from
+  the first deal: step one play at a time (arrow keys), jump a whole hand (Page Up / Page Down), drag the slider,
+  or click any line in the list of plays. It opens at the moment the report was sent.
+  Each report has a status (**Reported**, **Reviewed+Bug**, **Reviewed-Closed**) and a comment you set from the
+  report page (Ctrl+Enter saves). Earlier changes are kept. The list can be filtered by status, and
+  **Hide closed** (on by default) leaves out Reviewed-Closed reports. Reviews are saved in the report files.
+
+Watching from the admin portal doesn't add you to the game. The admin port only listens on this computer
+(`ADMIN_HOST`, default `127.0.0.1`; `ADMIN_PORT`, default 8501). Docker Compose publishes it on `127.0.0.1` only,
+so to use it on a hosted server, reach it through an SSH tunnel rather than opening the port.
 
 With Docker: `docker compose up --build -d`, then open http://localhost:8500 (`docker compose down` stops it;
 set `AGGRAVATION_PORT=8080` to use another port).
@@ -48,7 +177,8 @@ uv run aggervation
 - **Pick a card** (click it or press its number), then **click the peg** to move. Pegs you can move have a white ring.
 - **10:** click your peg, then the peg to swap with.
 - **7:** click a peg, then the numbered marker where it should go. Keep going until all 7 spaces are used.
-- **Esc** or right-click cancels a choice.
+- **Card laid is card played:** once you pick a card you can't switch to another.
+- **Esc** or right-click starts the peg choice over (the card stays picked).
 - Players who can't play any card fold automatically until the next hand. The corner panels show each
   player's cards left, who's folded, and the dealer.
 - Pegs moved by the last play have a coloured ring; the last few moves are listed under the cards.
@@ -70,8 +200,12 @@ uv run --with pytest pytest
 | `src/aggervation/view.py` | Board geometry and drawing |
 | `src/aggervation/selection.py` | Turning clicks into a play (card, then peg) |
 | `src/aggervation/bot.py` | The computer player |
+| `docs/advanced-bot-strategy.md` | Strategy ideas for a smarter computer player |
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
 | `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns |
+| `src/aggervation/web/reports.py` | Saving players' bug reports |
+| `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
+| `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
 | `src/aggervation/web/static/` | The web page (HTML, CSS, JavaScript) |
 | `src/aggervation/game.py` | Dealing, turn order, folding, jack skips, winning |
 | `src/aggervation/rules.py` | What each card allows and carrying out moves |

@@ -5,8 +5,70 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Aggravation</title>
   <link rel="stylesheet" href="/static/style.css">
+  <!-- Apply the saved theme before the first paint, so the page never flashes the wrong one. -->
+  <script>if (["gameday", "lakeside"].includes(localStorage.aggTheme)) document.documentElement.dataset.theme = localStorage.aggTheme;</script>
 </head>
 <body>
+  <div id="lake-scene" aria-hidden="true"></div>
+  <header id="lake-header"><div><strong>Aggravation</strong><small>UP NORTH · LAKESIDE FIRE</small></div></header>
+  <!-- The dining table around the game: drinks and snacks, seen from above. Purely decoration. -->
+  <div id="decor" aria-hidden="true">
+    <svg class="decor-item lemonade" viewBox="0 0 220 220">
+      <circle cx="110" cy="110" r="100" class="coaster"/>
+      <circle cx="110" cy="110" r="88" fill="none" stroke="#0002" stroke-width="2"/>
+      <circle cx="110" cy="110" r="74" fill="#e9f7ff66" stroke="#ffffffcc" stroke-width="6"/>
+      <circle cx="110" cy="110" r="66" fill="#f7e27a" fill-opacity="0.9"/>
+      <rect x="66" y="78" width="34" height="34" rx="7" fill="#ffffffa0" stroke="#fff" stroke-width="2" transform="rotate(18 83 95)"/>
+      <rect x="96" y="120" width="32" height="32" rx="7" fill="#ffffff90" stroke="#fff" stroke-width="2" transform="rotate(-24 112 136)"/>
+      <rect x="128" y="104" width="28" height="28" rx="6" fill="#ffffff80" stroke="#fff" stroke-width="2" transform="rotate(40 142 118)"/>
+      <g transform="translate(128 78)">
+        <circle r="28" fill="#ffe14d" stroke="#f0b800" stroke-width="5"/>
+        <circle r="21" fill="#fff4a8"/>
+        <g stroke="#f3c400" stroke-width="2.5"><line x1="0" y1="0" x2="21.0" y2="0.0"/><line x1="0" y1="0" x2="14.8" y2="14.8"/><line x1="0" y1="0" x2="0.0" y2="21.0"/><line x1="0" y1="0" x2="-14.8" y2="14.8"/><line x1="0" y1="0" x2="-21.0" y2="0.0"/><line x1="0" y1="0" x2="-14.8" y2="-14.8"/><line x1="0" y1="0" x2="-0.0" y2="-21.0"/><line x1="0" y1="0" x2="14.8" y2="-14.8"/></g>
+      </g>
+      <line x1="92" y1="112" x2="30" y2="196" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+      <line x1="92" y1="112" x2="30" y2="196" stroke="#e8414a" stroke-width="11" stroke-dasharray="9 9"/>
+      <circle cx="92" cy="112" r="6" fill="#c9343b"/><circle cx="92" cy="112" r="3" fill="#7a1d22"/>
+      <g fill="#ffffffd0"><circle cx="182.6" cy="132.5" r="2.5"/><circle cx="144.5" cy="177.7" r="1.8"/><circle cx="65.3" cy="171.4" r="2.2"/><circle cx="41.8" cy="76.4" r="1.6"/><circle cx="86.6" cy="37.7" r="2.6"/><circle cx="163.9" cy="56.4" r="1.9"/></g>
+    </svg>
+    <svg class="decor-item mug" viewBox="0 0 230 200">
+      <path d="M150 70 C 212 62, 212 138, 150 130" fill="none" stroke="#2d8a84" stroke-width="18" stroke-linecap="round"/>
+      <circle cx="95" cy="100" r="70" fill="#3aa8a1"/>
+      <circle cx="95" cy="100" r="61" fill="#f4efe6"/>
+      <circle cx="95" cy="100" r="54" fill="#5a3420"/>
+      <circle cx="95" cy="100" r="46" fill="#7b4a2b"/>
+      <path d="M95 128 C 60 104, 72 72, 95 90 C 118 72, 130 104, 95 128 Z" fill="#e6c49a"/>
+      <g class="steam" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round">
+        <path d="M78 60 C 68 40, 92 30, 80 8"/>
+        <path d="M98 56 C 88 36, 112 26, 100 4"/>
+        <path d="M118 62 C 108 42, 132 32, 120 10"/>
+      </g>
+    </svg>
+    <svg class="decor-item popcorn" viewBox="0 0 250 250">
+      <circle cx="120" cy="120" r="104" fill="none" stroke="#d62828" stroke-width="22"/>
+      <circle cx="120" cy="120" r="104" fill="none" stroke="#fdf6ec" stroke-width="22" stroke-dasharray="27.23 27.23"/>
+      <circle cx="120" cy="120" r="93" fill="#efd9a6"/>
+      <g class="pops"><circle cx="60.1" cy="136.8" r="9.3"/><circle cx="71.2" cy="134.9" r="9.3"/><circle cx="65.7" cy="130.3" r="9.3"/><circle cx="66.6" cy="142.3" r="9.3"/><circle class="kernel" cx="66.6" cy="137.7" r="3.0"/><circle cx="62.0" cy="131.6" r="8.4"/><circle cx="72.2" cy="129.9" r="8.4"/><circle cx="67.1" cy="125.7" r="8.4"/><circle cx="67.9" cy="136.7" r="8.4"/><circle class="kernel" cx="67.9" cy="132.4" r="2.7"/><circle cx="136.6" cy="169.9" r="8.5"/><circle cx="146.8" cy="168.1" r="8.5"/><circle cx="141.7" cy="163.9" r="8.5"/><circle cx="142.6" cy="175.0" r="8.5"/><circle class="kernel" cx="142.6" cy="170.7" r="2.7"/><circle cx="121.6" cy="97.5" r="7.7"/><circle cx="130.9" cy="96.0" r="7.7"/><circle cx="126.2" cy="92.1" r="7.7"/><circle cx="127.0" cy="102.2" r="7.7"/><circle class="kernel" cx="127.0" cy="98.3" r="2.5"/><circle cx="172.4" cy="156.9" r="8.7"/><circle cx="182.8" cy="155.1" r="8.7"/><circle cx="177.6" cy="150.8" r="8.7"/><circle cx="178.5" cy="162.1" r="8.7"/><circle class="kernel" cx="178.5" cy="157.8" r="2.8"/><circle cx="187.1" cy="139.6" r="9.4"/><circle cx="198.3" cy="137.7" r="9.4"/><circle cx="192.7" cy="133.0" r="9.4"/><circle cx="193.7" cy="145.2" r="9.4"/><circle class="kernel" cx="193.7" cy="140.5" r="3.0"/><circle cx="81.7" cy="70.9" r="7.4"/><circle cx="90.6" cy="69.4" r="7.4"/><circle cx="86.2" cy="65.7" r="7.4"/><circle cx="86.9" cy="75.3" r="7.4"/><circle class="kernel" cx="86.9" cy="71.6" r="2.4"/><circle cx="170.7" cy="125.2" r="7.1"/><circle cx="179.3" cy="123.8" r="7.1"/><circle cx="175.0" cy="120.2" r="7.1"/><circle cx="175.7" cy="129.5" r="7.1"/><circle class="kernel" cx="175.7" cy="125.9" r="2.3"/><circle cx="129.5" cy="154.8" r="7.1"/><circle cx="138.0" cy="153.4" r="7.1"/><circle cx="133.7" cy="149.8" r="7.1"/><circle cx="134.4" cy="159.0" r="7.1"/><circle class="kernel" cx="134.4" cy="155.5" r="2.3"/><circle cx="65.4" cy="131.3" r="9.1"/><circle cx="76.3" cy="129.5" r="9.1"/><circle cx="70.8" cy="125.0" r="9.1"/><circle cx="71.8" cy="136.8" r="9.1"/><circle class="kernel" cx="71.8" cy="132.2" r="2.9"/><circle cx="54.7" cy="112.7" r="8.2"/><circle cx="64.6" cy="111.1" r="8.2"/><circle cx="59.6" cy="107.0" r="8.2"/><circle cx="60.4" cy="117.6" r="8.2"/><circle class="kernel" cx="60.4" cy="113.5" r="2.6"/><circle cx="88.5" cy="76.2" r="7.7"/><circle cx="97.7" cy="74.7" r="7.7"/><circle cx="93.1" cy="70.8" r="7.7"/><circle cx="93.9" cy="80.8" r="7.7"/><circle class="kernel" cx="93.9" cy="77.0" r="2.5"/><circle cx="190.4" cy="118.9" r="9.1"/><circle cx="201.3" cy="117.1" r="9.1"/><circle cx="195.8" cy="112.5" r="9.1"/><circle cx="196.7" cy="124.3" r="9.1"/><circle class="kernel" cx="196.7" cy="119.8" r="2.9"/><circle cx="104.3" cy="78.8" r="7.6"/><circle cx="113.4" cy="77.3" r="7.6"/><circle cx="108.8" cy="73.5" r="7.6"/><circle cx="109.6" cy="83.4" r="7.6"/><circle class="kernel" cx="109.6" cy="79.6" r="2.4"/><circle cx="109.8" cy="139.5" r="8.9"/><circle cx="120.4" cy="137.8" r="8.9"/><circle cx="115.1" cy="133.3" r="8.9"/><circle cx="116.0" cy="144.9" r="8.9"/><circle class="kernel" cx="116.0" cy="140.4" r="2.8"/><circle cx="58.6" cy="161.0" r="7.9"/><circle cx="68.1" cy="159.4" r="7.9"/><circle cx="63.3" cy="155.4" r="7.9"/><circle cx="64.1" cy="165.7" r="7.9"/><circle class="kernel" cx="64.1" cy="161.8" r="2.5"/><circle cx="183.3" cy="101.8" r="7.0"/><circle cx="191.7" cy="100.4" r="7.0"/><circle cx="187.5" cy="96.9" r="7.0"/><circle cx="188.2" cy="106.0" r="7.0"/><circle class="kernel" cx="188.2" cy="102.5" r="2.2"/><circle cx="133.3" cy="190.2" r="8.2"/><circle cx="143.0" cy="188.6" r="8.2"/><circle cx="138.2" cy="184.5" r="8.2"/><circle cx="139.0" cy="195.1" r="8.2"/><circle class="kernel" cx="139.0" cy="191.0" r="2.6"/><circle cx="163.2" cy="114.1" r="7.2"/><circle cx="171.9" cy="112.7" r="7.2"/><circle cx="167.5" cy="109.1" r="7.2"/><circle cx="168.3" cy="118.4" r="7.2"/><circle class="kernel" cx="168.3" cy="114.8" r="2.3"/><circle cx="69.3" cy="71.3" r="7.7"/><circle cx="78.5" cy="69.7" r="7.7"/><circle cx="73.9" cy="65.9" r="7.7"/><circle cx="74.7" cy="75.9" r="7.7"/><circle class="kernel" cx="74.7" cy="72.0" r="2.5"/><circle cx="151.8" cy="142.8" r="9.4"/><circle cx="163.0" cy="140.9" r="9.4"/><circle cx="157.4" cy="136.3" r="9.4"/><circle cx="158.4" cy="148.4" r="9.4"/><circle class="kernel" cx="158.4" cy="143.8" r="3.0"/><circle cx="116.8" cy="93.9" r="7.6"/><circle cx="125.9" cy="92.4" r="7.6"/><circle cx="121.3" cy="88.6" r="7.6"/><circle cx="122.1" cy="98.5" r="7.6"/><circle class="kernel" cx="122.1" cy="94.7" r="2.4"/><circle cx="129.6" cy="131.0" r="9.0"/><circle cx="140.3" cy="129.2" r="9.0"/><circle cx="135.0" cy="124.8" r="9.0"/><circle cx="135.9" cy="136.4" r="9.0"/><circle class="kernel" cx="135.9" cy="131.9" r="2.9"/><circle cx="140.1" cy="171.1" r="8.1"/><circle cx="149.8" cy="169.5" r="8.1"/><circle cx="144.9" cy="165.4" r="8.1"/><circle cx="145.8" cy="175.9" r="8.1"/><circle class="kernel" cx="145.8" cy="171.9" r="2.6"/><circle cx="139.3" cy="180.6" r="7.3"/><circle cx="148.1" cy="179.1" r="7.3"/><circle cx="143.7" cy="175.4" r="7.3"/><circle cx="144.4" cy="184.9" r="7.3"/><circle class="kernel" cx="144.4" cy="181.3" r="2.3"/><circle cx="99.1" cy="99.6" r="8.0"/><circle cx="108.8" cy="98.0" r="8.0"/><circle cx="103.9" cy="94.0" r="8.0"/><circle cx="104.7" cy="104.4" r="8.0"/><circle class="kernel" cx="104.7" cy="100.4" r="2.6"/><circle cx="123.5" cy="158.4" r="9.4"/><circle cx="134.8" cy="156.5" r="9.4"/><circle cx="129.1" cy="151.8" r="9.4"/><circle cx="130.1" cy="164.0" r="9.4"/><circle class="kernel" cx="130.1" cy="159.3" r="3.0"/><circle cx="128.3" cy="80.4" r="9.2"/><circle cx="139.3" cy="78.6" r="9.2"/><circle cx="133.8" cy="74.0" r="9.2"/><circle cx="134.7" cy="85.9" r="9.2"/><circle class="kernel" cx="134.7" cy="81.3" r="2.9"/><circle cx="126.2" cy="166.3" r="9.1"/><circle cx="137.1" cy="164.5" r="9.1"/><circle cx="131.7" cy="159.9" r="9.1"/><circle cx="132.6" cy="171.7" r="9.1"/><circle class="kernel" cx="132.6" cy="167.2" r="2.9"/><circle cx="99.2" cy="101.3" r="9.4"/><circle cx="110.5" cy="99.4" r="9.4"/><circle cx="104.9" cy="94.7" r="9.4"/><circle cx="105.8" cy="106.9" r="9.4"/><circle class="kernel" cx="105.8" cy="102.2" r="3.0"/><circle cx="123.5" cy="157.6" r="8.9"/><circle cx="134.2" cy="155.8" r="8.9"/><circle cx="128.8" cy="151.4" r="8.9"/><circle cx="129.7" cy="162.9" r="8.9"/><circle class="kernel" cx="129.7" cy="158.5" r="2.8"/><circle cx="96.0" cy="156.4" r="7.2"/><circle cx="104.6" cy="154.9" r="7.2"/><circle cx="100.3" cy="151.4" r="7.2"/><circle cx="101.0" cy="160.7" r="7.2"/><circle class="kernel" cx="101.0" cy="157.1" r="2.3"/><circle cx="164.4" cy="151.1" r="7.6"/><circle cx="173.5" cy="149.6" r="7.6"/><circle cx="169.0" cy="145.8" r="7.6"/><circle cx="169.7" cy="155.7" r="7.6"/><circle class="kernel" cx="169.7" cy="151.9" r="2.4"/><circle cx="77.9" cy="92.5" r="8.1"/><circle cx="87.6" cy="90.8" r="8.1"/><circle cx="82.7" cy="86.8" r="8.1"/><circle cx="83.5" cy="97.3" r="8.1"/><circle class="kernel" cx="83.5" cy="93.3" r="2.6"/><circle cx="166.1" cy="106.6" r="8.4"/><circle cx="176.2" cy="104.9" r="8.4"/><circle cx="171.1" cy="100.7" r="8.4"/><circle cx="172.0" cy="111.6" r="8.4"/><circle class="kernel" cx="172.0" cy="107.4" r="2.7"/><circle cx="137.3" cy="95.8" r="7.4"/><circle cx="146.1" cy="94.4" r="7.4"/><circle cx="141.7" cy="90.7" r="7.4"/><circle cx="142.5" cy="100.3" r="7.4"/><circle class="kernel" cx="142.5" cy="96.6" r="2.4"/><circle cx="173.1" cy="82.6" r="7.6"/><circle cx="182.2" cy="81.1" r="7.6"/><circle cx="177.7" cy="77.3" r="7.6"/><circle cx="178.4" cy="87.2" r="7.6"/><circle class="kernel" cx="178.4" cy="83.4" r="2.4"/><circle cx="138.6" cy="180.7" r="9.3"/><circle cx="149.7" cy="178.9" r="9.3"/><circle cx="144.1" cy="174.2" r="9.3"/><circle cx="145.1" cy="186.3" r="9.3"/><circle class="kernel" cx="145.1" cy="181.7" r="3.0"/><circle cx="138.9" cy="189.9" r="9.2"/><circle cx="149.9" cy="188.1" r="9.2"/><circle cx="144.4" cy="183.5" r="9.2"/><circle cx="145.3" cy="195.4" r="9.2"/><circle class="kernel" cx="145.3" cy="190.9" r="2.9"/><circle cx="76.4" cy="90.1" r="7.3"/><circle cx="85.1" cy="88.7" r="7.3"/><circle cx="80.7" cy="85.0" r="7.3"/><circle cx="81.5" cy="94.5" r="7.3"/><circle class="kernel" cx="81.5" cy="90.8" r="2.3"/><circle cx="102.8" cy="145.0" r="7.9"/><circle cx="112.2" cy="143.4" r="7.9"/><circle cx="107.5" cy="139.5" r="7.9"/><circle cx="108.3" cy="149.7" r="7.9"/><circle class="kernel" cx="108.3" cy="145.8" r="2.5"/><circle cx="163.0" cy="143.2" r="7.2"/><circle cx="171.7" cy="141.7" r="7.2"/><circle cx="167.3" cy="138.1" r="7.2"/><circle cx="168.1" cy="147.5" r="7.2"/><circle class="kernel" cx="168.1" cy="143.9" r="2.3"/><circle cx="164.1" cy="138.3" r="6.4"/><circle cx="171.8" cy="137.0" r="6.4"/><circle cx="167.9" cy="133.8" r="6.4"/><circle cx="168.6" cy="142.1" r="6.4"/><circle class="kernel" cx="168.6" cy="138.9" r="2.0"/><circle cx="98.7" cy="127.7" r="6.5"/><circle cx="106.5" cy="126.4" r="6.5"/><circle cx="102.6" cy="123.1" r="6.5"/><circle cx="103.3" cy="131.6" r="6.5"/><circle class="kernel" cx="103.3" cy="128.4" r="2.1"/><circle cx="57.8" cy="149.9" r="6.6"/><circle cx="65.7" cy="148.6" r="6.6"/><circle cx="61.8" cy="145.3" r="6.6"/><circle cx="62.4" cy="153.9" r="6.6"/><circle class="kernel" cx="62.4" cy="150.6" r="2.1"/><circle cx="124.4" cy="176.2" r="8.6"/><circle cx="134.7" cy="174.5" r="8.6"/><circle cx="129.5" cy="170.2" r="8.6"/><circle cx="130.4" cy="181.4" r="8.6"/><circle class="kernel" cx="130.4" cy="177.1" r="2.8"/><circle cx="74.7" cy="98.9" r="8.7"/><circle cx="85.1" cy="97.1" r="8.7"/><circle cx="79.9" cy="92.8" r="8.7"/><circle cx="80.7" cy="104.1" r="8.7"/><circle class="kernel" cx="80.7" cy="99.7" r="2.8"/><circle cx="179.7" cy="139.2" r="7.0"/><circle cx="188.1" cy="137.8" r="7.0"/><circle cx="183.9" cy="134.3" r="7.0"/><circle cx="184.6" cy="143.5" r="7.0"/><circle class="kernel" cx="184.6" cy="139.9" r="2.2"/><circle cx="131.0" cy="139.5" r="7.1"/><circle cx="139.5" cy="138.0" r="7.1"/><circle cx="135.2" cy="134.5" r="7.1"/><circle cx="135.9" cy="143.7" r="7.1"/><circle class="kernel" cx="135.9" cy="140.2" r="2.3"/><circle cx="127.7" cy="92.0" r="7.7"/><circle cx="137.0" cy="90.5" r="7.7"/><circle cx="132.4" cy="86.6" r="7.7"/><circle cx="133.1" cy="96.6" r="7.7"/><circle class="kernel" cx="133.1" cy="92.8" r="2.5"/><circle cx="87.2" cy="86.3" r="7.6"/><circle cx="96.3" cy="84.8" r="7.6"/><circle cx="91.8" cy="81.0" r="7.6"/><circle cx="92.5" cy="90.9" r="7.6"/><circle class="kernel" cx="92.5" cy="87.1" r="2.4"/><circle cx="132.1" cy="126.8" r="6.8"/><circle cx="140.3" cy="125.4" r="6.8"/><circle cx="136.2" cy="122.0" r="6.8"/><circle cx="136.9" cy="130.8" r="6.8"/><circle class="kernel" cx="136.9" cy="127.4" r="2.2"/><circle cx="95.8" cy="77.3" r="7.1"/><circle cx="104.3" cy="75.9" r="7.1"/><circle cx="100.1" cy="72.4" r="7.1"/><circle cx="100.8" cy="81.6" r="7.1"/><circle class="kernel" cx="100.8" cy="78.1" r="2.3"/><circle cx="74.1" cy="95.2" r="7.0"/><circle cx="82.6" cy="93.8" r="7.0"/><circle cx="78.4" cy="90.3" r="7.0"/><circle cx="79.1" cy="99.4" r="7.0"/><circle class="kernel" cx="79.1" cy="95.9" r="2.3"/><circle cx="132.4" cy="62.1" r="6.9"/><circle cx="140.7" cy="60.7" r="6.9"/><circle cx="136.6" cy="57.3" r="6.9"/><circle cx="137.3" cy="66.3" r="6.9"/><circle class="kernel" cx="137.3" cy="62.8" r="2.2"/><circle cx="68.4" cy="96.5" r="8.4"/><circle cx="78.5" cy="94.8" r="8.4"/><circle cx="73.4" cy="90.6" r="8.4"/><circle cx="74.3" cy="101.5" r="8.4"/><circle class="kernel" cx="74.3" cy="97.3" r="2.7"/><circle cx="109.8" cy="81.7" r="8.7"/><circle cx="120.2" cy="79.9" r="8.7"/><circle cx="115.0" cy="75.6" r="8.7"/><circle cx="115.9" cy="86.9" r="8.7"/><circle class="kernel" cx="115.9" cy="82.6" r="2.8"/><circle cx="149.4" cy="151.5" r="8.2"/><circle cx="159.2" cy="149.8" r="8.2"/><circle cx="154.3" cy="145.7" r="8.2"/><circle cx="155.1" cy="156.3" r="8.2"/><circle class="kernel" cx="155.1" cy="152.3" r="2.6"/><circle cx="145.2" cy="161.1" r="6.4"/><circle cx="152.9" cy="159.8" r="6.4"/><circle cx="149.1" cy="156.6" r="6.4"/><circle cx="149.7" cy="164.9" r="6.4"/><circle class="kernel" cx="149.7" cy="161.7" r="2.0"/><circle cx="84.4" cy="65.2" r="7.7"/><circle cx="93.7" cy="63.6" r="7.7"/><circle cx="89.1" cy="59.8" r="7.7"/><circle cx="89.8" cy="69.8" r="7.7"/><circle class="kernel" cx="89.8" cy="65.9" r="2.5"/><circle cx="143.8" cy="91.6" r="8.0"/><circle cx="153.4" cy="90.0" r="8.0"/><circle cx="148.6" cy="86.0" r="8.0"/><circle cx="149.4" cy="96.4" r="8.0"/><circle class="kernel" cx="149.4" cy="92.4" r="2.6"/><circle cx="70.1" cy="89.4" r="7.4"/><circle cx="79.0" cy="87.9" r="7.4"/><circle cx="74.5" cy="84.2" r="7.4"/><circle cx="75.3" cy="93.8" r="7.4"/><circle class="kernel" cx="75.3" cy="90.1" r="2.4"/><circle cx="153.0" cy="60.9" r="7.5"/><circle cx="162.0" cy="59.4" r="7.5"/><circle cx="157.5" cy="55.7" r="7.5"/><circle cx="158.2" cy="65.4" r="7.5"/><circle class="kernel" cx="158.2" cy="61.7" r="2.4"/><circle cx="106.1" cy="104.8" r="8.0"/><circle cx="115.7" cy="103.2" r="8.0"/><circle cx="110.9" cy="99.2" r="8.0"/><circle cx="111.7" cy="109.6" r="8.0"/><circle class="kernel" cx="111.7" cy="105.6" r="2.6"/><circle cx="71.8" cy="62.7" r="8.3"/><circle cx="81.8" cy="61.1" r="8.3"/><circle cx="76.8" cy="56.9" r="8.3"/><circle cx="77.6" cy="67.7" r="8.3"/><circle class="kernel" cx="77.6" cy="63.6" r="2.7"/><circle cx="105.6" cy="163.7" r="7.9"/><circle cx="115.1" cy="162.1" r="7.9"/><circle cx="110.4" cy="158.1" r="7.9"/><circle cx="111.1" cy="168.4" r="7.9"/><circle class="kernel" cx="111.1" cy="164.5" r="2.5"/></g>
+      <g class="pops"><circle cx="13.8" cy="220.0" r="7.0"/><circle cx="22.2" cy="218.6" r="7.0"/><circle cx="18.0" cy="215.1" r="7.0"/><circle cx="18.7" cy="224.2" r="7.0"/><circle class="kernel" cx="18.7" cy="220.7" r="2.2"/><circle cx="224.2" cy="200.0" r="6.3"/><circle cx="231.8" cy="198.7" r="6.3"/><circle cx="228.0" cy="195.6" r="6.3"/><circle cx="228.6" cy="203.8" r="6.3"/><circle class="kernel" cx="228.6" cy="200.6" r="2.0"/><circle cx="200.4" cy="236.0" r="7.7"/><circle cx="209.6" cy="234.5" r="7.7"/><circle cx="205.0" cy="230.6" r="7.7"/><circle cx="205.8" cy="240.6" r="7.7"/><circle class="kernel" cx="205.8" cy="236.8" r="2.5"/></g>
+    </svg>
+    <svg class="decor-item cookies" viewBox="0 0 250 250">
+      <defs><mask id="bite"><rect width="250" height="250" fill="#fff"/><circle cx="196" cy="128" r="14" fill="#000"/><circle cx="188" cy="146" r="12" fill="#000"/></mask></defs>
+      <circle cx="125" cy="125" r="112" fill="#fbfaf6"/>
+      <circle cx="125" cy="125" r="102" fill="none" stroke="#8fb3d9" stroke-width="5" stroke-dasharray="3 7"/>
+      <circle cx="125" cy="125" r="80" fill="none" stroke="#e6e1d6" stroke-width="3"/>
+      <circle cx="100" cy="98" r="40" fill="#d49a55" stroke="#b97b36" stroke-width="3"/>
+      <g fill="#4a2814"><ellipse cx="116.9" cy="100.4" rx="3.3" ry="2.4" transform="rotate(15 116.9 100.4)"/><ellipse cx="102.6" cy="110.6" rx="4.5" ry="2.8" transform="rotate(127 102.6 110.6)"/><ellipse cx="114.7" cy="106.1" rx="4.1" ry="3.4" transform="rotate(110 114.7 106.1)"/><ellipse cx="108.3" cy="88.4" rx="3.8" ry="2.7" transform="rotate(97 108.3 88.4)"/><ellipse cx="109.3" cy="95.5" rx="3.4" ry="2.5" transform="rotate(59 109.3 95.5)"/><ellipse cx="125.9" cy="100.0" rx="3.4" ry="2.6" transform="rotate(37 125.9 100.0)"/><ellipse cx="87.0" cy="105.2" rx="4.1" ry="3.5" transform="rotate(176 87.0 105.2)"/></g>
+      <circle cx="98" cy="160" r="38" fill="#cf9450" stroke="#b97b36" stroke-width="3"/>
+      <g fill="#4a2814"><ellipse cx="115.3" cy="138.8" rx="4.3" ry="3.2" transform="rotate(116 115.3 138.8)"/><ellipse cx="117.0" cy="146.1" rx="4.7" ry="3.3" transform="rotate(100 117.0 146.1)"/><ellipse cx="86.2" cy="168.8" rx="4.0" ry="2.8" transform="rotate(48 86.2 168.8)"/><ellipse cx="107.5" cy="164.3" rx="3.3" ry="2.7" transform="rotate(13 107.5 164.3)"/><ellipse cx="112.9" cy="171.2" rx="4.1" ry="3.5" transform="rotate(157 112.9 171.2)"/><ellipse cx="123.3" cy="164.1" rx="4.2" ry="2.4" transform="rotate(64 123.3 164.1)"/><ellipse cx="116.7" cy="154.6" rx="3.9" ry="2.4" transform="rotate(124 116.7 154.6)"/></g>
+      <g mask="url(#bite)">
+        <circle cx="162" cy="134" r="38" fill="#d9a35e" stroke="#b97b36" stroke-width="3"/>
+        <g fill="#4a2814"><ellipse cx="178.3" cy="133.3" rx="4.0" ry="2.3" transform="rotate(26 178.3 133.3)"/><ellipse cx="162.0" cy="111.4" rx="4.0" ry="3.2" transform="rotate(132 162.0 111.4)"/><ellipse cx="189.1" cy="138.0" rx="4.1" ry="2.4" transform="rotate(139 189.1 138.0)"/><ellipse cx="181.7" cy="122.2" rx="3.6" ry="3.1" transform="rotate(23 181.7 122.2)"/><ellipse cx="158.1" cy="123.0" rx="3.7" ry="2.4" transform="rotate(57 158.1 123.0)"/><ellipse cx="139.0" cy="129.2" rx="3.7" ry="2.5" transform="rotate(49 139.0 129.2)"/><ellipse cx="170.4" cy="111.1" rx="4.5" ry="2.5" transform="rotate(132 170.4 111.1)"/></g>
+      </g>
+      <g fill="#b97b36"><circle cx="189.8" cy="156.5" r="2.4"/><circle cx="198.1" cy="149.2" r="1.3"/><circle cx="192.9" cy="145.6" r="2.1"/><circle cx="196.2" cy="145.8" r="2.4"/><circle cx="178.3" cy="138.9" r="1.7"/><circle cx="185.5" cy="149.5" r="2.4"/><circle cx="193.1" cy="136.1" r="2.3"/><circle cx="185.6" cy="154.0" r="2.2"/><circle cx="179.4" cy="146.9" r="2.0"/><circle cx="222.8" cy="224.3" r="1.6"/><circle cx="233.3" cy="205.1" r="2.3"/><circle cx="235.3" cy="214.1" r="2.0"/><circle cx="220.0" cy="206.8" r="2.4"/><circle cx="218.7" cy="217.2" r="1.7"/></g>
+    </svg>
+    <svg class="decor-item candies-a" viewBox="0 0 160 120"><g transform="rotate(167 30 30)"><ellipse cx="30" cy="30" rx="11" ry="9.5" fill="#ed1c24"/><ellipse cx="27" cy="27" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(37 70 22)"><ellipse cx="70" cy="22" rx="11" ry="9.5" fill="#009d48"/><ellipse cx="67" cy="19" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(156 52 62)"><ellipse cx="52" cy="62" rx="11" ry="9.5" fill="#034ea2"/><ellipse cx="49" cy="59" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(152 110 48)"><ellipse cx="110" cy="48" rx="11" ry="9.5" fill="#ffd400"/><ellipse cx="107" cy="45" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(121 90 90)"><ellipse cx="90" cy="90" rx="11" ry="9.5" fill="#ed1c24"/><ellipse cx="87" cy="87" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(168 132 96)"><ellipse cx="132" cy="96" rx="11" ry="9.5" fill="#009d48"/><ellipse cx="129" cy="93" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(89 22 92)"><ellipse cx="22" cy="92" rx="11" ry="9.5" fill="#034ea2"/><ellipse cx="19" cy="89" rx="4" ry="2.5" fill="#fff8"/></g></svg>
+    <svg class="decor-item candies-b" viewBox="0 0 140 100"><g transform="rotate(39 28 30)"><ellipse cx="28" cy="30" rx="11" ry="9.5" fill="#ed1c24"/><ellipse cx="25" cy="27" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(140 64 52)"><ellipse cx="64" cy="52" rx="11" ry="9.5" fill="#009d48"/><ellipse cx="61" cy="49" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(140 104 28)"><ellipse cx="104" cy="28" rx="11" ry="9.5" fill="#034ea2"/><ellipse cx="101" cy="25" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(33 118 74)"><ellipse cx="118" cy="74" rx="11" ry="9.5" fill="#ffd400"/><ellipse cx="115" cy="71" rx="4" ry="2.5" fill="#fff8"/></g><g transform="rotate(5 40 80)"><ellipse cx="40" cy="80" rx="11" ry="9.5" fill="#ed1c24"/><ellipse cx="37" cy="77" rx="4" ry="2.5" fill="#fff8"/></g></svg>
+  </div>
   <main id="app">
     <!-- Home: enter a name, start a game or join one with a code -->
     <section id="home" class="screen card-panel">
@@ -37,18 +99,46 @@
       <label id="partners-row" class="check">
         <input type="checkbox" id="partners"> Partners: Red &amp; Blue vs Green &amp; Yellow
       </label>
+      <label class="theme-row">Theme
+        <select id="theme">
+          <option value="default">Default</option>
+          <option value="gameday">Game Day</option>
+          <option value="lakeside">Up North — Lakeside Fire</option>
+        </select>
+      </label>
       <button id="start" class="primary">Start game</button>
       <p id="lobby-note" class="hint"></p>
       <p id="watchers" class="hint"></p>
+      <div class="tools">
+        <button class="show-rules">Show Rules</button>
+        <button class="report-bug">Report a problem</button>
+        <button class="restore-state host-only hidden">Restore game state</button>
+        <div class="hint report-note"></div>
+      </div>
       <p id="lobby-error" class="error" role="alert"></p>
     </section>
 
     <!-- The game -->
     <section id="table" class="screen hidden">
-      <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
+      <!-- Each player's cards sit on their side of the board: face down in hand, face up once laid. -->
+      <div id="board-area">
+        <div id="seat-top" class="seat-area horiz"></div>
+        <div id="seat-left" class="seat-area vert"></div>
+        <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
+        <div id="seat-right" class="seat-area vert"></div>
+        <div id="seat-bottom" class="seat-area horiz"></div>
+      </div>
       <aside id="side">
+        <!-- A pencil left on the score pad -->
+        <svg class="pencil" viewBox="0 0 200 24" aria-hidden="true">
+          <polygon points="0,12 22,3 22,21" fill="#f2d2a2"/>
+          <polygon points="0,12 8,9 8,15" fill="#333"/>
+          <rect x="22" y="3" width="140" height="18" fill="#f7b928"/>
+          <rect x="22" y="9" width="140" height="6" fill="#ffcf4d"/>
+          <rect x="162" y="2" width="14" height="20" fill="#c9c9c9"/>
+          <rect x="176" y="2" width="20" height="20" rx="5" fill="#ef8fa0"/>
+        </svg>
         <div id="turn" class="turn"></div>
-        <div id="hand" class="hand"></div>
         <div id="prompt" class="prompt"></div>
         <button id="done" class="primary hidden">Play 7</button>
         <p id="table-error" class="error" role="alert"></p>
@@ -60,9 +150,73 @@
         <div id="players" class="players"></div>
         <ol id="log" class="log"></ol>
         <div class="code-small">Game <span id="table-code"></span></div>
+        <div class="tools">
+          <button class="show-rules">Show Rules</button>
+          <button class="report-bug">Report a problem</button>
+          <label class="theme-row" for="game-theme">Your theme
+            <select id="game-theme" aria-describedby="game-theme-note"></select>
+          </label>
+          <div id="game-theme-note" class="hint">Only changes your view.</div>
+          <div class="hint report-note"></div>
+        </div>
       </aside>
     </section>
   </main>
+  <!-- The house rules, opened from "Show Rules" in the waiting room and at the table. -->
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <div class="rules-head">
+      <h2 id="rules-title">House Rules</h2>
+      <button class="rules-close" aria-label="Close rules">&times;</button>
+    </div>
+    <div class="rules-body">
+      <h3>The board</h3>
+      <ul>
+        <li>Four players: Red, Green, Blue and Yellow, each with 4 pegs that start in their <b>base</b>.</li>
+        <li>Pegs come out onto their colour's <b>start spot</b>, go once around the track, and turn into their own <b>home</b> row.</li>
+        <li><b>Partners</b> (if on) sit opposite each other: Red &amp; Blue, Green &amp; Yellow.</li>
+      </ul>
+      <h3>Dealing and turns</h3>
+      <ul>
+        <li>Cards replace dice. Each deal uses a full 52-card deck, split into three hands: 5 cards, then 4, then 4. After the third hand the dealer moves one seat left.</li>
+        <li>On your turn, play one card and move with it. <b>If any card in your hand can be played, you must play one.</b></li>
+        <li><b>Card laid is card played:</b> once you pick a card you can't swap it for another.</li>
+        <li><b>Folding:</b> if none of your cards can be played, you fold and sit out until the next hand.</li>
+      </ul>
+      <h3>The cards</h3>
+      <table class="rules-cards">
+        <tr><th>A</th><td>Come out of base onto your start spot, <b>or</b> move 1</td></tr>
+        <tr><th>K</th><td>Come out of base onto your start spot, <b>or</b> move 13</td></tr>
+        <tr><th>Q</th><td>Move 12</td></tr>
+        <tr><th>J</th><td>Move 11. The <b>next player is skipped</b>: they lay a card without moving. If they lay a jack, the skip passes on.</td></tr>
+        <tr><th>10</th><td><b>Swap</b> one of your pegs on the track with any other peg on the track. The only card that can move a blocking peg off its start spot.</td></tr>
+        <tr><th>7</th><td><b>Split 7</b> forward among your pegs in play, in any amounts. All 7 must be used. <b>Every peg it passes or lands on goes back to base, even your own.</b> Can't bring a peg out of base.</td></tr>
+        <tr><th>6</th><td>Move one of your pegs <b>backwards</b> 6</td></tr>
+        <tr><th>2–5, 8, 9</th><td>Move forward that many</td></tr>
+      </table>
+      <h3>Jumping and sending pegs home</h3>
+      <ul>
+        <li>Pegs may jump other pegs, except a blocking peg on its start spot or any peg in a home row.</li>
+        <li>Landing on any peg sends it back to base: an opponent's, your partner's, or your own.</li>
+        <li>Only pegs on the track can be swapped (10) or moved backwards (6).</li>
+      </ul>
+      <h3>Blocking the start spot</h3>
+      <ul>
+        <li>A peg brought <b>straight out of base</b> with an Ace or King blocks its start spot: nothing can pass it or land on it, and it can't be sent back.</li>
+        <li>It stops blocking as soon as it moves. A peg that reaches the start spot any other way doesn't block.</li>
+      </ul>
+      <h3>Home</h3>
+      <ul>
+        <li>A peg at its home entry must turn into home, and must move up the home row by an <b>exact count</b>.</li>
+        <li>Pegs in home are safe, and no peg may jump another peg in the home row.</li>
+        <li><b>Shortcut:</b> a peg that backs up with a 6 onto or behind its own home entry turns into home on its next forward move.</li>
+      </ul>
+      <h3>Partners and winning</h3>
+      <ul>
+        <li>Once all 4 of your pegs are home, every card you play moves your <b>partner's</b> pegs. A 7 that brings your last peg home can finish on your partner's pegs.</li>
+        <li><b>With partners</b>, a team wins when all 8 of its pegs are home. <b>Without</b>, the first player with all 4 home wins.</li>
+      </ul>
+    </div>
+  </dialog>
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

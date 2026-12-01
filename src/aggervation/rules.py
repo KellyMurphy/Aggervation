@@ -16,7 +16,7 @@ House rules (see basics/rules.txt):
   Home: pegs in home are safe; no peg may jump another in the home row.
 
 Other rules the house rules don't spell out:
-  - Landing on an opponent sends it back to base. You can't land on your own peg.
+  - Landing on any peg sends it back to base, your own included.
   - Normal moves may jump over pegs (except a blocking peg, or any peg in home).
   - A peg reaching its home entry must turn into home, by an exact count.
     A 6 that leaves the peg on or before its home entry (e.g. backing up
@@ -166,9 +166,7 @@ def _move_forward(players: list[Player], peg: Peg, steps: int, kill_passed: bool
             raise IllegalMove("Pegs can't jump or land on each other in home")
         if other.blocking:
             raise IllegalMove("A peg on its start spot is blocking the way")
-        if k == steps:
-            if other.color == peg.color:
-                raise IllegalMove("You already have a peg there")
+        if k == steps:  # landing on any peg, even your own, sends it back to base
             send_to_base(players, other)
         elif kill_passed:  # a 7 sends back every peg it passes, even your own
             send_to_base(players, other)
@@ -188,9 +186,7 @@ def _move_backward(players: list[Player], peg: Peg, steps: int) -> None:
             continue
         if other.blocking:
             raise IllegalMove("A peg on its start spot is blocking the way")
-        if k == steps:
-            if other.color == peg.color:
-                raise IllegalMove("You already have a peg there")
+        if k == steps:  # landing on any peg, even your own, sends it back to base
             send_to_base(players, other)
     peg.pos = PegPos.track(start + peg.travelled - steps)
     # Where the peg now sits is what counts: backing onto (or past) your home
@@ -204,9 +200,7 @@ def _enter(players: list[Player], peg: Peg) -> None:
         raise IllegalMove("That peg isn't in base")
     start = PegPos.track(PLAYERS[peg.color]["start_index"])
     other = peg_at(players, start, peg.color)
-    if other is not None:
-        if other.color == peg.color:
-            raise IllegalMove("Your start spot is occupied by your own peg")
+    if other is not None:  # whoever's it is (even yours) goes back to base
         if other.blocking:
             raise IllegalMove("Your start spot is blocked")
         send_to_base(players, other)

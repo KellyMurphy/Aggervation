@@ -15,6 +15,14 @@ function lighten(hex, amount = 0.4) {
   return `rgb(${ch.join(",")})`;
 }
 
+// Player colours as ink on the paper score pads (yellow on cream needs a lot more depth).
+function darken(hex, amount = 0.3) {
+  const n = parseInt(hex.slice(1), 16);
+  const k = 1 - (hex === HEX.YELLOW ? Math.max(amount, 0.42) : amount);
+  const ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k));
+  return `rgb(${ch.join(",")})`;
+}
+
 // A random id kept in this browser, so refreshing the page rejoins the same seat.
 const token = localStorage.aggToken || (localStorage.aggToken = Array.from(
   crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
@@ -24,8 +32,11 @@ let state = null;    // latest state from the server
 let ws = null;
 let code = null;
 let lastSeq = null;
+let lastHandKey = null; // which hand (deal and hand number) the page last showed
 let sel = freshSel();
 let boardBuilt = false;
+let reviewEnds = 0;  // when the pause to look over the last hand's cards ends (ms)
+let reviewTimer = null;
 
 function freshSel(msg = "") {
   // seven: the server's answer for a 7 being chosen (board so far + what can happen next).
@@ -35,6 +46,27 @@ function freshSel(msg = "") {
 // ---------- Home ----------
 
 $("name").value = localStorage.aggName || "";
+
+// Theme: each player's own choice, kept in this browser. index.html applies it before first paint.
+const themeControls = [$("theme"), $("game-theme")];
+// Share the same choices in the waiting room and during play.
+$("game-theme").replaceChildren(...Array.from($("theme").options, (option) => option.cloneNode(true)));
+const savedTheme = ["gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "default";
+for (const control of themeControls) {
+  control.value = savedTheme;
+  control.onchange = () => {
+    const theme = control.value;
+    localStorage.aggTheme = theme;
+    for (const other of themeControls) other.value = theme;
+    if (theme === "default") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    // Rebuilding removes the animation layer: settle any travelling pegs first.
+    // Keep the selected card, swap choice, and split-seven preview intact.
+    stopMoveAnimation();
+    boardBuilt = false;
+    if (state) render();
+  };
+}
 
 function showError(msg) {
   const id = !code ? "home-error" : state?.phase === "lobby" ? "lobby-error" : "table-error";
@@ -116,6 +148,7 @@ function connect() {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") onState(msg);
     else if (msg.type === "seven") onSeven(msg);
+    else if (msg.type === "reported") setReportNote(`Thanks! Your report was saved (${msg.id}).`);
     else if (msg.type === "error") {
       if (msg.fatal) leaveRoom(msg.message);
       else { sel = freshSel(); showError(msg.message); if (state) render(); }
@@ -139,7 +172,31 @@ function onSeven(m) {
   render();
 }
 
+let pageVersion = null; // the server's version when this page loaded
+
+// Players who folded after the last play, held back until that play's pegs have moved:
+// they keep their cards (as they were before the play) and aren't marked folded until then.
+// {colors: Set, players: {color: previous player info}, myHand: [cards], timer}
+let heldFolds = null;
+
+function releaseFolds() {
+  if (!heldFolds) return;
+  const h = heldFolds;
+  heldFolds = null;
+  clearTimeout(h.timer);
+  h.colors.forEach(showFolded);
+}
+
 function onState(s) {
+  releaseFolds(); // a new update before the last move finished showing: announce its folds now
+  const prevSeq = lastSeq;
+  const prevPhase = state ? state.phase : null;
+  const prevGame = state && state.game;
+  // The server was updated since this page loaded: reload to get the new page (you keep your seat).
+  if (s.version) {
+    if (pageVersion === null) pageVersion = s.version;
+    else if (s.version !== pageVersion) { location.reload(); return; }
+  }
   state = s;
   const seq = s.game ? s.game.turn_seq : null;
   if (seq !== lastSeq) {
@@ -147,7 +204,56 @@ function onState(s) {
     lastSeq = seq;
     clearErrors();
   }
+  // Show the play that just happened (not old ones, e.g. after a refresh or reconnect).
+  const fresh = prevSeq !== null && seq === prevSeq + 1 && s.game;
+  const moveMs = fresh && s.game.paths && s.game.paths.length ? startMoveAnimation(s.game.paths) || 0 : 0;
+  // The game was just won (not a refresh onto the end screen): celebrate once the last peg lands.
+  if (prevPhase === "playing" && s.phase === "over" && s.game.winners.length) {
+    const winners = s.game.winners.slice();
+    setTimeout(() => celebrate(winners), moveMs + 150);
+  }
+  noteNewBlockers(s.game, fresh);
+  if (fresh && s.game.jacked) showJacked(s.game.jacked);
+  // A new hand dealt while watching (not on loading the page): show the cards going round,
+  // then announce anyone who couldn't play them.
+  // Coming from the lobby counts: the game's first deal is shown too.
+  const handKey = s.game ? `${s.game.deal}/${s.game.hand_number}` : "lobby";
+  const fromLobby = lastHandKey === "lobby" && s.game;
+  const newHand = s.game && lastHandKey !== null && handKey !== lastHandKey && (fresh || fromLobby);
+  lastHandKey = handKey;
+  const folds = (fresh || fromLobby) && s.game.folded ? s.game.folded.slice() : [];
+  if (newHand) startDeal(s.game, () => folds.forEach(showFolded));
+  else if (folds.length && moveMs && prevGame) {
+    // Fold only once the pegs have finished moving.
+    const prevLaid = prevGame.laid && prevGame.laid.color === s.you.seat ? prevGame.laid.index : null;
+    heldFolds = {
+      colors: new Set(folds),
+      players: prevGame.players,
+      myHand: (prevGame.hand || []).filter((_, i) => i !== prevLaid),
+      timer: setTimeout(() => { releaseFolds(); if (state) render(); }, moveMs),
+    };
+  } else folds.forEach(showFolded);
+  const review = s.game && s.game.review;
+  reviewEnds = review ? Date.now() + review.seconds * 1000 : 0;
+  clearInterval(reviewTimer);
+  if (review) reviewTimer = setInterval(() => { if (state) render(); }, 500);
   render();
+}
+
+// The card I laid this turn. Card laid is card played: once laid it's mine to play, so
+// the selection always comes back to it (after Esc, an error, or a page refresh).
+function myLaid() {
+  const g = state.game;
+  return g && g.laid && g.laid.color === state.you.seat ? g.laid.index : null;
+}
+
+function syncLaid() {
+  const laid = myLaid();
+  if (laid === null || !myTurn() || sel.card === laid) return;
+  sel = freshSel(sel.msg);
+  sel.card = laid;
+  if (cardRank() === "7") requestSeven([]);
+  sel.msg = promptFor();
 }
 
 // ---------- Rendering ----------
@@ -170,6 +276,7 @@ function render() {
 function seatStyle(el, color) {
   el.style.setProperty("--seat", HEX[color]);
   el.style.setProperty("--seat-text", lighten(HEX[color]));
+  el.style.setProperty("--seat-ink", darken(HEX[color]));
 }
 
 function renderLobby() {
@@ -217,6 +324,7 @@ function renderLobby() {
   $("lobby-note").textContent = s.you.host
     ? (empty ? `Start when everyone's here. ${empty} empty seat${empty > 1 ? "s" : ""} will be played by the computer.` : "Everyone's seated - start when ready.")
     : "Waiting for the host to start the game...";
+  showHostTools();
   $("watchers").textContent = s.watchers.length ? `Watching: ${s.watchers.join(", ")}` : "";
 }
 
@@ -233,9 +341,74 @@ $("copy-link").onclick = async () => {
   }
 };
 
+// ---------- House rules (anyone, any time) ----------
+
+const rulesDialog = $("rules-dialog");
+for (const b of document.querySelectorAll(".show-rules")) b.onclick = () => rulesDialog.showModal();
+rulesDialog.querySelector(".rules-close").onclick = () => rulesDialog.close();
+// Clicking the dimmed backdrop (outside the dialog box) closes it too.
+rulesDialog.onclick = (e) => { if (e.target === rulesDialog) rulesDialog.close(); };
+
+// ---------- Reporting a problem (anyone) ----------
+
+function setReportNote(text) {
+  for (const el of document.querySelectorAll(".report-note")) el.textContent = text;
+}
+
+for (const b of document.querySelectorAll(".report-bug")) {
+  b.onclick = () => {
+    const text = window.prompt("What went wrong? Describe what you saw and what you expected. " +
+      "The whole game is saved along with it so it can be looked into.");
+    if (!text || !text.trim()) return;
+    const g = state && state.game;
+    // What this page knew at the time, in case it differs from the server.
+    const client = {
+      phase: state && state.phase,
+      seat: state && state.you.seat,
+      turn_seq: g ? g.turn_seq : null,
+      hand: g ? g.hand.map((c) => c.label) : null,
+      laid: g ? g.laid : null,
+      selection: { card: sel.card, swapFrom: sel.swapFrom, splitPeg: sel.splitPeg,
+        segments: sel.seven ? sel.seven.segments : null, msg: sel.msg, pending: sel.pending },
+      error: $("table-error").textContent || $("lobby-error").textContent || null,
+      seats: layout && g ? Object.fromEntries(COLORS.map((c) => {
+        const side = sideOf(c), r = $(`seat-${side}`).getBoundingClientRect();
+        return [c, `${side} ${Math.round(r.width)}x${Math.round(r.height)}`];
+      })) : null,
+      browser: navigator.userAgent,
+      screen: `${window.innerWidth}x${window.innerHeight}`,
+    };
+    send({ type: "report", description: text.trim(), client });
+    setReportNote("Sending report...");
+  };
+}
+
+// ---------- Host troubleshooting: restore from the waiting room ----------
+
+function showHostTools() {
+  for (const el of document.querySelectorAll(".host-only")) el.classList.toggle("hidden", !state.you.host);
+}
+
+for (const b of document.querySelectorAll(".restore-state")) {
+  b.onclick = () => {
+    const text = window.prompt("Paste a copied game state. This replaces the current game for everyone.");
+    if (!text || !text.trim()) return;
+    let data;
+    try { data = JSON.parse(text); } catch { return showError("That isn't a copied game state"); }
+    send({ type: "restore", state: data });
+  };
+}
+
 function myTurn() {
   const g = state.game;
-  return state.phase === "playing" && g && state.you.seat === g.current;
+  return state.phase === "playing" && g && !g.review && !dealing && state.you.seat === g.current;
+}
+
+// A player as named in messages: "You", a person's name, or their colour for a computer.
+function whoIs(color) {
+  if (state.you.seat === color) return "You";
+  const seat = state.seats[color];
+  return seat && seat.kind === "human" && seat.name ? seat.name : title(color);
 }
 
 function seatName(color) {
@@ -247,50 +420,44 @@ function seatName(color) {
 function renderTable() {
   const s = state, g = s.game;
   if (!boardBuilt) buildBoard();
+  // First, so the board below knows a laid card is selected (its pegs become clickable at once).
+  syncLaid();
   applyRotation();
   drawPieces();
   $("table-code").textContent = s.code;
+  showHostTools();
   document.documentElement.style.setProperty("--me", s.you.seat ? HEX[s.you.seat] : "#fff");
 
   // Turn line
   let turn;
   if (s.phase === "over") turn = "Game over";
+  else if (g.review) {
+    const secs = Math.max(0, Math.ceil((reviewEnds - Date.now()) / 1000));
+    turn = `Hand over - next hand in ${secs}s`;
+  }
+  else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
   else if (myTurn()) turn = "Your turn";
   else {
     const seat = s.seats[g.current];
     turn = `${seatName(g.current)}'s turn` + (seat.kind === "computer" ? " (computer)" : "") +
       (seat.kind === "human" && !seat.connected ? " (disconnected)" : "");
   }
-  if (g.control !== g.current && s.phase === "playing") turn += ` - moving ${title(g.control)}'s pegs`;
+  if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${title(g.control)}'s pegs`;
   $("turn").textContent = turn;
-  $("turn").style.color = lighten(HEX[g.current], 0.3);
+  $("turn").style.color = g.review ? "" : darken(HEX[g.current], 0.15);
 
-  // Hand
-  const hand = $("hand");
-  hand.innerHTML = "";
-  const mine = myTurn();
-  g.hand.forEach((card, i) => {
-    const b = document.createElement("button");
-    b.className = "playing-card" + (card.suit === "H" || card.suit === "D" ? " red-suit" : "");
-    b.textContent = card.label;
-    if (mine) {
-      const playable = g.skip_pending || g.playable[i];
-      b.classList.add(playable ? "playable" : "dim");
-      if (sel.card === i) b.classList.add("selected");
-      b.onclick = () => clickCard(i);
-    } else {
-      b.disabled = true;
-    }
-    hand.appendChild(b);
-  });
-  if (!s.you.seat) hand.innerHTML = '<span class="hint">You\'re watching this game.</span>';
+  renderSeats();
 
   // Prompt
+  const mine = myTurn();
   let prompt = "";
-  if (mine) {
-    prompt = g.skip_pending ? "Skipped by a jack! Pick a card to lay without moving."
-      : sel.msg || "Pick a card, then the peg to move.";
+  if (g.review) prompt = "Have a look at the cards everyone played.";
+  else if (mine) {
+    prompt = g.skip_pending
+      ? `Jacked${g.skip_by ? ` by ${whoIs(g.skip_by)}` : ""}! Pick a card to lay without moving.`
+      : sel.msg || "Pick a card to lay - card laid is card played!";
   }
+  else if (!s.you.seat && s.phase === "playing") prompt = "You're watching this game.";
   $("prompt").textContent = prompt;
   $("done").classList.toggle("hidden", !(mine && sel.seven && sel.seven.left === 0 && !sel.pending && !sel.loading));
 
@@ -299,7 +466,7 @@ function renderTable() {
   if (s.phase === "over") {
     const names = g.winners.map((c) => `${seatName(c)} (${title(c)})`).join(" & ");
     $("winner").textContent = `${names} ${g.winners.length > 1 ? "win" : "wins"}!`;
-    $("winner").style.color = lighten(HEX[g.winners[0]], 0.2);
+    $("winner").style.color = darken(HEX[g.winners[0]], 0.15);
     $("again").classList.toggle("hidden", !s.you.host);
     $("again-note").textContent = s.you.host ? "" : "Waiting for the host...";
   }
@@ -313,7 +480,9 @@ function renderTable() {
     div.className = "player" + (color === g.current && s.phase === "playing" ? " current" : "");
     seatStyle(div, color);
     const lines = [];
-    let status = p.folded ? "folded" : `${p.cards} card${p.cards === 1 ? "" : "s"}`;
+    const held = heldFold(color);
+    const cardCount = held ? held.cards : p.cards;
+    let status = p.folded && !held ? "folded" : `${cardCount} card${cardCount === 1 ? "" : "s"}`;
     if (g.winners.includes(color)) status = "winner!";
     else if (p.all_home) status += ", all home";
     if (g.dealer === color) status += ", dealer";
@@ -337,11 +506,133 @@ function renderTable() {
   }
 }
 
+// ---------- Each player's cards, on their side of the board ----------
+
+// Which side of the (turned) board a colour's home row is on.
+function sideOf(color) {
+  const [w, h] = layout.viewbox;
+  const home = layout.players[color].home;
+  const x = home.reduce((t, p) => t + p[0], 0) / home.length - w / 2;
+  const y = home.reduce((t, p) => t + p[1], 0) / home.length - h / 2;
+  const a = rotation * Math.PI / 180;
+  const rx = x * Math.cos(a) - y * Math.sin(a), ry = x * Math.sin(a) + y * Math.cos(a);
+  if (Math.abs(rx) > Math.abs(ry)) return rx > 0 ? "right" : "left";
+  return ry > 0 ? "bottom" : "top";
+}
+
+function cardEl(card, cls = "") {
+  const b = document.createElement("button");
+  b.className = `playing-card ${cls}` + (card && (card.suit === "H" || card.suit === "D") ? " red-suit" : "");
+  if (card) b.textContent = card.label;
+  else b.classList.add("card-back");
+  if (cls.includes("small")) b.disabled = true; // other players' and played cards are just for looking at
+  return b;
+}
+
+// What a player held before the last play, while their fold waits for its pegs to move.
+function heldFold(color) {
+  return heldFolds && heldFolds.colors.has(color) ? heldFolds.players[color] : null;
+}
+
+function renderSeats() {
+  const s = state, g = s.game, review = g.review;
+  for (const color of COLORS) {
+    const el = $(`seat-${sideOf(color)}`);
+    const p = g.players[color], seat = s.seats[color];
+    el.innerHTML = "";
+    seatStyle(el, color);
+    el.classList.toggle("current", !review && s.phase === "playing" && color === g.current);
+
+    const label = document.createElement("div");
+    label.className = "seat-label";
+    const who = seat.kind === "computer" ? "Computer" : seatName(color);
+    const tags = [];
+    const held = !review && heldFold(color);
+    const folded = review ? review.folded.includes(color) : p.folded && !held;
+    if (folded) tags.push("folded");
+    if (g.dealer === color) tags.push("dealer");
+    if (seat.kind === "human" && !seat.connected) tags.push("away");
+    label.textContent = `${title(color)}: ${who}`;
+    if (tags.length) {
+      const t = document.createElement("span");
+      t.className = "tag";
+      t.textContent = ` (${tags.join(", ")})`;
+      label.appendChild(t);
+    }
+    el.appendChild(label);
+
+    const cards = document.createElement("div");
+    cards.className = "seat-cards";
+    el.appendChild(cards);
+
+    // In hand: mine face up (and clickable on my turn), everyone else's face down.
+    // Hidden while everyone looks over the last hand.
+    const hand = document.createElement("div");
+    hand.className = "hand";
+    if (dealing) {
+      // Only what's been dealt so far. Someone who'll fold holds theirs until the deal is done.
+      const got = dealing.got[color];
+      if (color === s.you.seat && !p.folded) renderMyHand(hand, Math.min(got, g.hand.length));
+      else for (let i = 0; i < (p.folded ? got : Math.min(got, p.face_down)); i++) {
+        hand.appendChild(cardEl(null, "small"));
+      }
+    } else if (held) {
+      // About to fold: their cards stay in hand until the last move has been shown.
+      if (color === s.you.seat) for (const c of heldFolds.myHand) {
+        const b = cardEl(c);
+        b.disabled = true;
+        hand.appendChild(b);
+      }
+      else for (let i = 0; i < held.face_down; i++) hand.appendChild(cardEl(null, "small"));
+    } else if (!review) {
+      if (color === s.you.seat) renderMyHand(hand);
+      else for (let i = 0; i < p.face_down; i++) hand.appendChild(cardEl(null, "small"));
+    }
+    if (hand.childElementCount) cards.appendChild(hand);
+
+    // Laid this hand, face up for all to see; the card just laid (move still to come) glows.
+    const played = document.createElement("div");
+    played.className = "played";
+    played.title = "Cards played this hand";
+    const laidCards = review ? review.played[color] : p.played;
+    for (const c of laidCards) played.appendChild(cardEl(c, "small"));
+    if (!review && g.laid && g.laid.color === color) played.appendChild(cardEl(g.laid.card, "small laid"));
+    if (!played.childElementCount) {
+      const e = document.createElement("span");
+      e.className = "played-empty";
+      e.textContent = "played";
+      played.appendChild(e);
+    }
+    cards.appendChild(played);
+  }
+}
+
+function renderMyHand(hand, upTo = Infinity) {
+  const g = state.game, mine = myTurn(), laid = myLaid();
+  g.hand.forEach((card, i) => {
+    if (i === laid || i >= upTo) return; // laid: it's face up with the played cards now
+    const b = cardEl(card);
+    if (mine && laid === null) {
+      const playable = g.skip_pending || g.playable[i];
+      b.classList.add(playable ? "playable" : "dim");
+      if (!playable) b.title = whyNot(i);
+      b.onclick = () => clickCard(i);
+    } else if (mine) {
+      b.classList.add("dim", "locked");
+      b.onclick = () => clickCard(i);
+    } else {
+      b.disabled = true;
+    }
+    hand.appendChild(b);
+  });
+}
+
 // ---------- Board ----------
 
 const board = $("board");
-let gPegs, gMarkers, root;
+let gPegs, gAnim, gMarkers, root;
 let rotation = 0;
+let boardTitle = null;
 
 // Degrees to turn the board so ``color``'s home row is at the bottom.
 function rotationFor(color) {
@@ -358,6 +649,39 @@ function applyRotation() {
   const [w, h] = layout.viewbox;
   rotation = rotationFor(state.you.seat);
   root.setAttribute("transform", `rotate(${rotation} ${w / 2} ${h / 2})`);
+  // The name turns back the other way, so it always reads the right way up.
+  if (boardTitle) boardTitle.setAttribute("transform", `rotate(${-rotation} ${w / 2} ${h / 2})`);
+}
+
+// The board's wood: muted grain from stretched noise, wavered a little, on a warm gradient. Drawn as an
+// image (one picture, made once) rather than a live filter, so moving pegs don't make it redraw.
+function woodImage(w, h) {
+  const r = Math.min(w, h) / 2;
+  let src = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+    <defs>
+      <radialGradient id="tone" cx="45%" cy="40%" r="65%">
+        <stop offset="0" stop-color="#d9b07f"/><stop offset="0.7" stop-color="#c49a6c"/>
+        <stop offset="1" stop-color="#b68c60"/>
+      </radialGradient>
+      <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.0022 0.065" numOctaves="4" seed="11" result="lines"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" seed="4" result="warp"/>
+        <feDisplacementMap in="lines" in2="warp" scale="45" xChannelSelector="R" yChannelSelector="G" result="wavy"/>
+        <feColorMatrix in="wavy" type="matrix"
+          values="0 0 0 0 0.45  0 0 0 0 0.29  0 0 0 0 0.16  0.9 0 0 0 -0.33" result="dark"/>
+        <feComposite in="dark" in2="SourceGraphic" operator="in" result="streaks"/>
+        <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="streaks"/></feMerge>
+      </filter>
+    </defs>
+    <circle cx="${w / 2}" cy="${h / 2}" r="${r - 5}" fill="url(#tone)" filter="url(#grain)"/>
+    <circle cx="${w / 2}" cy="${h / 2}" r="${r - 5}" fill="none" stroke="#6b4423" stroke-width="10"/>
+  </svg>`;
+  if (document.documentElement.dataset.theme === "lakeside") {
+    src = src.replaceAll("#d9b07f", "#a17048").replaceAll("#c49a6c", "#855432")
+      .replaceAll("#b68c60", "#51311f").replaceAll("#6b4423", "#38251b")
+      .replace("0.9 0 0 0 -0.33", "0.55 0 0 0 -0.23");
+  }
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
 }
 
 function svg(tag, attrs, parent) {
@@ -367,13 +691,68 @@ function svg(tag, attrs, parent) {
   return el;
 }
 
+// Decoration only: preserve every original hole and keep the engraving upright for each seat.
+function decorateLakesideBoard() {
+  const defs = svg("defs", {}, root);
+  defs.innerHTML = `
+    <radialGradient id="recess" cx="60%" cy="85%">
+      <stop stop-color="#4b3020"/><stop offset=".65" stop-color="#281a13"/>
+      <stop offset="1" stop-color="#100d0b"/>
+    </radialGradient>
+    <linearGradient id="rim-light" x1="0" y1="0" x2="1" y2=".4">
+      <stop stop-color="#563621"/><stop offset=".6" stop-color="#a57749"/>
+      <stop offset="1" stop-color="#f0b265"/>
+    </linearGradient>`;
+  const [w, h] = layout.viewbox;
+  svg("ellipse", { cx: w / 2, cy: h / 2, rx: w / 2 - 13, ry: h / 2 - 13,
+    fill: "none", stroke: "url(#rim-light)", "stroke-width": 5 }, root);
+  const startColors = Object.fromEntries(COLORS.map((c) => [layout.players[c].start_index, lighten(HEX[c], 0.25)]));
+  root.querySelectorAll(":scope > circle").forEach((hole, i) => {
+    hole.style.fill = "url(#recess)";
+    hole.style.stroke = i < layout.track.length ? "#ba8e60" : hole.getAttribute("stroke");
+    hole.style.strokeWidth = i < layout.track.length ? "2.2" : "4";
+    if (startColors[i]) {
+      hole.style.stroke = startColors[i];
+      hole.style.strokeWidth = "6";
+    }
+  });
+
+  // Counter-rotate the whole engraving with the title so it reads upright from every seat.
+  const engraving = svg("g", { "pointer-events": "none" }, root);
+  const title = boardTitle;
+  engraving.append(title);
+  boardTitle = engraving;
+  title.textContent = "Aggravation";
+  title.setAttribute("y", "480");
+  Object.assign(title.style, { fontFamily: "Georgia,serif", fontSize: "66px",
+    fill: "#301f16", stroke: "#d6a571", strokeOpacity: ".5" });
+  const art = svg("g", { stroke: "#30231b", "stroke-width": 4, fill: "none", opacity: ".78",
+    "stroke-linecap": "round", "stroke-linejoin": "round" }, engraving);
+  // Decoration stays inside the open center; it adds no playable positions.
+  svg("path", { d: "M445 665 Q510 650 568 664 T705 665 T803 657 M470 687 Q535 676 590 687 T768 685 M510 710 Q570 699 622 710 T730 709 M560 730 Q625 721 681 730" }, art);
+  for (const [x, y, scale] of [[471, 625, 1], [515, 642, .72], [749, 630, .9], [786, 644, .6]]) {
+    const tree = svg("g", { transform: `translate(${x} ${y}) scale(${scale})` }, art);
+    svg("path", { d: "M0 -110 L-25 -65 H-12 L-36 -30 H-17 L-44 0 H44 L17 -30 H36 L12 -65 H25 Z",
+      fill: "#36271d", stroke: "#bd8958", "stroke-width": 1.3 }, tree);
+    svg("path", { d: "M0 0 V20" }, tree);
+  }
+  svg("path", { d: "M553 630 Q623 613 699 632 M573 644 Q624 636 678 646" }, art);
+  svg("path", { d: "M604 569 Q621 554 638 569 M638 569 Q655 554 670 569", "stroke-width": 3 }, art);
+  svg("text", { x: 625, y: 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
+    "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
+    "letter-spacing": 5 }, engraving).textContent = "UP NORTH";
+}
+
 function buildBoard() {
   const [w, h] = layout.viewbox;
   board.setAttribute("viewBox", `0 0 ${w} ${h}`);
   board.innerHTML = "";
   // Everything goes in one group so the whole board can be turned (your colour at the bottom).
   root = svg("g", {}, board);
-  svg("circle", { cx: w / 2, cy: h / 2, r: Math.min(w, h) / 2, fill: "#c49a6c" }, root);
+  svg("image", { href: woodImage(w, h), x: 0, y: 0, width: w, height: h }, root);
+  // The game's name across the middle of the board (the open space inside the track).
+  boardTitle = svg("text", { x: w / 2, y: h / 2, class: "board-title" }, root);
+  boardTitle.textContent = "Aggervation";
   const pts = layout.track.map(([x, y]) => `${x},${y}`).join(" ");
   svg("polygon", { points: pts, class: "track-line" }, root);
   const starts = {};
@@ -386,7 +765,9 @@ function buildBoard() {
     for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 2 }, root);
     for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 3 }, root);
   }
+  if (document.documentElement.dataset.theme === "lakeside") decorateLakesideBoard();
   gPegs = svg("g", {}, root);
+  gAnim = svg("g", { "pointer-events": "none" }, root);
   gMarkers = svg("g", {}, root);
   boardBuilt = true;
 }
@@ -411,12 +792,23 @@ function drawPieces() {
   if (sel.splitPeg) chosen.add(key(...sel.splitPeg));
   const last = new Set(g.last_moved.map(([c, n]) => key(c, n)));
 
+  // Gates across the track on both sides of a blocking peg: nothing can pass it either way.
+  for (const p of previewPegs()) {
+    if (p.blocking && p.zone === "track" && !(moving && moving.keys.has(key(p.color, p.num)))) {
+      drawGate(p.color, p.index, gPegs, blockerAge(p));
+    }
+  }
+
   for (const p of previewPegs()) {
     const [x, y] = holeXY(p.color, p.zone, p.index);
     const k = key(p.color, p.num);
+    if (moving && moving.keys.has(k)) continue; // drawn by the animation until it lands
     if (last.has(k)) svg("circle", { cx: x, cy: y, r: RING_R + 5, class: "ring-last", stroke: HEX[p.color] }, gPegs);
     const peg = svg("circle", { cx: x, cy: y, r: PEG_R, fill: HEX[p.color], class: "peg" }, gPegs);
-    if (p.blocking) { peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5); }
+    if (p.blocking) {
+      peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5);
+      svg("title", {}, peg).textContent = `${title(p.color)}'s peg is blocking its start spot: nothing can pass it`;
+    }
     svg("circle", { cx: x - 4, cy: y - 4, r: 3, fill: "#fff", "pointer-events": "none" }, gPegs);
     if (chosen.has(k)) svg("circle", { cx: x, cy: y, r: RING_R, class: "ring-chosen" }, gPegs);
     else if (selectable.has(k)) svg("circle", { cx: x, cy: y, r: RING_R, class: "ring-select" }, gPegs);
@@ -437,6 +829,337 @@ function drawPieces() {
     t.textContent = steps < 0 ? `\u2212${-steps}` : steps;
     m.onclick = () => chooseSteps(steps);
   }
+}
+
+// ---------- Showing a move: the peg lifts, travels over each hole it passes, and settles ----------
+
+const LIFT_MS = 170, LAND_MS = 170;            // growing / shrinking
+const HOP_MS_MAX = 110, HOP_MS_MIN = 55;       // per hole passed
+const TRAVEL_MS_MAX = 1100;                    // long moves go quicker per hole
+const BUMP_TRAVEL_MS = 380;                    // a peg sent home flies straight there
+const LIFT_SCALE = 1.5;
+let moving = null; // {keys, frame}
+
+// ``legs``: each peg's route, in order. Legs with the same step move together and steps play
+// one after another: the parts of a 7 in the order they were chosen, then any peg knocked home.
+function startMoveAnimation(legs) {
+  stopMoveAnimation();
+  if (!layout || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const steps = [...new Set(legs.map((l) => l.step ?? 0))].sort((a, b) => a - b);
+  const pegKey = (l) => key(l.color, l.num);
+  // Pegs knocked home fly straight there: a leg of just [from, base hole].
+  const isBump = (l) => l.path.length === 2 && l.path[1].zone === "base" && l.path[0].zone !== "base";
+  const timed = [];
+  let clock = 0;
+  for (const st of steps) {
+    const here = legs.filter((l) => (l.step ?? 0) === st);
+    const hops = Math.max(1, ...here.map((l) => l.path.length - 1));
+    const bumpsOnly = here.every(isBump);
+    const hopMs = bumpsOnly ? BUMP_TRAVEL_MS : Math.max(HOP_MS_MIN, Math.min(HOP_MS_MAX, TRAVEL_MS_MAX / hops));
+    for (const l of here) {
+      const pts = l.path.map((h) => holeXY(l.color, h.zone, h.index));
+      timed.push({ l, pts, start: clock, hopMs, end: clock + LIFT_MS + (pts.length - 1) * hopMs + LAND_MS });
+    }
+    clock += LIFT_MS + hops * hopMs + LAND_MS;
+  }
+  // One drawn peg per peg, however many legs it has (a 7 can move the same peg twice).
+  const pegs = new Map();
+  for (const t of timed) {
+    const k = pegKey(t.l);
+    if (!pegs.has(k)) {
+      const g = svg("g", {}, gAnim);
+      svg("circle", { cx: 0, cy: 3, r: PEG_R, fill: "#0005" }, g); // shadow, to look lifted
+      svg("circle", { cx: 0, cy: 0, r: PEG_R, fill: HEX[t.l.color], class: "peg" }, g);
+      svg("circle", { cx: -4, cy: -4, r: 3, fill: "#fff" }, g);
+      pegs.set(k, { g, legs: [] });
+    }
+    pegs.get(k).legs.push(t);
+  }
+  const total = clock;
+  moving = { keys: new Set(pegs.keys()), frame: 0 };
+  const t0 = performance.now();
+  const ease = (x) => x * x * (3 - 2 * x);
+
+  const place = (g, t, local) => {
+    const travel = (t.pts.length - 1) * t.hopMs;
+    let scale, at;
+    if (local <= 0) { scale = 1; at = 0; }
+    else if (local < LIFT_MS) { scale = 1 + (LIFT_SCALE - 1) * ease(local / LIFT_MS); at = 0; }
+    else if (local < LIFT_MS + travel) { scale = LIFT_SCALE; at = (local - LIFT_MS) / t.hopMs; }
+    else { scale = LIFT_SCALE - (LIFT_SCALE - 1) * ease(Math.min(1, (local - LIFT_MS - travel) / LAND_MS)); at = t.pts.length - 1; }
+    const i = Math.max(0, Math.min(Math.floor(at), t.pts.length - 2)), f = Math.min(1, at - i);
+    const [ax, ay] = t.pts[i], [bx, by] = t.pts[i + 1] || t.pts[i];
+    const k = t.pts.length > 1 ? ease(f) : 0;
+    g.setAttribute("transform", `translate(${ax + (bx - ax) * k} ${ay + (by - ay) * k}) scale(${scale})`);
+    g.firstChild.setAttribute("cy", 3 + (scale - 1) * 10); // the shadow drops away as it lifts
+  };
+
+  const step = (now) => {
+    const elapsed = now - t0;
+    for (const { g, legs: mine } of pegs.values()) {
+      // The leg under way (or the last one finished); before its first leg the peg waits where it was.
+      const t = [...mine].reverse().find((x) => x.start <= elapsed) || mine[0];
+      place(g, t, elapsed - t.start);
+    }
+    if (elapsed < total) moving.frame = requestAnimationFrame(step);
+    else { stopMoveAnimation(); render(); }
+  };
+  moving.frame = requestAnimationFrame(step);
+  return total;
+}
+
+function stopMoveAnimation() {
+  if (moving) cancelAnimationFrame(moving.frame);
+  moving = null;
+  if (gAnim) gAnim.innerHTML = "";
+}
+
+// ---------- Blocking pegs: a gate on each side, flashing when it first appears ----------
+
+const GATE_HALF = 17;        // half the bar's length, across the track
+const GATE_FLASH_MS = 2600;  // how long a new gate flashes
+const blockerSince = new Map(); // peg key -> when it started blocking (this page saw it)
+
+function noteNewBlockers(g, fresh) {
+  if (!g) return;
+  const now = new Set(g.pegs.filter((p) => p.blocking).map((p) => key(p.color, p.num)));
+  for (const k of [...blockerSince.keys()]) if (!now.has(k)) blockerSince.delete(k);
+  for (const k of now) {
+    // Only flash for a peg that just came out; on first load gates simply show.
+    if (!blockerSince.has(k)) blockerSince.set(k, fresh ? performance.now() : -Infinity);
+  }
+}
+
+function blockerAge(p) {
+  const t = blockerSince.get(key(p.color, p.num));
+  return t === undefined ? Infinity : performance.now() - t;
+}
+
+function drawGate(color, index, parent, age) {
+  const n = layout.track.length;
+  const [cx, cy] = layout.track[index];
+  const g = svg("g", { class: "gate" }, parent);
+  for (const side of [-1, 1]) {
+    const [nx, ny] = layout.track[(index + side + n) % n];
+    // Halfway to the next hole, across the line of the track.
+    const mx = (cx + nx) / 2, my = (cy + ny) / 2;
+    const len = Math.hypot(nx - cx, ny - cy) || 1;
+    const px = -(ny - cy) / len * GATE_HALF, py = (nx - cx) / len * GATE_HALF;
+    const line = { x1: mx - px, y1: my - py, x2: mx + px, y2: my + py };
+    svg("line", { ...line, class: "gate-edge" }, g);
+    svg("line", { ...line, class: "gate-bar", stroke: HEX[color] }, g);
+  }
+  if (age < GATE_FLASH_MS) {
+    g.classList.add("gate-new");
+    g.style.animationDelay = `-${Math.round(age)}ms`; // carry on smoothly across redraws
+  }
+}
+
+// ---------- Winning: confetti in the winners' colours and a bobbing congratulations ----------
+
+const CELEBRATE_MS = 5500;
+
+function celebrate(winners) {
+  document.querySelectorAll(".celebrate").forEach((el) => el.remove());
+  const names = winners.map((c) => seatName(c));
+  const mine = winners.includes(state.you.seat);
+  const team = winners.map(title).join(" & ");
+  const box = document.createElement("div");
+  box.className = "celebrate";
+  box.setAttribute("aria-live", "polite");
+  const msg = document.createElement("div");
+  msg.className = "congrats";
+  msg.innerHTML = '<div class="congrats-big"></div><div class="congrats-small"></div>';
+  msg.querySelector(".congrats-big").textContent = mine ? "Congratulations!" : `Congratulations, ${team}!`;
+  msg.querySelector(".congrats-small").textContent = mine
+    ? (winners.length > 1 ? "Your team wins!" : "You win!")
+    : `${names.join(" & ")} ${winners.length > 1 ? "win" : "wins"} the game`;
+  msg.style.setProperty("--win", HEX[winners[0]]);
+  msg.style.setProperty("--win2", HEX[winners[winners.length - 1]]);
+  box.appendChild(msg);
+  document.body.appendChild(box);
+  if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) popConfetti(box, winners);
+  setTimeout(() => box.remove(), CELEBRATE_MS);
+}
+
+function popConfetti(box, winners) {
+  const colours = winners.flatMap((c) => [HEX[c], lighten(HEX[c], 0.35)]);
+  const w = window.innerWidth, h = window.innerHeight;
+  // Two bursts from the bottom corners and one from the middle, aimed up and inwards.
+  const bursts = [
+    { x: 0, y: h, angle: -60, delay: 0 },
+    { x: w, y: h, angle: -120, delay: 0 },
+    { x: w / 2, y: h * 0.55, angle: -90, delay: 350, spread: 160 },
+  ];
+  for (const b of bursts) {
+    for (let i = 0; i < 70; i++) {
+      const bit = document.createElement("div");
+      bit.className = "confetti" + (Math.random() < 0.3 ? " round" : "");
+      bit.style.background = colours[i % colours.length];
+      bit.style.left = `${b.x}px`;
+      bit.style.top = `${b.y}px`;
+      const size = 6 + Math.random() * 7;
+      bit.style.width = `${size}px`;
+      bit.style.height = `${size * (0.4 + Math.random() * 0.6)}px`;
+      box.appendChild(bit);
+      const angle = ((b.angle + (Math.random() - 0.5) * (b.spread || 50)) * Math.PI) / 180;
+      const speed = (0.45 + Math.random() * 0.55) * h;
+      const dx = Math.cos(angle) * speed, dy = Math.sin(angle) * speed;
+      const fall = h * (0.7 + Math.random() * 0.5);
+      const spin = (Math.random() - 0.5) * 1440;
+      const ms = 2600 + Math.random() * 1800;
+      if (!bit.animate) { bit.remove(); continue; }
+      bit.animate([
+        { transform: "translate(0, 0) rotate(0deg)", opacity: 1 },
+        { transform: `translate(${dx * 0.9}px, ${dy}px) rotate(${spin * 0.4}deg)`, opacity: 1, offset: 0.3 },
+        { transform: `translate(${dx * 1.2}px, ${dy + fall}px) rotate(${spin}deg)`, opacity: 0 },
+      ], { duration: ms, delay: b.delay + Math.random() * 150, easing: "cubic-bezier(.2,.7,.4,1)", fill: "both" })
+        .onfinish = () => bit.remove();
+    }
+  }
+}
+
+// ---------- Dealing: one card at a time from the dealer, starting on their left ----------
+
+const DEAL_GAP_MS = 110, DEAL_FLY_MS = 450;
+const HAND_SIZES = [5, 4, 4];
+let dealing = null; // {got: {color: cards landed so far}, timers}
+
+function startDeal(g, done) {
+  stopDeal();
+  const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const size = HAND_SIZES[g.hand_number - 1];
+  if (quiet || !size || !g.dealer) { done(); return; }
+  const first = COLORS.indexOf(g.dealer) + 1;
+  const order = [];
+  for (let n = 0; n < size; n++) for (let k = 0; k < COLORS.length; k++) order.push(COLORS[(first + k) % COLORS.length]);
+  dealing = { got: Object.fromEntries(COLORS.map((c) => [c, 0])), timers: [], cards: [], done };
+  order.forEach((color, n) => {
+    dealing.timers.push(setTimeout(() => flyDealtCard(g.dealer, color), n * DEAL_GAP_MS));
+  });
+  dealing.timers.push(setTimeout(finishDeal, (order.length - 1) * DEAL_GAP_MS + DEAL_FLY_MS + 50));
+}
+
+function flyDealtCard(dealer, color) {
+  if (!dealing) return;
+  const seatRect = (c) => $(`seat-${sideOf(c)}`).getBoundingClientRect();
+  const target = $(`seat-${sideOf(color)}`).querySelector(".seat-cards");
+  const from = seatRect(dealer), to = (target || $(`seat-${sideOf(color)}`)).getBoundingClientRect();
+  const card = cardEl(null, "small dealt");
+  card.style.left = `${from.left + from.width / 2 - 19}px`;
+  card.style.top = `${from.top + from.height / 2 - 27}px`;
+  document.body.appendChild(card);
+  dealing.cards.push(card);
+  const dx = to.left + Math.min(to.width, 60) / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const spin = (Math.random() - 0.5) * 40;
+  const land = () => {
+    card.remove();
+    if (!dealing) return;
+    dealing.got[color]++;
+    render();
+  };
+  if (!card.animate) { land(); return; }
+  card.animate([
+    { transform: `translate(0, 0) rotate(${spin}deg) scale(0.9)` },
+    { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(1)` },
+  ], { duration: DEAL_FLY_MS, easing: "ease-out", fill: "forwards" }).onfinish = land;
+}
+
+function finishDeal() {
+  const done = dealing && dealing.done;
+  stopDeal();
+  render();
+  if (done) done();
+}
+
+function stopDeal() {
+  if (!dealing) return;
+  dealing.timers.forEach(clearTimeout);
+  dealing.cards.forEach((c) => c.remove());
+  dealing = null;
+}
+
+// ---------- Announcements ("Jacked by ...", "... folds"): a card zooms out from a seat, then back ----------
+
+const FLY_GROW_MS = 550, FLY_HOLD_MS = 1500, FLY_BACK_MS = 550;
+const SUITS = { S: "\u2660", H: "\u2665", D: "\u2666", C: "\u2663" };
+let flyQueue = [];
+
+// Several can come at once (a jacked player lays a card, then the next player folds): one at a time.
+function announce(fly) {
+  flyQueue.push(fly);
+  if (flyQueue.length === 1) showFlyout(fly);
+}
+
+function nextFlyout() {
+  flyQueue.shift();
+  if (flyQueue.length) showFlyout(flyQueue[0]);
+  else $("flyout")?.classList.add("hidden");
+}
+
+function showJacked(j) {
+  if (!j.by || !j.jack) return;
+  const by = j.by === state.you.seat ? "you" : whoIs(j.by);
+  const suit = j.jack.slice(-1);
+  announce({
+    from: j.by,
+    text: state.you.seat === j.color ? `Jacked by ${by}` : `${whoIs(j.color)} jacked by ${by}`,
+    card: `J${SUITS[suit] || ""}`,
+    red: "HD".includes(suit),
+  });
+}
+
+function showFolded(color) {
+  announce({
+    from: color,
+    text: state.you.seat === color ? "You have no playable Cards, Folding" : `${whoIs(color)} folds`,
+    card: null, // face down: the cards they couldn't play
+  });
+}
+
+function showFlyout(f) {
+  let box = $("flyout");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "flyout";
+    box.setAttribute("role", "status");
+    document.body.appendChild(box);
+  }
+  box.innerHTML = "";
+  const card = document.createElement("div");
+  card.className = "fly-card" + (f.red ? " red-suit" : "") + (f.card ? "" : " card-back");
+  card.textContent = f.card || "";
+  const msg = document.createElement("div");
+  msg.className = "fly-msg";
+  msg.textContent = f.text;
+  msg.style.color = lighten(HEX[f.from], 0.35);
+  box.append(card, msg);
+  box.classList.remove("hidden");
+
+  // From the player's spot at the table to the middle of the screen, and back.
+  const from = $(`seat-${sideOf(f.from)}`).getBoundingClientRect();
+  const to = card.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const away = `translate(${dx}px, ${dy}px) scale(0.2)`;
+  const total = FLY_GROW_MS + FLY_HOLD_MS + FLY_BACK_MS;
+  const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (card.animate && !quiet) {
+    card.animate([
+      { transform: away, opacity: 0.3, offset: 0 },
+      { transform: "none", opacity: 1, offset: FLY_GROW_MS / total },
+      { transform: "none", opacity: 1, offset: (FLY_GROW_MS + FLY_HOLD_MS) / total },
+      { transform: away, opacity: 0, offset: 1 },
+    ], { duration: total, easing: "ease-in-out", fill: "forwards" });
+    msg.animate([
+      { opacity: 0, offset: 0 }, { opacity: 0, offset: FLY_GROW_MS / total * 0.6 },
+      { opacity: 1, offset: FLY_GROW_MS / total }, { opacity: 1, offset: (FLY_GROW_MS + FLY_HOLD_MS) / total },
+      { opacity: 0, offset: Math.min(1, (FLY_GROW_MS + FLY_HOLD_MS + 150) / total) }, { opacity: 0, offset: 1 },
+    ], { duration: total, fill: "forwards" });
+  }
+  clearTimeout(showFlyout.timer);
+  showFlyout.timer = setTimeout(nextFlyout, quiet ? 2200 : total);
 }
 
 // ---------- Choosing a play: card, then peg(s) ----------
@@ -514,17 +1237,30 @@ function finishSeven() {
 }
 $("done").onclick = finishSeven;
 
+// Why a card in my hand can't be played (a blocking peg in the way, or just no move).
+function whyNot(i) {
+  const g = state.game, label = g.hand[i].label;
+  const by = (g.blocked_by && g.blocked_by[i]) || [];
+  if (!by.length) return `${label} can't move right now`;
+  const whose = by.map((c) => (c === state.you.seat ? "your" : `${whoIs(c)}'s`));
+  const list = whose.length > 1 ? `${whose.slice(0, -1).join(", ")} and ${whose.at(-1)}` : whose[0];
+  return `${label} is blocked by ${list} peg${by.length > 1 ? "s" : ""} on ${by.length > 1 ? "their start spots" : "its start spot"}`;
+}
+
 function clickCard(i) {
   if (!myTurn() || sel.pending) return;
   const g = state.game;
   if (g.skip_pending) return sendPlay(i, null);
-  if (sel.card === i) sel = freshSel();
-  else if (!g.playable[i]) sel = freshSel(`${g.hand[i].label} can't move right now - pick another card`);
-  else {
-    sel = freshSel();
-    sel.card = i;
-    if (cardRank() === "7") requestSeven([]);
-    sel.msg = promptFor();
+  const laid = myLaid();
+  if (laid !== null) {
+    if (i !== laid) sel.msg = `Card laid is card played - you have to play your ${g.hand[laid].label}. ${promptFor()}`;
+  } else if (!g.playable[i]) {
+    sel = freshSel(`${whyNot(i)} - pick another card`);
+  } else {
+    // Lay it face up for everyone. It can't be taken back; the new state brings it back as selected.
+    send({ type: "lay", card: i, turn_seq: g.turn_seq });
+    sel = freshSel("Laying it down...");
+    sel.pending = true;
   }
   render();
 }
@@ -572,7 +1308,8 @@ function chooseSteps(steps) {
 
 document.addEventListener("keydown", (e) => {
   if (!state || state.phase !== "playing" || e.target.tagName === "INPUT") return;
-  if (e.key === "Escape") { sel = freshSel(); render(); }
+  // Esc starts the peg choice over; the laid card stays laid.
+  if (e.key === "Escape" && !sel.pending) { sel = freshSel(); render(); }
   if (e.key === "Enter") finishSeven();
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= 9) {

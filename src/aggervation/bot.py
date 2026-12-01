@@ -39,10 +39,17 @@ def evaluate(players: list[Player], team: set[str]) -> float:
     return ours - OPPONENT_WEIGHT * theirs
 
 
-def choose_play(game: Game, rng: random.Random | None = None) -> tuple[Card, Move | None]:
-    """The card (and move) the current player should play."""
+def choose_play(
+    game: Game, rng: random.Random | None = None, card: Card | None = None
+) -> tuple[Card, Move | None]:
+    """The card (and move) the current player should play.
+
+    ``card`` is one already laid down (card laid is card played): only its moves are considered.
+    """
     rng = rng or random.Random()
     player = game.current_player
+    if card is not None and game.skip_pending:
+        return card, None
 
     if game.skip_pending:
         card = min(player.hand, key=lambda c: SKIP_PREFERENCE.index(c.rank))
@@ -52,15 +59,15 @@ def choose_play(game: Game, rng: random.Random | None = None) -> tuple[Card, Mov
     control = game.controlled_color(player)
     best: list[tuple[Card, Move]] = []
     best_score = float("-inf")
-    for card in player.hand:
-        for move in game.legal_moves(card):
+    for option in [card] if card is not None else player.hand:
+        for move in game.legal_moves(option):
             trial = copy_pegs(game.players)
             apply_move(trial, control, move)
             score = evaluate(trial, team)
             if score > best_score + 1e-9:
-                best, best_score = [(card, move)], score
+                best, best_score = [(option, move)], score
             elif abs(score - best_score) <= 1e-9:
-                best.append((card, move))
+                best.append((option, move))
     if not best:
         raise RuntimeError(f"{player.color} has no legal play (should have folded)")
     return rng.choice(best)
