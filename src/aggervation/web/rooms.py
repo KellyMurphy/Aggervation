@@ -30,7 +30,9 @@ BOT_DELAY = float(os.environ.get("AGGRAVATION_BOT_DELAY", "2.0"))
 HAND_PAUSE = float(os.environ.get("AGGRAVATION_HAND_PAUSE", "5.0"))
 JACKED_DELAY = 2.0  # more time after a jacked player lays a card, for the "Jacked by" announcement
 DEAL_DELAY = 2.5  # more time after a hand is dealt, for the cards to be shown going round
-FOLD_DELAY = 2.0  # more time for each player who folded, for the "... folds" announcement
+# More time for each player who folded, for the "... folds" announcement. It's shown after the last
+# move has played out (which BOT_DELAY covers), so this is the announcement's full length.
+FOLD_DELAY = 2.6
 EXTRA_STEP_DELAY = 0.7  # more time per extra part of the last move (a 7 in 3 parts is shown part by part)
 DISCONNECT_GRACE = 30.0
 # The person who made the game is always its host. Only if they've been gone this long can someone

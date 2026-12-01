@@ -43,20 +43,19 @@ as the game enforces them, are below.
 | **6** | Move one of your pegs on the track **backwards** 6 |
 | **2-5, 8, 9** | Move forward that many |
 
-- Only an Ace or King brings a peg out of base. If your start spot holds an opponent's peg, coming out
-  sends it back to base. If it holds one of your own pegs, you can't come out.
+- Only an Ace or King brings a peg out of base. If your start spot holds a peg (anyone's, even your own),
+  coming out sends it back to base, unless it's your own peg blocking there.
 - While choosing a 7 online, you can take steps back off a peg you've moved until you press **Play 7**.
   For example, move a peg 4, take 2 back, and have 5 left to use.
 
 ### Moving, jumping and sending pegs home
 
 - Pegs may **jump** over other pegs, except a blocking peg on its start spot, or any peg in a home row.
-- **Landing** on an opponent's peg (or your partner's) sends it back to base. You can't land on your own
-  peg.
-- A 7 is different: it sends back **every** peg it passes as well as the one it lands on, your own
+- **Landing** on any peg on the track sends it back to base: an opponent's, your partner's, or your own.
+- A 7 goes further: it sends back **every** peg it passes as well as the one it lands on, your own
   included.
-- Moving backwards with a 6 works the same way. You can't pass a blocking peg, landing on another
-  player's peg sends it to base, and you can't land on your own.
+- Moving backwards with a 6 works the same way. You can't pass a blocking peg, and landing on any peg
+  sends it to base.
 - Only pegs on the track can be swapped (with a 10) or moved backwards (with a 6). Pegs in base or home
   can't.
 
@@ -114,10 +113,12 @@ Then open http://localhost:8500.
   The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
 - When a jacked player lays their card, the jack zooms out from the player who played it with
   "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
-- Two looks, picked in the waiting room (each player's own choice, remembered by their browser): **Default**, and
-  **Game Day**, an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
+- Three looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged): **Default**, and
+  **Game Day**, an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window. **Up North — Lakeside Fire** adds a lakeside campfire backdrop,
+  a smoked-cedar board, recessed holes and a pine-and-lake engraving, preserving all 128 original hole positions.
 - Every move is shown: the peg lifts, travels over each hole it passes (into home, too), and settles in its
   new hole. Pegs sent back to base fly home after it lands.
+- **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
 - A game everyone has left is paused, and after 15 minutes it's ended and removed from the server.
   Anyone coming back within that time carries on where they left off.
 - Refreshing or reconnecting puts you back in your seat. If a player drops out, the computer covers their turns
@@ -199,6 +200,7 @@ uv run --with pytest pytest
 | `src/aggervation/view.py` | Board geometry and drawing |
 | `src/aggervation/selection.py` | Turning clicks into a play (card, then peg) |
 | `src/aggervation/bot.py` | The computer player |
+| `docs/advanced-bot-strategy.md` | Strategy ideas for a smarter computer player |
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
 | `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |

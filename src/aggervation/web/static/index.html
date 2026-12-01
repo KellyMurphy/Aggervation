@@ -6,9 +6,11 @@
   <title>Aggravation</title>
   <link rel="stylesheet" href="/static/style.css">
   <!-- Apply the saved theme before the first paint, so the page never flashes the wrong one. -->
-  <script>if (localStorage.aggTheme === "gameday") document.documentElement.dataset.theme = "gameday";</script>
+  <script>if (["gameday", "lakeside"].includes(localStorage.aggTheme)) document.documentElement.dataset.theme = localStorage.aggTheme;</script>
 </head>
 <body>
+  <div id="lake-scene" aria-hidden="true"></div>
+  <header id="lake-header"><div><strong>Aggravation</strong><small>UP NORTH · LAKESIDE FIRE</small></div></header>
   <!-- The dining table around the game: drinks and snacks, seen from above. Purely decoration. -->
   <div id="decor" aria-hidden="true">
     <svg class="decor-item lemonade" viewBox="0 0 220 220">
@@ -101,12 +103,14 @@
         <select id="theme">
           <option value="default">Default</option>
           <option value="gameday">Game Day</option>
+          <option value="lakeside">Up North — Lakeside Fire</option>
         </select>
       </label>
       <button id="start" class="primary">Start game</button>
       <p id="lobby-note" class="hint"></p>
       <p id="watchers" class="hint"></p>
       <div class="tools">
+        <button class="show-rules">Show Rules</button>
         <button class="report-bug">Report a problem</button>
         <button class="restore-state host-only hidden">Restore game state</button>
         <div class="hint report-note"></div>
@@ -147,14 +151,72 @@
         <ol id="log" class="log"></ol>
         <div class="code-small">Game <span id="table-code"></span></div>
         <div class="tools">
+          <button class="show-rules">Show Rules</button>
           <button class="report-bug">Report a problem</button>
-          <button id="copy-state" class="host-only hidden">Copy game state</button>
-          <button class="restore-state host-only hidden">Restore game state</button>
-          <div id="state-note" class="hint report-note"></div>
+          <label class="theme-row" for="game-theme">Your theme
+            <select id="game-theme" aria-describedby="game-theme-note"></select>
+          </label>
+          <div id="game-theme-note" class="hint">Only changes your view.</div>
+          <div class="hint report-note"></div>
         </div>
       </aside>
     </section>
   </main>
+  <!-- The house rules, opened from "Show Rules" in the waiting room and at the table. -->
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <div class="rules-head">
+      <h2 id="rules-title">House Rules</h2>
+      <button class="rules-close" aria-label="Close rules">&times;</button>
+    </div>
+    <div class="rules-body">
+      <h3>The board</h3>
+      <ul>
+        <li>Four players: Red, Green, Blue and Yellow, each with 4 pegs that start in their <b>base</b>.</li>
+        <li>Pegs come out onto their colour's <b>start spot</b>, go once around the track, and turn into their own <b>home</b> row.</li>
+        <li><b>Partners</b> (if on) sit opposite each other: Red &amp; Blue, Green &amp; Yellow.</li>
+      </ul>
+      <h3>Dealing and turns</h3>
+      <ul>
+        <li>Cards replace dice. Each deal uses a full 52-card deck, split into three hands: 5 cards, then 4, then 4. After the third hand the dealer moves one seat left.</li>
+        <li>On your turn, play one card and move with it. <b>If any card in your hand can be played, you must play one.</b></li>
+        <li><b>Card laid is card played:</b> once you pick a card you can't swap it for another.</li>
+        <li><b>Folding:</b> if none of your cards can be played, you fold and sit out until the next hand.</li>
+      </ul>
+      <h3>The cards</h3>
+      <table class="rules-cards">
+        <tr><th>A</th><td>Come out of base onto your start spot, <b>or</b> move 1</td></tr>
+        <tr><th>K</th><td>Come out of base onto your start spot, <b>or</b> move 13</td></tr>
+        <tr><th>Q</th><td>Move 12</td></tr>
+        <tr><th>J</th><td>Move 11. The <b>next player is skipped</b>: they lay a card without moving. If they lay a jack, the skip passes on.</td></tr>
+        <tr><th>10</th><td><b>Swap</b> one of your pegs on the track with any other peg on the track. The only card that can move a blocking peg off its start spot.</td></tr>
+        <tr><th>7</th><td><b>Split 7</b> forward among your pegs in play, in any amounts. All 7 must be used. <b>Every peg it passes or lands on goes back to base, even your own.</b> Can't bring a peg out of base.</td></tr>
+        <tr><th>6</th><td>Move one of your pegs <b>backwards</b> 6</td></tr>
+        <tr><th>2–5, 8, 9</th><td>Move forward that many</td></tr>
+      </table>
+      <h3>Jumping and sending pegs home</h3>
+      <ul>
+        <li>Pegs may jump other pegs, except a blocking peg on its start spot or any peg in a home row.</li>
+        <li>Landing on any peg sends it back to base: an opponent's, your partner's, or your own.</li>
+        <li>Only pegs on the track can be swapped (10) or moved backwards (6).</li>
+      </ul>
+      <h3>Blocking the start spot</h3>
+      <ul>
+        <li>A peg brought <b>straight out of base</b> with an Ace or King blocks its start spot: nothing can pass it or land on it, and it can't be sent back.</li>
+        <li>It stops blocking as soon as it moves. A peg that reaches the start spot any other way doesn't block.</li>
+      </ul>
+      <h3>Home</h3>
+      <ul>
+        <li>A peg at its home entry must turn into home, and must move up the home row by an <b>exact count</b>.</li>
+        <li>Pegs in home are safe, and no peg may jump another peg in the home row.</li>
+        <li><b>Shortcut:</b> a peg that backs up with a 6 onto or behind its own home entry turns into home on its next forward move.</li>
+      </ul>
+      <h3>Partners and winning</h3>
+      <ul>
+        <li>Once all 4 of your pegs are home, every card you play moves your <b>partner's</b> pegs. A 7 that brings your last peg home can finish on your partner's pegs.</li>
+        <li><b>With partners</b>, a team wins when all 8 of its pegs are home. <b>Without</b>, the first player with all 4 home wins.</li>
+      </ul>
+    </div>
+  </dialog>
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

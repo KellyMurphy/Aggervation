@@ -48,13 +48,25 @@ function freshSel(msg = "") {
 $("name").value = localStorage.aggName || "";
 
 // Theme: each player's own choice, kept in this browser. index.html applies it before first paint.
-$("theme").value = localStorage.aggTheme === "gameday" ? "gameday" : "default";
-$("theme").onchange = () => {
-  const theme = $("theme").value;
-  localStorage.aggTheme = theme;
-  if (theme === "default") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
-};
+const themeControls = [$("theme"), $("game-theme")];
+// Share the same choices in the waiting room and during play.
+$("game-theme").replaceChildren(...Array.from($("theme").options, (option) => option.cloneNode(true)));
+const savedTheme = ["gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "default";
+for (const control of themeControls) {
+  control.value = savedTheme;
+  control.onchange = () => {
+    const theme = control.value;
+    localStorage.aggTheme = theme;
+    for (const other of themeControls) other.value = theme;
+    if (theme === "default") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    // Rebuilding removes the animation layer: settle any travelling pegs first.
+    // Keep the selected card, swap choice, and split-seven preview intact.
+    stopMoveAnimation();
+    boardBuilt = false;
+    if (state) render();
+  };
+}
 
 function showError(msg) {
   const id = !code ? "home-error" : state?.phase === "lobby" ? "lobby-error" : "table-error";
@@ -136,7 +148,6 @@ function connect() {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") onState(msg);
     else if (msg.type === "seven") onSeven(msg);
-    else if (msg.type === "export") onExport(msg);
     else if (msg.type === "reported") setReportNote(`Thanks! Your report was saved (${msg.id}).`);
     else if (msg.type === "error") {
       if (msg.fatal) leaveRoom(msg.message);
@@ -163,9 +174,24 @@ function onSeven(m) {
 
 let pageVersion = null; // the server's version when this page loaded
 
+// Players who folded after the last play, held back until that play's pegs have moved:
+// they keep their cards (as they were before the play) and aren't marked folded until then.
+// {colors: Set, players: {color: previous player info}, myHand: [cards], timer}
+let heldFolds = null;
+
+function releaseFolds() {
+  if (!heldFolds) return;
+  const h = heldFolds;
+  heldFolds = null;
+  clearTimeout(h.timer);
+  h.colors.forEach(showFolded);
+}
+
 function onState(s) {
+  releaseFolds(); // a new update before the last move finished showing: announce its folds now
   const prevSeq = lastSeq;
   const prevPhase = state ? state.phase : null;
+  const prevGame = state && state.game;
   // The server was updated since this page loaded: reload to get the new page (you keep your seat).
   if (s.version) {
     if (pageVersion === null) pageVersion = s.version;
@@ -197,7 +223,16 @@ function onState(s) {
   lastHandKey = handKey;
   const folds = (fresh || fromLobby) && s.game.folded ? s.game.folded.slice() : [];
   if (newHand) startDeal(s.game, () => folds.forEach(showFolded));
-  else folds.forEach(showFolded);
+  else if (folds.length && moveMs && prevGame) {
+    // Fold only once the pegs have finished moving.
+    const prevLaid = prevGame.laid && prevGame.laid.color === s.you.seat ? prevGame.laid.index : null;
+    heldFolds = {
+      colors: new Set(folds),
+      players: prevGame.players,
+      myHand: (prevGame.hand || []).filter((_, i) => i !== prevLaid),
+      timer: setTimeout(() => { releaseFolds(); if (state) render(); }, moveMs),
+    };
+  } else folds.forEach(showFolded);
   const review = s.game && s.game.review;
   reviewEnds = review ? Date.now() + review.seconds * 1000 : 0;
   clearInterval(reviewTimer);
@@ -306,6 +341,14 @@ $("copy-link").onclick = async () => {
   }
 };
 
+// ---------- House rules (anyone, any time) ----------
+
+const rulesDialog = $("rules-dialog");
+for (const b of document.querySelectorAll(".show-rules")) b.onclick = () => rulesDialog.showModal();
+rulesDialog.querySelector(".rules-close").onclick = () => rulesDialog.close();
+// Clicking the dimmed backdrop (outside the dialog box) closes it too.
+rulesDialog.onclick = (e) => { if (e.target === rulesDialog) rulesDialog.close(); };
+
 // ---------- Reporting a problem (anyone) ----------
 
 function setReportNote(text) {
@@ -340,22 +383,10 @@ for (const b of document.querySelectorAll(".report-bug")) {
   };
 }
 
-// ---------- Host troubleshooting: copy / restore the whole game ----------
+// ---------- Host troubleshooting: restore from the waiting room ----------
 
 function showHostTools() {
   for (const el of document.querySelectorAll(".host-only")) el.classList.toggle("hidden", !state.you.host);
-}
-
-$("copy-state").onclick = () => send({ type: "export" });
-
-async function onExport(msg) {
-  const text = JSON.stringify(msg.state);
-  try {
-    await navigator.clipboard.writeText(text);
-    $("state-note").textContent = "Game state copied to the clipboard";
-  } catch {
-    window.prompt("Copy this game state:", text);
-  }
 }
 
 for (const b of document.querySelectorAll(".restore-state")) {
@@ -365,7 +396,6 @@ for (const b of document.querySelectorAll(".restore-state")) {
     let data;
     try { data = JSON.parse(text); } catch { return showError("That isn't a copied game state"); }
     send({ type: "restore", state: data });
-    if ($("state-note")) $("state-note").textContent = "";
   };
 }
 
@@ -450,7 +480,9 @@ function renderTable() {
     div.className = "player" + (color === g.current && s.phase === "playing" ? " current" : "");
     seatStyle(div, color);
     const lines = [];
-    let status = p.folded ? "folded" : `${p.cards} card${p.cards === 1 ? "" : "s"}`;
+    const held = heldFold(color);
+    const cardCount = held ? held.cards : p.cards;
+    let status = p.folded && !held ? "folded" : `${cardCount} card${cardCount === 1 ? "" : "s"}`;
     if (g.winners.includes(color)) status = "winner!";
     else if (p.all_home) status += ", all home";
     if (g.dealer === color) status += ", dealer";
@@ -497,6 +529,11 @@ function cardEl(card, cls = "") {
   return b;
 }
 
+// What a player held before the last play, while their fold waits for its pegs to move.
+function heldFold(color) {
+  return heldFolds && heldFolds.colors.has(color) ? heldFolds.players[color] : null;
+}
+
 function renderSeats() {
   const s = state, g = s.game, review = g.review;
   for (const color of COLORS) {
@@ -510,7 +547,8 @@ function renderSeats() {
     label.className = "seat-label";
     const who = seat.kind === "computer" ? "Computer" : seatName(color);
     const tags = [];
-    const folded = review ? review.folded.includes(color) : p.folded;
+    const held = !review && heldFold(color);
+    const folded = review ? review.folded.includes(color) : p.folded && !held;
     if (folded) tags.push("folded");
     if (g.dealer === color) tags.push("dealer");
     if (seat.kind === "human" && !seat.connected) tags.push("away");
@@ -538,6 +576,14 @@ function renderSeats() {
       else for (let i = 0; i < (p.folded ? got : Math.min(got, p.face_down)); i++) {
         hand.appendChild(cardEl(null, "small"));
       }
+    } else if (held) {
+      // About to fold: their cards stay in hand until the last move has been shown.
+      if (color === s.you.seat) for (const c of heldFolds.myHand) {
+        const b = cardEl(c);
+        b.disabled = true;
+        hand.appendChild(b);
+      }
+      else for (let i = 0; i < held.face_down; i++) hand.appendChild(cardEl(null, "small"));
     } else if (!review) {
       if (color === s.you.seat) renderMyHand(hand);
       else for (let i = 0; i < p.face_down; i++) hand.appendChild(cardEl(null, "small"));
@@ -611,7 +657,7 @@ function applyRotation() {
 // image (one picture, made once) rather than a live filter, so moving pegs don't make it redraw.
 function woodImage(w, h) {
   const r = Math.min(w, h) / 2;
-  const src = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+  let src = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
     <defs>
       <radialGradient id="tone" cx="45%" cy="40%" r="65%">
         <stop offset="0" stop-color="#d9b07f"/><stop offset="0.7" stop-color="#c49a6c"/>
@@ -630,6 +676,11 @@ function woodImage(w, h) {
     <circle cx="${w / 2}" cy="${h / 2}" r="${r - 5}" fill="url(#tone)" filter="url(#grain)"/>
     <circle cx="${w / 2}" cy="${h / 2}" r="${r - 5}" fill="none" stroke="#6b4423" stroke-width="10"/>
   </svg>`;
+  if (document.documentElement.dataset.theme === "lakeside") {
+    src = src.replaceAll("#d9b07f", "#a17048").replaceAll("#c49a6c", "#855432")
+      .replaceAll("#b68c60", "#51311f").replaceAll("#6b4423", "#38251b")
+      .replace("0.9 0 0 0 -0.33", "0.55 0 0 0 -0.23");
+  }
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
 }
 
@@ -638,6 +689,58 @@ function svg(tag, attrs, parent) {
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   if (parent) parent.appendChild(el);
   return el;
+}
+
+// Decoration only: preserve every original hole and keep the engraving upright for each seat.
+function decorateLakesideBoard() {
+  const defs = svg("defs", {}, root);
+  defs.innerHTML = `
+    <radialGradient id="recess" cx="60%" cy="85%">
+      <stop stop-color="#4b3020"/><stop offset=".65" stop-color="#281a13"/>
+      <stop offset="1" stop-color="#100d0b"/>
+    </radialGradient>
+    <linearGradient id="rim-light" x1="0" y1="0" x2="1" y2=".4">
+      <stop stop-color="#563621"/><stop offset=".6" stop-color="#a57749"/>
+      <stop offset="1" stop-color="#f0b265"/>
+    </linearGradient>`;
+  const [w, h] = layout.viewbox;
+  svg("ellipse", { cx: w / 2, cy: h / 2, rx: w / 2 - 13, ry: h / 2 - 13,
+    fill: "none", stroke: "url(#rim-light)", "stroke-width": 5 }, root);
+  const startColors = Object.fromEntries(COLORS.map((c) => [layout.players[c].start_index, lighten(HEX[c], 0.25)]));
+  root.querySelectorAll(":scope > circle").forEach((hole, i) => {
+    hole.style.fill = "url(#recess)";
+    hole.style.stroke = i < layout.track.length ? "#ba8e60" : hole.getAttribute("stroke");
+    hole.style.strokeWidth = i < layout.track.length ? "2.2" : "4";
+    if (startColors[i]) {
+      hole.style.stroke = startColors[i];
+      hole.style.strokeWidth = "6";
+    }
+  });
+
+  // Counter-rotate the whole engraving with the title so it reads upright from every seat.
+  const engraving = svg("g", { "pointer-events": "none" }, root);
+  const title = boardTitle;
+  engraving.append(title);
+  boardTitle = engraving;
+  title.textContent = "Aggravation";
+  title.setAttribute("y", "480");
+  Object.assign(title.style, { fontFamily: "Georgia,serif", fontSize: "66px",
+    fill: "#301f16", stroke: "#d6a571", strokeOpacity: ".5" });
+  const art = svg("g", { stroke: "#30231b", "stroke-width": 4, fill: "none", opacity: ".78",
+    "stroke-linecap": "round", "stroke-linejoin": "round" }, engraving);
+  // Decoration stays inside the open center; it adds no playable positions.
+  svg("path", { d: "M445 665 Q510 650 568 664 T705 665 T803 657 M470 687 Q535 676 590 687 T768 685 M510 710 Q570 699 622 710 T730 709 M560 730 Q625 721 681 730" }, art);
+  for (const [x, y, scale] of [[471, 625, 1], [515, 642, .72], [749, 630, .9], [786, 644, .6]]) {
+    const tree = svg("g", { transform: `translate(${x} ${y}) scale(${scale})` }, art);
+    svg("path", { d: "M0 -110 L-25 -65 H-12 L-36 -30 H-17 L-44 0 H44 L17 -30 H36 L12 -65 H25 Z",
+      fill: "#36271d", stroke: "#bd8958", "stroke-width": 1.3 }, tree);
+    svg("path", { d: "M0 0 V20" }, tree);
+  }
+  svg("path", { d: "M553 630 Q623 613 699 632 M573 644 Q624 636 678 646" }, art);
+  svg("path", { d: "M604 569 Q621 554 638 569 M638 569 Q655 554 670 569", "stroke-width": 3 }, art);
+  svg("text", { x: 625, y: 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
+    "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
+    "letter-spacing": 5 }, engraving).textContent = "UP NORTH";
 }
 
 function buildBoard() {
@@ -662,6 +765,7 @@ function buildBoard() {
     for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 2 }, root);
     for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 3 }, root);
   }
+  if (document.documentElement.dataset.theme === "lakeside") decorateLakesideBoard();
   gPegs = svg("g", {}, root);
   gAnim = svg("g", { "pointer-events": "none" }, root);
   gMarkers = svg("g", {}, root);
