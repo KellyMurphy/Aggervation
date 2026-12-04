@@ -103,7 +103,7 @@ h2 { margin: 0; }
 .vert .hand .playing-card + .playing-card, .vert .played .playing-card + .playing-card { margin-top: -30px; }
 .played-empty { color: #fff4; font-size: 0.7em; align-self: center; padding: 0 0.3em; }
 .playing-card.small {
-  width: 38px; height: 54px; font-size: 0.8em; border-radius: 5px; cursor: default;
+  width: 38px; height: 54px; font-size: 1em; border-radius: 5px; cursor: default;
   align-items: flex-start; justify-content: flex-start; padding: 2px 3px;
 }
 .playing-card.small:disabled { opacity: 1; }
@@ -112,7 +112,7 @@ h2 { margin: 0; }
 .playing-card.locked { cursor: default; }
 .playing-card {
   width: 58px; height: 84px; border-radius: 8px; background: var(--card); color: var(--ink);
-  border: 1px solid var(--ink); font: 700 1.25em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
+  border: 1px solid var(--ink); font: 700 1.6em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
   display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 0.08s;
 }
 .playing-card.red-suit { color: #c8141e; }
@@ -122,6 +122,10 @@ h2 { margin: 0; }
 .card-back { background: repeating-linear-gradient(45deg, #783030, #783030 6px, #8a3a3a 6px, #8a3a3a 12px); cursor: default; }
 .prompt { color: #eee; min-height: 1.3em; }
 .over { background: var(--panel); padding: 0.9em; border-radius: 10px; text-align: center; }
+/* Game over: a big Play again, then Quit and Back to lobby side by side below it. */
+.over #again.big { display: block; width: 100%; margin-top: 0.6em; padding: 0.8em 1em; font-size: 1.25em; }
+.over-buttons { display: flex; gap: 0.5em; margin-top: 0.5em; }
+.over-buttons button { flex: 1; }
 .players { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em; }
 .player {
   background: var(--panel); border-radius: 8px; padding: 0.45em 0.6em; font-size: 0.88em;
@@ -181,7 +185,7 @@ h2 { margin: 0; }
   }
   #seat-left .played, #seat-top .played, #seat-right .played { min-height: 48px; padding: 2px; }
   #seat-left .playing-card.small, #seat-top .playing-card.small, #seat-right .playing-card.small {
-    width: 32px; height: 46px; font-size: 0.72em; margin-top: 0 !important;
+    width: 32px; height: 46px; font-size: 0.85em; margin-top: 0 !important;
   }
   /* Overlap the cards sideways; each card's rank is in its top-left corner, so it still shows.
      Five cards are at most 32 + 4 x 18 = 104px wide, which fits a third of a 375px phone. */
@@ -493,3 +497,59 @@ h2 { margin: 0; }
 :root[data-theme="gameday"] .rules-body h3 { color: #b5532b; }
 [data-theme="lakeside"] #rules-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
 [data-theme="lakeside"] .rules-body h3 { color: #e5b675; font-family: Georgia, serif; }
+
+/* Table chat: a button in the corner that opens a small panel (all themes). */
+#chat { position: fixed; right: 16px; bottom: 16px; z-index: 40; }
+#chat-toggle {
+  background: var(--panel); color: #eee; border-color: #fff3; box-shadow: 0 4px 14px #0006;
+  font-weight: 600; padding: 0.55em 1.1em; border-radius: 999px;
+}
+#chat-unread {
+  display: inline-block; min-width: 1.4em; margin-left: 0.3em; padding: 0 0.35em; border-radius: 999px;
+  background: var(--red); color: #fff; font-size: 0.8em; text-align: center;
+}
+#chat-panel {
+  width: min(340px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 0.4em;
+  background: var(--panel); color: #eee; border: 1px solid #fff3; border-radius: 14px;
+  padding: 0.7em; box-shadow: 0 10px 30px #0008;
+}
+.chat-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.chat-head button { background: none; border: none; color: var(--muted); font-size: 1.3em; padding: 0 0.3em; }
+#chat-lines {
+  list-style: none; margin: 0; padding: 0.3em; height: 240px; overflow-y: auto;
+  background: #0003; border-radius: 8px; font-size: 0.92em; overflow-wrap: anywhere;
+}
+#chat-lines li { padding: 0.15em 0.2em; }
+#chat-lines li b { color: var(--seat-text, var(--muted)); }
+#chat-form { display: flex; gap: 0.4em; }
+#chat-form input { flex: 1; min-width: 0; }
+#chat-panel .error:empty { display: none; }
+:root[data-theme="gameday"] #chat-toggle, :root[data-theme="gameday"] #chat-panel { background: #fffaf0; color: #3b3127; border-color: #0002; }
+:root[data-theme="gameday"] #chat-lines { background: #0000000d; }
+:root[data-theme="gameday"] #chat-lines li b { color: var(--seat-ink, #5b4d3d); }
+[data-theme="lakeside"] #chat-toggle, [data-theme="lakeside"] #chat-panel { background: #132e36f2; color: #f5e6cb; border-color: #b7a27a70; }
+@media (max-width: 600px) {
+  #chat { right: 8px; bottom: 8px; }
+  #chat-lines { height: 180px; }
+}
+
+/* "Open in another tab" notice (app.js) */
+#elsewhere {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60;
+  background: #fff4c2; color: #3b3127; border: 1px solid #0003; border-radius: 10px;
+  padding: 0.6em 0.9em; box-shadow: 0 6px 20px #0006; display: flex; gap: 0.7em; align-items: center;
+}
+#elsewhere button { padding: 0.3em 0.8em; background: var(--board); font-weight: 700; }
+
+/* Chat emoji picker */
+#emoji-toggle { padding: 0.3em 0.5em; font-size: 1.1em; line-height: 1; }
+#emoji-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(2.2em, 1fr)); gap: 2px;
+  background: #0003; border-radius: 8px; padding: 0.3em; max-height: 150px; overflow-y: auto;
+}
+#emoji-grid button {
+  background: none; border: none; padding: 0.2em; font-size: 1.3em; line-height: 1.2; border-radius: 6px;
+}
+#emoji-grid button:hover, #emoji-grid button:focus-visible { background: #fff2; }
+:root[data-theme="gameday"] #emoji-grid { background: #0000000d; }
+:root[data-theme="gameday"] #emoji-grid button:hover { background: #0001; }

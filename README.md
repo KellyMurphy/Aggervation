@@ -112,15 +112,23 @@ Then open http://localhost:8500.
   Cards played this hand stay face up in front of each player, and after each hand there's a short pause
   so everyone can look them over; the next hand is dealt when it ends. When someone folds, everyone sees
   "*Name* folds" (or, for you, "You have no playable Cards, Folding"). Any number of games can run at once, each with its own code.
+- When the game is over, the host can **Play again** (a new game, same seats and settings) or go **Back to lobby**
+  to change seats first. **Quit**, there or in the waiting room, closes the game for everyone when the host
+  presses it (everyone goes back to the first page). When anyone else presses it, only they leave, and their seat is freed.
 - A peg blocking its start spot has a bar across the track on each side, in its colour: nothing can pass it.
   The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
 - When a jacked player lays their card, the jack zooms out from the player who played it with
   "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
-- Three looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged): **Default**, and
-  **Game Day**, an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window. **Up North — Lakeside Fire** adds a lakeside campfire backdrop,
-  a smoked-cedar board, recessed holes and a pine-and-lake engraving, preserving all 128 original hole positions.
+- Three looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
+  **Up North — Lakeside Fire** (the default) adds a lakeside campfire backdrop, a smoked-cedar board, recessed holes
+  and a pine-and-lake engraving, preserving all 128 original hole positions. **Classic** is the plain original look.
+  **Game Day** is an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
 - Every move is shown: the peg lifts, travels over each hole it passes (into home, too), and settles in its
   new hole. Pegs sent back to base fly home after it lands.
+- **Chat**: the button in the bottom corner opens the table chat, in the waiting room and during play.
+  The 😀 button adds emoji. It shows a count of new messages while it's closed. Anyone who joins (or comes back) sees the recent
+  messages, and the chat is kept if the server restarts. Voice chat isn't built yet; see
+  [docs/voice-chat.md](docs/voice-chat.md).
 - **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
 - A game everyone has left is paused, and after 15 minutes it's ended and removed from the server.
   Anyone coming back within that time carries on where they left off.
@@ -234,8 +242,9 @@ uv run python tools/bot_match.py -n 200
 | `src/aggervation/hard_bot.py` | The Hard Mode computer player |
 | `tools/bot_match.py` | Plays Hard Mode against the default computer and counts the wins |
 | `docs/advanced-bot-strategy.md` | Plans and strategy ideas for a "Hard Mode" computer player |
+| `docs/voice-chat.md` | What adding voice chat would take |
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
-| `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns |
+| `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns, chat |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
 | `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), finished games, and stats |
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
