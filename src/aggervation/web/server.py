@@ -24,6 +24,9 @@ from .rooms import RoomError, RoomManager, clean_name
 
 STATIC = Path(__file__).parent / "static"
 TICK = 0.25  # how often to check for computer turns
+# Close code sent to a page when the same player opens the game in another tab. That page stops
+# reconnecting (it would take the seat back, and the two tabs would keep kicking each other off).
+REPLACED = 4001
 SAVE_EVERY = 2.0  # seconds between saving changed games to disk (see store.py)
 VERSION = build_version(STATIC)  # sent with every update; a page on an older version reloads
 
@@ -94,6 +97,14 @@ async def broadcast(code: str) -> None:
                 await ws.send_json(view)
 
 
+async def send_chat(code: str, lines: list[dict]) -> None:
+    """New chat lines go straight to everyone in the game (not with the state, which would
+    redraw their whole table for a chat message)."""
+    for ws in connections.sockets(code).values():
+        with contextlib.suppress(Exception):
+            await ws.send_json({"type": "chat", "lines": lines})
+
+
 async def save_games(everything: bool = False) -> None:
     """Write finished games to the history folder and changed games to disk (off the event loop)."""
     finished = manager.take_finished()
@@ -132,6 +143,15 @@ async def computer_turns() -> None:
         if removed:
             await save_games()  # their records go to the history folder
             await asyncio.to_thread(store.remove_active, removed)
+
+
+async def close_room(code: str, token: str) -> None:
+    """The host quit: remove the game and send everyone in it back to the first page."""
+    manager.close(code, token)
+    print(f"Game {code} closed by the host", flush=True)
+    await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
+    await save_games()  # a finished game's record goes to the history folder
+    await asyncio.to_thread(store.remove_active, [code])
 
 
 def load_games() -> None:
@@ -209,9 +229,12 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
     old = connections.add(code, token, ws)
     if old:
         with contextlib.suppress(Exception):
-            await old.close()
+            await old.close(code=REPLACED)
     room.join(token, name)
     await broadcast(code)
+    if room.chat:  # what was said before they (re)joined
+        with contextlib.suppress(Exception):
+            await ws.send_json({"type": "chat", "lines": room.chat, "earlier": True})
     try:
         while True:
             msg = await ws.receive_json()
@@ -229,6 +252,21 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
                         raise RoomError("Sorry, the report couldn't be saved") from None
                     await ws.send_json({"type": "reported", "id": report["id"]})
                     continue
+                if msg.get("type") == "chat":
+                    try:
+                        line = room.say(token, msg.get("text"))
+                    except RoomError as e:  # told apart from game errors, so a turn in progress is kept
+                        await ws.send_json({"type": "chat_error", "message": str(e)})
+                        continue
+                    await send_chat(code, [line])
+                    continue
+                if msg.get("type") == "quit":  # the page has already gone back to the first page
+                    if token == room.acting_host():
+                        await close_room(code, token)
+                    else:
+                        room.quit(token)
+                        await broadcast(code)
+                    return
                 if msg.get("type") == "export":  # only the host gets the copy
                     await ws.send_json({"type": "export", "state": room.export_state(token)})
                     continue
@@ -270,6 +308,8 @@ def handle(room, token: str, msg: dict) -> None:
         room.lay(token, int(msg["card"]), int(msg["turn_seq"]))
     elif kind == "lobby":
         room.back_to_lobby(token)
+    elif kind == "again":
+        room.play_again(token)
     elif kind == "restore":
         room.restore_state(token, msg["state"])
     elif kind == "rename":

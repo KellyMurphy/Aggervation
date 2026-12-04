@@ -310,6 +310,67 @@ def test_humans_play_a_full_game_through_the_room():
     assert room.phase == LOBBY and room.game is None
 
 
+def finished_room() -> Room:
+    room = started_room()
+    while room.phase != OVER:
+        play_first_legal(room)
+    return room
+
+
+def test_play_again_starts_a_new_game_with_the_same_seats():
+    room = finished_room()
+    seats = {c: room.seat_kind(c) for c in rooms_mod.PLAYER_ORDER}
+    old = room.game
+    with pytest.raises(RoomError):
+        room.play_again("a")  # only the host
+    room.play_again("host")
+    assert room.phase == PLAYING and room.game is not old and not room.game.winners()
+    assert {c: room.seat_kind(c) for c in rooms_mod.PLAYER_ORDER} == seats
+    with pytest.raises(RoomError):
+        room.play_again("host")  # not while it's being played
+
+
+def test_quitting_frees_the_seat_but_not_mid_game():
+    room = started_room()
+    with pytest.raises(RoomError):
+        room.quit("a")
+    while room.phase != OVER:
+        play_first_legal(room)
+    seat = room.members["a"].seat
+    room.quit("a")
+    assert "a" not in room.members and room.seat_kind(seat) == "empty"
+    with pytest.raises(RoomError):
+        room.quit("host")  # the host closes the game instead
+
+
+def test_last_one_quitting_still_lets_the_game_be_removed():
+    room = make_room()
+    room.join("ann", "Ann")
+    room.leave("host")
+    room.quit("ann")
+    assert room.abandoned(now=room.nobody_since + rooms_mod.ABANDON_AFTER)
+
+
+def test_only_the_host_closes_a_game_and_not_mid_game():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    for t in ("ann", "b", "c"):
+        room.join(t, t)
+    room.rng = random.Random(4)
+    with pytest.raises(RoomError):
+        mgr.close(room.code, "ann")
+    room.start("host")
+    with pytest.raises(RoomError):
+        mgr.close(room.code, "host")
+    while room.phase != OVER:
+        play_first_legal(room)
+    mgr.close(room.code, "host")
+    assert room.code not in mgr.rooms
+    assert "closed" in mgr.why_ended(room.code)
+    assert [r["outcome"] for r in mgr.take_finished()] == ["won"]  # its record is kept
+
+
 def test_computer_plays_its_turn_after_a_pause(monkeypatch):
     room = started_room(humans=("host",))
     t = room.last_change
@@ -447,6 +508,36 @@ def test_create_join_and_start_over_websockets(client):
         assert len(game["hand"]) == game["players"]["GREEN"]["cards"]
         assert game["players"]["GREEN"]["cards"] == 5 or game["players"]["GREEN"]["folded"]
         assert s["seats"]["BLUE"]["kind"] == "computer"
+
+
+def test_host_quitting_the_lobby_sends_everyone_home(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host, \
+            client.websocket_connect(f"/ws/{code}?token=ann&name=Ann") as ann:
+        while not ann.receive_json()["you"]["seat"]:
+            pass
+        host.send_json({"type": "quit"})
+        while True:
+            msg = ann.receive_json()
+            if msg["type"] == "error":
+                break
+    assert msg["fatal"] and "closed" in msg["message"]
+    assert code not in manager.rooms
+    assert "closed" in client.get(f"/api/rooms/{code}").json()["detail"]
+
+
+def test_player_quitting_the_lobby_frees_their_seat(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
+        with client.websocket_connect(f"/ws/{code}?token=ann&name=Ann") as ann:
+            while not ann.receive_json()["you"]["seat"]:
+                pass
+            ann.send_json({"type": "quit"})
+        while True:
+            s = host.receive_json()
+            if s["seats"]["GREEN"]["kind"] == "empty":
+                break
+    assert "ann" not in manager.rooms[code].members
 
 
 def test_unknown_code_gets_fatal_error(client):
@@ -830,3 +921,89 @@ def test_version_can_be_checked_without_a_game(client):
 
     r = client.get("/api/version")
     assert r.json() == {"version": server.VERSION}
+
+
+# --- Table chat ---
+
+def test_chat_lines_carry_name_and_seat_and_are_tidied():
+    room = make_room()
+    room.join("w", "Wendy")
+    line = room.say("host", "  good   luck  \n all ", now=0)
+    assert line["name"] == "Kelly" and line["color"] == "RED" and line["text"] == "good luck all"
+    assert room.say("w", "x" * 500, now=0)["text"] == "x" * rooms_mod.CHAT_MAX
+    assert [line["id"] for line in room.chat] == [1, 2]
+
+
+def test_chat_rejects_empty_strangers_and_floods():
+    room = make_room()
+    with pytest.raises(RoomError):
+        room.say("host", "   ", now=0)
+    with pytest.raises(RoomError):
+        room.say("nobody", "hi", now=0)
+    with pytest.raises(RoomError):
+        room.say("host", {"text": "hi"}, now=0)
+    for i in range(rooms_mod.CHAT_BURST):
+        room.say("host", f"hi {i}", now=i * 0.1)
+    with pytest.raises(RoomError, match="Slow down"):
+        room.say("host", "one more", now=1)
+    room.say("host", "later", now=1 + rooms_mod.CHAT_WINDOW)
+
+
+def test_chat_keeps_only_recent_lines_and_never_delays_the_computer():
+    room = make_room()
+    before = room.last_change
+    for i in range(rooms_mod.CHAT_KEEP + 5):
+        room.say("host", str(i), now=i * 100.0)
+    assert len(room.chat) == rooms_mod.CHAT_KEEP and room.chat[-1]["text"] == str(rooms_mod.CHAT_KEEP + 4)
+    assert room.last_change == before and room.dirty
+
+
+def test_chat_survives_a_restart_and_old_saves_have_none():
+    room = make_room()
+    room.say("host", "back soon", now=0)
+    again = Room.from_state(room.to_state())
+    assert [(c["name"], c["text"]) for c in again.chat] == [("Kelly", "back soon")]
+    assert again.say("host", "back", now=0)["id"] == 2
+    old = room.to_state()
+    del old["chat"]
+    assert Room.from_state(old).chat == []
+    old["chat"] = [{"id": "bad"}, "junk", {"id": 3, "name": "X", "color": "PINK", "text": "t", "at": 1}]
+    assert Room.from_state(old).chat == [{"id": 3, "name": "X", "color": None, "text": "t", "at": 1.0}]
+
+
+def test_chat_over_websockets(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
+        host.receive_json()
+        host.send_json({"type": "chat", "text": "hello"})
+        msg = host.receive_json()
+        assert msg["type"] == "chat" and msg["lines"][0]["text"] == "hello"
+        host.send_json({"type": "chat", "text": ""})
+        assert host.receive_json()["type"] == "chat_error"
+        # Someone joining later sees what was said.
+        with client.websocket_connect(f"/ws/{code}?token=ann&name=Ann") as ann:
+            assert ann.receive_json()["type"] == "state"
+            earlier = ann.receive_json()
+            assert earlier["type"] == "chat" and earlier["earlier"]
+            assert [line["text"] for line in earlier["lines"]] == ["hello"]
+
+
+def test_second_tab_takes_over_and_tells_the_first(client):
+    from starlette.websockets import WebSocketDisconnect
+
+    from aggervation.web.server import REPLACED
+
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as first:
+        first.receive_json()
+        with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as second:
+            assert second.receive_json()["type"] == "state"
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    first.receive_json()
+            assert closed.value.code == REPLACED
+
+
+def test_chat_keeps_emoji():
+    room = make_room()
+    assert room.say("host", "nice one 👍🎉 ✌️", now=0)["text"] == "nice one 👍🎉 ✌️"

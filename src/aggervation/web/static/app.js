@@ -51,7 +51,9 @@ $("name").value = localStorage.aggName || "";
 const themeControls = [$("theme"), $("game-theme")];
 // Share the same choices in the waiting room and during play.
 $("game-theme").replaceChildren(...Array.from($("theme").options, (option) => option.cloneNode(true)));
-const savedTheme = ["gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "default";
+// Up North unless they've picked another. ("default" is the value for the Classic look, kept so
+// choices saved before Up North became the default still work.)
+const savedTheme = ["default", "gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "lakeside";
 for (const control of themeControls) {
   control.value = savedTheme;
   control.onchange = () => {
@@ -132,6 +134,8 @@ function enterRoom(c) {
 
 function leaveRoom(message) {
   code = null;
+  resetChat();
+  $("elsewhere").classList.add("hidden");
   state = null;
   if (ws) ws.close();
   history.replaceState(null, "", "/");
@@ -148,19 +152,32 @@ function connect() {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") onState(msg);
     else if (msg.type === "seven") onSeven(msg);
+    else if (msg.type === "chat") onChat(msg);
+    else if (msg.type === "chat_error") $("chat-error").textContent = msg.message;
     else if (msg.type === "reported") setReportNote(`Thanks! Your report was saved (${msg.id}).`);
     else if (msg.type === "error") {
       if (msg.fatal) leaveRoom(msg.message);
       else { sel = freshSel(); showError(msg.message); if (state) render(); }
     }
   };
-  sock.onclose = () => {
-    if (code && ws === sock) setTimeout(connect, 1500); // reconnect after a dropped connection
+  sock.onclose = (ev) => {
+    if (!code || ws !== sock) return;
+    // Opened in another tab (same player): leave that tab to it, or the two would keep taking turns.
+    if (ev.code === 4001) $("elsewhere").classList.remove("hidden");
+    else setTimeout(connect, 1500); // reconnect after a dropped connection
   };
 }
 
+$("play-here").onclick = () => {
+  $("elsewhere").classList.add("hidden");
+  if (code) connect();
+};
+
+// False if it couldn't be sent (not connected right now).
 function send(obj) {
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(obj));
+  return true;
 }
 
 function onSeven(m) {
@@ -278,6 +295,7 @@ function syncLaid() {
 
 function showScreen(name) {
   for (const id of ["home", "lobby", "table"]) $(id).classList.toggle("hidden", id !== name);
+  $("chat").classList.toggle("hidden", name === "home");
 }
 
 function render() {
@@ -340,6 +358,7 @@ function renderLobby() {
   $("hard").checked = !!s.hard;
   $("hard").disabled = !s.you.host;
   $("start").classList.toggle("hidden", !s.you.host);
+  $("quit-lobby").title = s.you.host ? "Close this game for everyone" : "Leave this game";
   const empty = COLORS.filter((c) => s.seats[c].kind === "empty").length;
   $("lobby-note").textContent = s.you.host
     ? (empty ? `Start when everyone's here. ${empty} empty seat${empty > 1 ? "s" : ""} will be played by the computer.` : "Everyone's seated - start when ready.")
@@ -351,7 +370,19 @@ function renderLobby() {
 $("partners").onchange = (e) => send({ type: "partners", on: e.target.checked });
 $("hard").onchange = (e) => send({ type: "hard", on: e.target.checked });
 $("start").onclick = () => send({ type: "start" });
-$("again").onclick = () => send({ type: "lobby" });
+$("again").onclick = () => send({ type: "again" });
+$("to-lobby").onclick = () => send({ type: "lobby" });
+$("quit-lobby").onclick = quitGame;
+$("quit-game").onclick = quitGame;
+
+// The host quitting closes the game and sends everyone back to the first page;
+// anyone else quitting just leaves it (their seat is freed).
+function quitGame() {
+  if (!state) return;
+  if (state.you.host && !confirm("Close this game? Everyone goes back to the first page.")) return;
+  if (!send({ type: "quit" })) return showError("Not connected - try again in a moment");
+  leaveRoom();
+}
 $("copy-link").onclick = async () => {
   const url = `${location.origin}/g/${state.code}`;
   try {
@@ -488,7 +519,9 @@ function renderTable() {
     $("winner").textContent = `${names} ${g.winners.length > 1 ? "win" : "wins"}!`;
     $("winner").style.color = darken(HEX[g.winners[0]], 0.15);
     $("again").classList.toggle("hidden", !s.you.host);
-    $("again-note").textContent = s.you.host ? "" : "Waiting for the host...";
+    $("to-lobby").classList.toggle("hidden", !s.you.host);
+    $("quit-game").title = s.you.host ? "Close this game for everyone" : "Leave this game";
+    $("again-note").textContent = s.you.host ? "" : "Waiting for the host to play again...";
   }
 
   // Players
@@ -857,6 +890,7 @@ const LIFT_MS = 170, LAND_MS = 170;            // growing / shrinking
 const HOP_MS_MAX = 110, HOP_MS_MIN = 55;       // per hole passed
 const TRAVEL_MS_MAX = 1100;                    // long moves go quicker per hole
 const BUMP_TRAVEL_MS = 380;                    // a peg sent home flies straight there
+const SWAP_SLOW = 4 / 3;                       // a 10's swap plays at 3/4 speed, so it's easy to follow
 const LIFT_SCALE = 1.5;
 let moving = null; // {keys, frame}
 
@@ -869,18 +903,24 @@ function startMoveAnimation(legs) {
   const pegKey = (l) => key(l.color, l.num);
   // Pegs knocked home fly straight there: a leg of just [from, base hole].
   const isBump = (l) => l.path.length === 2 && l.path[1].zone === "base" && l.path[0].zone !== "base";
+  // A 10's swap: two pegs going straight to each other's hole at the same time.
+  const sameHole = (a, b) => a.zone === b.zone && a.index === b.index;
+  const isSwap = (here) => here.length === 2 && here.every((l) => l.path.length === 2) &&
+    sameHole(here[0].path[0], here[1].path[1]) && sameHole(here[1].path[0], here[0].path[1]);
   const timed = [];
   let clock = 0;
   for (const st of steps) {
     const here = legs.filter((l) => (l.step ?? 0) === st);
     const hops = Math.max(1, ...here.map((l) => l.path.length - 1));
     const bumpsOnly = here.every(isBump);
-    const hopMs = bumpsOnly ? BUMP_TRAVEL_MS : Math.max(HOP_MS_MIN, Math.min(HOP_MS_MAX, TRAVEL_MS_MAX / hops));
+    const slow = isSwap(here) ? SWAP_SLOW : 1;
+    const hopMs = slow * (bumpsOnly ? BUMP_TRAVEL_MS : Math.max(HOP_MS_MIN, Math.min(HOP_MS_MAX, TRAVEL_MS_MAX / hops)));
+    const liftMs = slow * LIFT_MS, landMs = slow * LAND_MS;
     for (const l of here) {
       const pts = l.path.map((h) => holeXY(l.color, h.zone, h.index));
-      timed.push({ l, pts, start: clock, hopMs, end: clock + LIFT_MS + (pts.length - 1) * hopMs + LAND_MS });
+      timed.push({ l, pts, start: clock, hopMs, liftMs, landMs, end: clock + liftMs + (pts.length - 1) * hopMs + landMs });
     }
-    clock += LIFT_MS + hops * hopMs + LAND_MS;
+    clock += liftMs + hops * hopMs + landMs;
   }
   // One drawn peg per peg, however many legs it has (a 7 can move the same peg twice).
   const pegs = new Map();
@@ -904,9 +944,9 @@ function startMoveAnimation(legs) {
     const travel = (t.pts.length - 1) * t.hopMs;
     let scale, at;
     if (local <= 0) { scale = 1; at = 0; }
-    else if (local < LIFT_MS) { scale = 1 + (LIFT_SCALE - 1) * ease(local / LIFT_MS); at = 0; }
-    else if (local < LIFT_MS + travel) { scale = LIFT_SCALE; at = (local - LIFT_MS) / t.hopMs; }
-    else { scale = LIFT_SCALE - (LIFT_SCALE - 1) * ease(Math.min(1, (local - LIFT_MS - travel) / LAND_MS)); at = t.pts.length - 1; }
+    else if (local < t.liftMs) { scale = 1 + (LIFT_SCALE - 1) * ease(local / t.liftMs); at = 0; }
+    else if (local < t.liftMs + travel) { scale = LIFT_SCALE; at = (local - t.liftMs) / t.hopMs; }
+    else { scale = LIFT_SCALE - (LIFT_SCALE - 1) * ease(Math.min(1, (local - t.liftMs - travel) / t.landMs)); at = t.pts.length - 1; }
     const i = Math.max(0, Math.min(Math.floor(at), t.pts.length - 2)), f = Math.min(1, at - i);
     const [ax, ay] = t.pts[i], [bx, by] = t.pts[i + 1] || t.pts[i];
     const k = t.pts.length > 1 ? ease(f) : 0;
@@ -1350,6 +1390,117 @@ document.addEventListener("keydown", (e) => {
     else clickCard(n - 1);
   }
 });
+
+// ---------- Table chat ----------
+// Lines come from the server as {"type": "chat", lines}; on (re)connecting, "earlier" carries
+// the whole recent chat. Shown with textContent only: chat is typed by other people.
+
+let chatLastId = 0;
+let chatUnread = 0;
+
+function chatOpen() {
+  return !$("chat-panel").classList.contains("hidden");
+}
+
+function setChatOpen(open) {
+  if (!open) setEmojiOpen(false);
+  $("chat-panel").classList.toggle("hidden", !open);
+  $("chat-toggle").classList.toggle("hidden", open);
+  $("chat-toggle").setAttribute("aria-expanded", String(open));
+  if (open) {
+    chatUnread = 0;
+    showUnread();
+    const box = $("chat-lines");
+    box.scrollTop = box.scrollHeight;
+    $("chat-input").focus();
+  } else $("chat-toggle").focus();
+}
+
+function showUnread() {
+  $("chat-unread").textContent = chatUnread > 9 ? "9+" : String(chatUnread);
+  $("chat-unread").classList.toggle("hidden", chatUnread === 0);
+}
+
+function resetChat() {
+  chatLastId = 0;
+  chatUnread = 0;
+  $("chat-lines").replaceChildren();
+  $("chat-error").textContent = "";
+  showUnread();
+}
+
+function onChat(msg) {
+  const box = $("chat-lines");
+  if (msg.earlier) { box.replaceChildren(); chatLastId = 0; }
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  for (const line of msg.lines) {
+    if (line.id <= chatLastId) continue; // already shown (e.g. sent again after a reconnect)
+    chatLastId = line.id;
+    const li = document.createElement("li");
+    const who = document.createElement("b");
+    who.textContent = line.name + ": ";
+    if (line.color) seatStyle(li, line.color);
+    li.append(who, document.createTextNode(line.text));
+    li.title = new Date(line.at * 1000).toLocaleTimeString();
+    box.append(li);
+    if (!msg.earlier && line.name !== state?.you?.name && !chatOpen()) chatUnread++;
+  }
+  showUnread();
+  if (atBottom || msg.earlier) box.scrollTop = box.scrollHeight;
+}
+
+// Emoji picker: a few handy ones for the table. (Phone keyboards' emoji work in the box too.)
+const EMOJI = [
+  "😀", "😂", "🤣", "😅", "😉", "😎", "🤔", "😬", "😱", "😭", "😡", "🤬",
+  "😈", "🙄", "😴", "🥳", "👍", "👎", "👏", "🙌", "🙏", "💪", "🤞", "✌️",
+  "🔥", "💥", "🎉", "🏆", "❤️", "💔", "🍀", "🎲", "🃏", "⏳", "🍺", "🍕",
+];
+for (const e of EMOJI) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = e;
+  b.onclick = () => {
+    const input = $("chat-input");
+    const at = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? at;
+    if (input.value.length - (end - at) + e.length > input.maxLength) return; // box is full
+    input.value = input.value.slice(0, at) + e + input.value.slice(end);
+    input.focus();
+    input.setSelectionRange(at + e.length, at + e.length);
+  };
+  $("emoji-grid").append(b);
+}
+
+function setEmojiOpen(open) {
+  $("emoji-grid").classList.toggle("hidden", !open);
+  $("emoji-toggle").setAttribute("aria-expanded", String(open));
+}
+
+$("emoji-toggle").onclick = () => setEmojiOpen($("emoji-grid").classList.contains("hidden"));
+
+$("chat-toggle").onclick = () => setChatOpen(true);
+$("chat-close").onclick = () => setChatOpen(false);
+$("chat-panel").addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  e.stopPropagation();
+  if (!$("emoji-grid").classList.contains("hidden")) setEmojiOpen(false);
+  else setChatOpen(false);
+});
+$("chat-form").onsubmit = (e) => {
+  e.preventDefault();
+  const input = $("chat-input");
+  const text = input.value.trim();
+  if (!text) return;
+  if (!send({ type: "chat", text })) {
+    $("chat-error").textContent = $("elsewhere").classList.contains("hidden")
+      ? "Not connected right now. Try again in a moment."
+      : "This game is open in another tab. Press Play here to chat from this one.";
+    return; // keep what they typed
+  }
+  $("chat-error").textContent = "";
+  input.value = "";
+  setEmojiOpen(false);
+};
 
 // ---------- Start ----------
 

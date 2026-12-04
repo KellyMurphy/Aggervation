@@ -6,7 +6,8 @@
   <title>Aggravation</title>
   <link rel="stylesheet" href="/static/style.css">
   <!-- Apply the saved theme before the first paint, so the page never flashes the wrong one. -->
-  <script>if (["gameday", "lakeside"].includes(localStorage.aggTheme)) document.documentElement.dataset.theme = localStorage.aggTheme;</script>
+  <!-- Up North (lakeside) unless they've picked another; "default" is the Classic look (no data-theme). -->
+  <script>{ const t = ["default", "gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "lakeside"; if (t !== "default") document.documentElement.dataset.theme = t; }</script>
 </head>
 <body>
   <div id="lake-scene" aria-hidden="true"></div>
@@ -104,12 +105,13 @@
       </label>
       <label class="theme-row">Theme
         <select id="theme">
-          <option value="default">Default</option>
-          <option value="gameday">Game Day</option>
           <option value="lakeside">Up North — Lakeside Fire</option>
+          <option value="default">Classic</option>
+          <option value="gameday">Game Day</option>
         </select>
       </label>
       <button id="start" class="primary">Start game</button>
+      <button id="quit-lobby">Quit</button>
       <p id="lobby-note" class="hint"></p>
       <p id="watchers" class="hint"></p>
       <div class="tools">
@@ -146,7 +148,11 @@
         <p id="table-error" class="error" role="alert"></p>
         <div id="over" class="over hidden">
           <h2 id="winner"></h2>
-          <button id="again" class="primary">Back to waiting room</button>
+          <button id="again" class="primary big">Play again</button>
+          <div class="over-buttons">
+            <button id="quit-game">Quit</button>
+            <button id="to-lobby">Back to lobby</button>
+          </div>
           <p id="again-note" class="hint"></p>
         </div>
         <div id="players" class="players"></div>
@@ -164,6 +170,25 @@
       </aside>
     </section>
   </main>
+  <!-- Shown when this game was opened in another tab of the same browser (app.js). -->
+  <div id="elsewhere" class="hidden" role="alert">
+    This game is open in another tab or window. <button id="play-here">Play here</button>
+  </div>
+  <!-- Table chat: shown in the waiting room and during play (app.js). -->
+  <div id="chat" class="hidden">
+    <button id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">Chat <span id="chat-unread" class="hidden"></span></button>
+    <div id="chat-panel" class="hidden" role="region" aria-label="Table chat">
+      <div class="chat-head">Table chat <button id="chat-close" aria-label="Close chat">&times;</button></div>
+      <ol id="chat-lines" aria-live="polite"></ol>
+      <form id="chat-form" autocomplete="off">
+        <button type="button" id="emoji-toggle" aria-expanded="false" aria-controls="emoji-grid" aria-label="Emoji">😀</button>
+        <input id="chat-input" maxlength="200" placeholder="Say something…" aria-label="Chat message">
+        <button type="submit">Send</button>
+      </form>
+      <div id="emoji-grid" class="hidden" role="group" aria-label="Emoji"></div>
+      <p id="chat-error" class="error" role="alert"></p>
+    </div>
+  </div>
   <!-- The house rules, opened from "Show Rules" in the waiting room and at the table. -->
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <div class="rules-head">
