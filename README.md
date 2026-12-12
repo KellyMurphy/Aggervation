@@ -130,10 +130,15 @@ Then open http://localhost:8500.
   messages, and the chat is kept if the server restarts. Voice chat isn't built yet; see
   [docs/voice-chat.md](docs/voice-chat.md).
 - **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
-- A game everyone has left is paused, and after 15 minutes it's ended and removed from the server.
-- A game nobody has played in for an hour is ended too, even if pages are still open on it. Playing a card,
+- A game everyone has left is paused, and after 15 minutes it's taken off the server.
+- A game nobody has played in for an hour is taken off too, even if pages are still open on it. Playing a card,
   changing the waiting room or chatting all count; just having the page open doesn't.
   Anyone coming back within that time carries on where they left off.
+- **Saved games:** a game taken off partway through is saved for a week. The next time anyone who had a seat
+  in it opens the site (or its old link), they're asked whether to **Restore saved game** or **Start a new
+  game**. Restoring brings it back with the same code and seats, so the others can rejoin with the same link.
+  Closing the question without choosing asks again next time. A saved game is let go of when every player
+  has chosen a new game, or after a week. Games still in the waiting room are just removed.
 - Refreshing or reconnecting puts you back in your seat. If a player drops out, the computer covers their turns
   after 30 seconds until they're back.
 
@@ -143,6 +148,7 @@ Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.
 `AGGRAVATION_REPORTS_DIR` (where bug reports are saved, default `bug_reports`),
 `AGGRAVATION_ABANDON_MINUTES` (how long a game everyone has left is kept, default 15),
 `AGGRAVATION_IDLE_MINUTES` (how long a game nobody plays in is kept, default 60),
+`AGGRAVATION_SAVED_DAYS` (how long a game taken off partway through is kept to restore, default 7),
 `AGGRAVATION_GAMES_DIR` (where games are saved, default `games`).
 
 **Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
@@ -166,7 +172,7 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
   Each report has a status (**Reported**, **Reviewed+Bug**, **Reviewed-Closed**) and a comment you set from the
   report page (Ctrl+Enter saves). Earlier changes are kept. The list can be filtered by status, and
   **Hide closed** (on by default) leaves out Reviewed-Closed reports. Reviews are saved in the report files.
-- **Finished games** lists every game that's over: played to the end, abandoned (everyone left, or nobody played for an hour), or replaced
+- **Finished games** lists every game that's over: played to the end, abandoned (a saved game nobody restored within a week, or that every player turned down), or replaced
   by the host restoring a copied game. It shows who played, who won, how many plays and how long it took.
   Filter it to single-player or multiplayer games, and click one to replay it from the first deal.
 - **Stats** counts the finished games: single player (one person and computers) and multiplayer (two or more
@@ -190,6 +196,8 @@ a crash loses at most the last couple of seconds. Inside the folder:
 
 - `active/` has one file per game on the server now. Games saved by an older version of the server are upgraded
   when they're loaded. A file that can't be loaded is renamed to `.bad` and skipped.
+- `saved/` has one file per game taken off partway through, waiting for a player to restore it. It's deleted
+  when the game is restored, turned down by every player, or a week old.
 - `history/` has one file per finished game (with the whole game, for replaying), and `index.jsonl`, one line
   per finished game, which the admin portal's list and stats are read from.
 
@@ -249,7 +257,7 @@ uv run python tools/bot_match.py -n 200
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
 | `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns, chat |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
-| `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), finished games, and stats |
+| `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), saved games waiting to be restored, finished games, and stats |
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
 | `src/aggervation/web/static/` | The web page (HTML, CSS, JavaScript) |

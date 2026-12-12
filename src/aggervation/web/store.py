@@ -5,6 +5,8 @@ Everything lives in GAMES_DIR (env var AGGRAVATION_GAMES_DIR, default ./games):
     active/<code>.json     each game on the server right now (waiting room, playing, or just over).
                            Saved a couple of seconds after it changes, and when the server stops,
                            then loaded back when it starts.
+    saved/<code>.json      a game that timed out partway through, kept for its players to restore
+                           (see RoomManager.suspend). Deleted when restored, turned down or too old.
     history/<id>.json      a finished game: who played, how it ended, and the whole game so the
                            admin portal can replay it.
     history/index.jsonl    one line per finished game (no game state), newest last. The admin
@@ -40,33 +42,37 @@ def _write(path: Path, data: dict) -> None:
 
 # --- Games on the server now ---
 
-def _active_path(code: str) -> Path:
+def _game_path(code: str, folder: str = "active") -> Path:
     if not CODE_RE.match(code):
         raise ValueError(f"Bad game code {code!r}")
-    return games_dir() / "active" / f"{code}.json"
+    return games_dir() / folder / f"{code}.json"
 
 
-def save_active(states: list[dict]) -> None:
+def _active_path(code: str) -> Path:
+    return _game_path(code)
+
+
+def save_active(states: list[dict], folder: str = "active") -> None:
     for state in states:
-        _write(_active_path(state["code"]), state)
+        _write(_game_path(state["code"], folder), state)
 
 
-def remove_active(codes: list[str]) -> None:
+def remove_active(codes: list[str], folder: str = "active") -> None:
     for code in codes:
         try:
-            _active_path(code).unlink(missing_ok=True)
+            _game_path(code, folder).unlink(missing_ok=True)
         except (OSError, ValueError):
             pass
 
 
-def load_active() -> list[dict]:
+def load_active(folder: str = "active") -> list[dict]:
     """Every saved game. A file that can't be read is renamed to .bad (and skipped), so it's kept to
     look at but doesn't stop the server starting."""
-    folder = games_dir() / "active"
-    if not folder.is_dir():
+    path_dir = games_dir() / folder
+    if not path_dir.is_dir():
         return []
     states = []
-    for path in sorted(folder.glob("*.json")):
+    for path in sorted(path_dir.glob("*.json")):
         try:
             states.append(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError) as e:
@@ -75,8 +81,22 @@ def load_active() -> list[dict]:
     return states
 
 
-def mark_bad(path_or_code: Path | str) -> None:
-    path = path_or_code if isinstance(path_or_code, Path) else _active_path(path_or_code)
+# Games that timed out partway through, waiting to be restored: same handling, their own folder.
+
+def save_saved(entries: list[dict]) -> None:
+    save_active(entries, "saved")
+
+
+def remove_saved(codes: list[str]) -> None:
+    remove_active(codes, "saved")
+
+
+def load_saved() -> list[dict]:
+    return load_active("saved")
+
+
+def mark_bad(path_or_code: Path | str, folder: str = "active") -> None:
+    path = path_or_code if isinstance(path_or_code, Path) else _game_path(path_or_code, folder)
     try:
         path.replace(path.with_suffix(".bad"))
     except OSError:

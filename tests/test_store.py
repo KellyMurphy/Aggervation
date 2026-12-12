@@ -142,6 +142,8 @@ def test_abandoned_game_is_recorded_but_not_an_unstarted_one():
         r.leave("host")
     removed = manager.cleanup(now=10**9)
     assert set(removed) == {room.code, lobby.code}
+    assert manager.take_finished() == []  # saved for a week first, in case they want it back
+    manager.expire_saved(wall=10**12)
     [record] = manager.take_finished()
     assert record["outcome"] == "abandoned" and record["code"] == room.code and record["winners"] == []
 
@@ -170,6 +172,7 @@ def test_multiplayer_and_stats():
     room.leave("host")
     room.leave("guest")
     manager.cleanup(now=10**9)
+    manager.expire_saved(wall=10**12)  # the half-played game was saved; a week on, it's abandoned
     records = manager.take_finished()
     assert sorted(r["mode"] for r in records) == ["multi", "single"]
     store.archive(records)

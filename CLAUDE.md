@@ -58,7 +58,10 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   it after changing either one.
 - `web/rooms.py`: `RoomManager` → `Room` (lobby/playing/over) wraps a `Game`. It covers seats, the host,
   computer seats, disconnect grace (a computer covers after 30s), and cleanup of abandoned rooms and rooms no person has
-  acted in for an hour (`last_human`, set by `_human_acted()`; reconnecting doesn't count). `room.view(token)`
+  acted in for an hour (`last_human`, set by `_human_acted()`; reconnecting doesn't count). A game removed
+  partway through is suspended, not ended (`RoomManager.suspend`): `manager.saved` keeps its `to_state()` and
+  its ready-made "abandoned" record for `KEEP_SAVED` (7 days). It's offered to its seated players through
+  `/api/saved` until one restores it (same code and seats) or all of them decline. `room.view(token)`
   builds each player's **private** view, where other hands are hidden. `turn_seq` increments on every play,
   and stale requests are rejected. Card and move choices are sent as **indexes** into the server's lists.
   Chat (`Room.say`) is kept in `room.chat` and sent as its own `chat` message, not in the view, so a
@@ -68,7 +71,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
   Games are played in memory, so run one process.
 - `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
-  saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `history/<id>.json`
+  saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `saved/<code>.json`
+  holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json`
   holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
   from the index, so there's no separate counter. A room makes its finished record in `_finish()`, which runs
   when a game is won, abandoned, or replaced by a restore. The server collects records with
@@ -119,4 +123,4 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 ## Environment variables
 
 `PORT`, `HOST`, `ADMIN_PORT`, `ADMIN_HOST`, `AGGRAVATION_ADMIN_KEY`, `AGGRAVATION_BOT_DELAY`,
-`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_GAMES_DIR`. The README has the defaults.
+`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`. The README has the defaults.

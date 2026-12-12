@@ -137,7 +137,7 @@ function leaveRoom(message) {
   resetChat();
   $("elsewhere").classList.add("hidden");
   state = null;
-  $("confirm-dialog").close("cancel"); // a question about this room no longer applies
+  $("confirm-dialog").close("dismiss"); // a question about this room no longer applies
   if (ws) ws.close();
   history.replaceState(null, "", "/");
   showScreen("home");
@@ -157,7 +157,11 @@ function connect() {
     else if (msg.type === "chat_error") $("chat-error").textContent = msg.message;
     else if (msg.type === "reported") setReportNote(`Thanks! Your report was saved (${msg.id}).`);
     else if (msg.type === "error") {
-      if (msg.fatal) leaveRoom(msg.message);
+      if (msg.fatal) {
+        const gone = code;
+        leaveRoom(msg.message);
+        if (msg.saved) offerSaved(gone); // it timed out partway: ask if they want it back
+      }
       else { sel = freshSel(); showError(msg.message); if (state) render(); }
     }
   };
@@ -391,22 +395,83 @@ async function quitGame() {
   leaveRoom();
 }
 
-// A themed stand-in for confirm(). Resolves true only when the OK button is
-// chosen; Esc, the cancel button and clicking the backdrop all count as "no".
+// A themed stand-in for confirm(). askDialog resolves "ok" or "cancel" for the two buttons, and
+// "dismiss" for Esc or a click on the backdrop. askConfirm treats everything but OK as "no".
 const confirmDialog = $("confirm-dialog");
-confirmDialog.onclick = (e) => { if (e.target === confirmDialog) confirmDialog.close("cancel"); };
-function askConfirm({ title, text, ok = "OK", cancel = "Cancel" }) {
+confirmDialog.onclick = (e) => { if (e.target === confirmDialog) confirmDialog.close("dismiss"); };
+function askDialog({ title, text, ok = "OK", cancel = "Cancel", okStyle = "danger" }) {
   $("confirm-title").textContent = title;
   $("confirm-text").textContent = text;
   $("confirm-ok").textContent = ok;
+  $("confirm-ok").className = okStyle;
   $("confirm-cancel").textContent = cancel;
-  confirmDialog.returnValue = "cancel";
+  confirmDialog.returnValue = "dismiss";
   confirmDialog.showModal();
   $("confirm-cancel").focus(); // the safe choice is the default
   return new Promise((resolve) => {
-    confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "ok"), { once: true });
+    confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue), { once: true });
   });
 }
+async function askConfirm(options) {
+  return (await askDialog(options)) === "ok";
+}
+
+// ---------- Saved games (timed out partway through) ----------
+
+function savedPost(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, ...body }),
+  });
+}
+
+function savedWhen(iso) {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString(undefined, { weekday: "long" });
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return Date.now() - d < 6 * 24 * 3600 * 1000 ? `${day} at ${time}` : d.toLocaleDateString();
+}
+
+// If this browser had a seat in a game that timed out, ask whether to restore it or start a new
+// one. ``prefer`` is the code of the game they were just in (or linked to), asked about first.
+// Esc or a click outside leaves the choice for next time.
+async function offerSaved(prefer = null) {
+  let games;
+  try {
+    const r = await savedPost("/api/saved", {});
+    if (!r.ok) return;
+    games = (await r.json()).games;
+  } catch {
+    return;
+  }
+  const game = games.find((g) => g.code === prefer) || games[0];
+  if (!game || code || confirmDialog.open) return; // nothing saved, or they've moved on already
+  const players = game.players.map((p) => {
+    const who = p.color === game.seat ? "you" : p.name || "empty";
+    return `${title(p.color)} (${who}) ${p.home}`;
+  }).join(", ");
+  const choice = await askDialog({
+    title: "Pick up where you left off?",
+    text: `Game ${game.code} was saved ${savedWhen(game.saved_at)} because ${game.why}. ` +
+      `Pegs home: ${players}.`,
+    ok: "Restore saved game",
+    cancel: "Start a new game",
+    okStyle: "primary",
+  });
+  if (code) return; // they joined something else while the question was open
+  if (choice === "ok") {
+    const r = await savedPost("/api/saved/restore", { code: game.code });
+    if (!r.ok) return showError((await r.json().catch(() => ({}))).detail || "Couldn't restore that game");
+    clearErrors();
+    enterRoom((await r.json()).code);
+  } else if (choice === "cancel") {
+    await savedPost("/api/saved/decline", { code: game.code });
+    clearErrors();
+    $("create").click(); // asks for their name first if it isn't filled in
+  }
+}
+
 $("copy-link").onclick = async () => {
   const url = `${location.origin}/g/${state.code}`;
   try {
@@ -1543,4 +1608,5 @@ $("chat-form").onsubmit = (e) => {
     return;
   }
   showScreen("home");
+  offerSaved();
 })();
