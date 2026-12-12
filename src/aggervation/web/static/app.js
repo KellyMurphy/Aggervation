@@ -137,6 +137,7 @@ function leaveRoom(message) {
   resetChat();
   $("elsewhere").classList.add("hidden");
   state = null;
+  $("confirm-dialog").close("cancel"); // a question about this room no longer applies
   if (ws) ws.close();
   history.replaceState(null, "", "/");
   showScreen("home");
@@ -377,11 +378,34 @@ $("quit-game").onclick = quitGame;
 
 // The host quitting closes the game and sends everyone back to the first page;
 // anyone else quitting just leaves it (their seat is freed).
-function quitGame() {
+async function quitGame() {
   if (!state) return;
-  if (state.you.host && !confirm("Close this game? Everyone goes back to the first page.")) return;
+  if (state.you.host && !(await askConfirm({
+    title: "Close this game?",
+    text: "Everyone at the table goes back to the first page.",
+    ok: "Close game",
+    cancel: "Stay",
+  }))) return;
+  if (!state) return; // the room may have closed while the question was open
   if (!send({ type: "quit" })) return showError("Not connected - try again in a moment");
   leaveRoom();
+}
+
+// A themed stand-in for confirm(). Resolves true only when the OK button is
+// chosen; Esc, the cancel button and clicking the backdrop all count as "no".
+const confirmDialog = $("confirm-dialog");
+confirmDialog.onclick = (e) => { if (e.target === confirmDialog) confirmDialog.close("cancel"); };
+function askConfirm({ title, text, ok = "OK", cancel = "Cancel" }) {
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-ok").textContent = ok;
+  $("confirm-cancel").textContent = cancel;
+  confirmDialog.returnValue = "cancel";
+  confirmDialog.showModal();
+  $("confirm-cancel").focus(); // the safe choice is the default
+  return new Promise((resolve) => {
+    confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "ok"), { once: true });
+  });
 }
 $("copy-link").onclick = async () => {
   const url = `${location.origin}/g/${state.code}`;
@@ -811,12 +835,14 @@ function buildBoard() {
   const starts = {};
   for (const c of COLORS) starts[layout.players[c].start_index] = c;
   layout.track.forEach(([x, y], i) => {
-    if (starts[i]) svg("circle", { cx: x, cy: y, r: HOLE_R + 3, fill: HEX[starts[i]], stroke: "#fff", "stroke-width": 2 }, root);
+    // A start spot is a dark hole with a thick ring in the player's colour, as on Up North.
+    if (starts[i]) svg("circle", { cx: x, cy: y, r: HOLE_R + 3, fill: "#100d0b",
+      stroke: lighten(HEX[starts[i]], 0.25), "stroke-width": 6 }, root);
     else svg("circle", { cx: x, cy: y, r: HOLE_R, class: "hole" }, root);
   });
   for (const c of COLORS) {
-    for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 2 }, root);
-    for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 3 }, root);
+    for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "#100d0b", stroke: HEX[c], "stroke-width": 2 }, root);
+    for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "#100d0b", stroke: HEX[c], "stroke-width": 3 }, root);
   }
   if (document.documentElement.dataset.theme === "lakeside") decorateLakesideBoard();
   gPegs = svg("g", {}, root);

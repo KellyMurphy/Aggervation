@@ -244,6 +244,17 @@
       </ul>
     </div>
   </dialog>
+  <!-- A themed yes/no question, used instead of the browser's plain confirm() box. -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-buttons">
+        <button value="cancel" id="confirm-cancel">Cancel</button>
+        <button value="ok" id="confirm-ok" class="danger"></button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

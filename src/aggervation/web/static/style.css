@@ -138,7 +138,7 @@ h2 { margin: 0; }
 .code-small { color: var(--muted); font-size: 0.8em; font-family: ui-monospace, Consolas, monospace; }
 
 /* Board pieces (SVG) */
-.hole { fill: none; stroke: #3c3228; stroke-width: 2.5; }
+.hole { fill: #100d0b; stroke: #3c3228; stroke-width: 2.5; }
 .track-line { fill: none; stroke: #96785566; stroke-width: 3; }
 .peg { stroke: #0007; stroke-width: 2; }
 .peg.clickable, .marker { cursor: pointer; }
@@ -497,6 +497,30 @@ h2 { margin: 0; }
 :root[data-theme="gameday"] .rules-body h3 { color: #b5532b; }
 [data-theme="lakeside"] #rules-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
 [data-theme="lakeside"] .rules-body h3 { color: #e5b675; font-family: Georgia, serif; }
+
+/* Yes/no question (askConfirm in app.js), e.g. the host closing the game. */
+#confirm-dialog {
+  width: min(400px, calc(100vw - 2em)); padding: 0;
+  border: 1px solid #fff3; border-radius: 14px; background: var(--panel); color: #eee;
+  box-shadow: 0 20px 60px #000a; text-align: center;
+}
+#confirm-dialog[open] { animation: confirm-pop 0.16s ease-out; }
+#confirm-dialog::backdrop { background: #000a; }
+@keyframes confirm-pop { from { transform: scale(0.92); opacity: 0; } }
+#confirm-dialog form { padding: 1.4em 1.5em 1.2em; } /* padding here, so a click on the dialog itself means the backdrop */
+#confirm-dialog h2 { margin: 0 0 0.4em; font-size: 1.35em; }
+#confirm-dialog p { margin: 0 0 1.3em; line-height: 1.45; color: var(--muted); }
+.confirm-buttons { display: flex; gap: 0.7em; }
+.confirm-buttons button { flex: 1; padding: 0.65em 1em; font-weight: 600; }
+button.danger { background: var(--red); color: #fff; border-color: #0006; }
+:root[data-theme="gameday"] #confirm-dialog { background: #fffdf6; color: #3a3026; border-color: #0002; }
+:root[data-theme="gameday"] #confirm-dialog p { color: #6b5d4d; }
+:root[data-theme="gameday"] button.danger { background: linear-gradient(#f0574d, #c9302c); color: #fff; border-color: #8f1f1b; box-shadow: 0 3px 0 #8f1f1b; }
+[data-theme="lakeside"] #confirm-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
+[data-theme="lakeside"] #confirm-dialog h2 { font-size: 26px; }
+[data-theme="lakeside"] #confirm-dialog p { color: #d8ccb6; }
+[data-theme="lakeside"] .confirm-buttons button { font-size: 15px; padding: 11px; }
+[data-theme="lakeside"] button.danger { background: #c0563f; color: #fff6ea; border-color: #e08a72; }
 
 /* Table chat: a button in the corner that opens a small panel (all themes). */
 #chat { position: fixed; right: 16px; bottom: 16px; z-index: 40; }
