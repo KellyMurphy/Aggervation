@@ -42,6 +42,9 @@ DISCONNECT_GRACE = 30.0
 HOST_AWAY_LIMIT = 120.0
 # A game everyone has left for this long is over: it's removed so it stops using memory.
 ABANDON_AFTER = float(os.environ.get("AGGRAVATION_ABANDON_MINUTES", "15")) * 60
+# A game no person has done anything in for this long is over too, even with pages still open
+# (a tab left open overnight would otherwise keep it, and its computers, going for ever).
+IDLE_AFTER = float(os.environ.get("AGGRAVATION_IDLE_MINUTES", "60")) * 60
 REPORTS_PER_ROOM = 25  # bug reports one game may send (so nobody can fill the disk)  # seconds a disconnected player's turn waits before a computer covers it
 
 LOBBY, PLAYING, OVER = "lobby", "playing", "over"
@@ -110,6 +113,9 @@ class Room:
     shown_host: str | None = None  # who everyone was last told is host
     nobody_since: float | None = None  # when the last person left (None while anyone's here)
     last_change: float = field(default_factory=time.monotonic)
+    # When a person last did something on purpose (played, sat, chatted...). Reconnecting doesn't
+    # count: an idle page reconnects by itself. Not saved: a restart gives everyone a fresh hour.
+    last_human: float = field(default_factory=time.monotonic)
     rng: random.Random = field(default_factory=random.Random)
     # The game being played, for its record when it finishes (see _finish and store.py).
     game_id: str | None = None
@@ -171,6 +177,9 @@ class Room:
         self.last_change = time.monotonic()
         self.dirty = True
 
+    def _human_acted(self) -> None:
+        self.last_human = time.monotonic()
+
     def join(self, token: str, name: str) -> Member:
         """Add someone (or reconnect them). In the waiting room they get the first free seat."""
         member = self.members.get(token)
@@ -231,8 +240,14 @@ class Room:
         now = time.monotonic() if now is None else now
         return now - self.nobody_since >= ABANDON_AFTER
 
+    def idle(self, now: float | None = None) -> bool:
+        """Nobody has done anything for IDLE_AFTER, even if their pages are still open."""
+        now = time.monotonic() if now is None else now
+        return now - self.last_human >= IDLE_AFTER
+
     def sit(self, token: str, color: str) -> None:
         self._require_lobby()
+        self._human_acted()
         member = self._member(token)
         if color not in PLAYER_ORDER or self.seat_kind(color) != "empty":
             raise RoomError("That seat is taken")
@@ -241,12 +256,14 @@ class Room:
 
     def stand(self, token: str) -> None:
         self._require_lobby()
+        self._human_acted()
         self._member(token).seat = None
         self._touch()
 
     def set_computer(self, token: str, color: str, on: bool) -> None:
         """Host: put a computer in a seat (empty, or held by someone who's disconnected), or take it out."""
         self._require_host(token)
+        self._human_acted()
         self._require_lobby()
         if color not in PLAYER_ORDER:
             raise RoomError("No such seat")
@@ -263,6 +280,7 @@ class Room:
 
     def set_partners(self, token: str, on: bool) -> None:
         self._require_host(token)
+        self._human_acted()
         self._require_lobby()
         self.partners = bool(on)
         self._touch()
@@ -270,6 +288,7 @@ class Room:
     def set_hard(self, token: str, on: bool) -> None:
         """Host: computers play Hard Mode, or the default bot (good for new players)."""
         self._require_host(token)
+        self._human_acted()
         self._require_lobby()
         self.hard = bool(on)
         self._touch()
@@ -281,6 +300,7 @@ class Room:
     def start(self, token: str) -> None:
         """Host starts the game. Any empty seats are filled with computers."""
         self._require_host(token)
+        self._human_acted()
         self._require_lobby()
         for color in PLAYER_ORDER:
             if self.seat_kind(color) == "empty":
@@ -296,6 +316,7 @@ class Room:
 
     def back_to_lobby(self, token: str) -> None:
         self._require_host(token)
+        self._human_acted()
         if self.phase != OVER:
             raise RoomError("The game isn't over yet")
         self.phase = LOBBY
@@ -334,6 +355,7 @@ class Room:
     def restore_state(self, token: str, data) -> None:
         """Replace the game with a copied one. Seats stay as they are; empty ones get computers."""
         self._require_host(token)
+        self._human_acted()
         if not isinstance(data, dict) or not isinstance(data.get("aggravation"), dict):
             raise RoomError("That isn't a copied game state")
         try:
@@ -382,6 +404,7 @@ class Room:
         }
         self.chat.append(line)
         del self.chat[:-CHAT_KEEP]
+        self.last_human = now
         # Saved with the game, but not _touch(): a chat must never hold up the computer's turn.
         self.dirty = True
         return line
@@ -467,6 +490,7 @@ class Room:
             room._deal_if_waiting()  # the pause after the last hand was cut short by the restart
         room.nobody_since = now  # removed as usual if nobody comes back (see abandoned)
         room.last_change = now
+        room.last_human = now
         room.dirty = False
         return room
 
@@ -643,6 +667,7 @@ class Room:
     def lay(self, token: str, card_idx: int, turn_seq: int) -> None:
         """Lay a card face up for everyone to see. Card laid is card played: it can't be taken back."""
         card = self._my_card(token, card_idx, turn_seq)
+        self._human_acted()
         game = self.game
         assert game is not None
         if self.laid is not None:
@@ -660,6 +685,7 @@ class Room:
         Only for the player choosing; nothing changes until they play it.
         """
         card = self._my_card(token, card_idx, turn_seq)
+        self._human_acted()
         game = self.game
         assert game is not None
         if card.rank != SPLIT_RANK or game.skip_pending:
@@ -694,6 +720,7 @@ class Room:
              seven=None) -> None:
         """Play a card: ``move_idx`` picks from its moves, or ``seven`` gives a 7's parts."""
         card = self._my_card(token, card_idx, turn_seq)
+        self._human_acted()
         game = self.game
         assert game is not None
         move = None
@@ -958,17 +985,22 @@ class RoomManager:
         return self.ended.get(normalized) if normalized else None
 
     def cleanup(self, now: float | None = None) -> list[str]:
-        """Remove games everyone left more than ABANDON_AFTER ago. Returns their codes."""
+        """Remove games everyone left more than ABANDON_AFTER ago, or that nobody has played in for
+        IDLE_AFTER. Returns their codes."""
         removed = []
         for code, room in list(self.rooms.items()):
             if room.abandoned(now):
-                room._finish("abandoned")
-                self.finished.extend(room.finished)
-                room.finished = []
-                del self.rooms[code]
-                minutes = round(ABANDON_AFTER / 60)
-                self.ended[code] = f"Game {code} ended: everyone had left for {minutes} minutes"
-                removed.append(code)
+                why = f"everyone had left for {round(ABANDON_AFTER / 60)} minutes"
+            elif room.idle(now):
+                why = f"nobody had played for {round(IDLE_AFTER / 60)} minutes"
+            else:
+                continue
+            room._finish("abandoned")
+            self.finished.extend(room.finished)
+            room.finished = []
+            del self.rooms[code]
+            self.ended[code] = f"Game {code} ended: {why}"
+            removed.append(code)
         while len(self.ended) > self.ENDED_REMEMBERED:
             self.ended.popitem(last=False)
         return removed

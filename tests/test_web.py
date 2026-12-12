@@ -433,7 +433,44 @@ def test_one_person_still_here_keeps_the_game():
     room.join("host", "Kelly")
     room.join("a", "Ann")
     room.leave("host")
-    assert mgr.cleanup(now=room.last_change + 10 * rooms_mod.ABANDON_AFTER) == []
+    room.say("a", "still here")  # someone doing something
+    assert mgr.cleanup(now=room.last_change + 2 * rooms_mod.ABANDON_AFTER) == []
+
+
+def test_game_nobody_plays_in_for_an_hour_is_removed_even_with_pages_open():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.join("a", "Ann")
+    room.start("host")
+    started = room.last_human
+    assert rooms_mod.IDLE_AFTER == 60 * 60
+    room.leave("a")
+    room.join("a", "Ann")  # a page reconnecting by itself isn't someone playing
+    assert room.last_human == started
+    assert mgr.cleanup(now=started + rooms_mod.IDLE_AFTER - 1) == []
+    assert mgr.cleanup(now=started + rooms_mod.IDLE_AFTER) == [room.code]
+    assert "nobody had played" in mgr.why_ended(room.code)
+    [record] = mgr.take_finished()
+    assert record["outcome"] == "abandoned"
+
+
+def test_playing_keeps_the_game():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.computers.update(c for c in rooms_mod.PLAYER_ORDER if c != room.members["host"].seat)
+    room.start("host")
+    room.end_review(now=10**12)
+    room.last_human -= rooms_mod.IDLE_AFTER - 5  # nearly an hour since anyone did anything
+    before = room.last_human
+    while room._current_color() != room.members["host"].seat:
+        room.play_computer_turn()
+    assert room.last_human == before  # computers playing doesn't count
+    card = next(i for i, c in enumerate(room.game.current_player.hand) if room.game.can_play(c))
+    room.play("host", card, 0, room.turn_seq)
+    assert not room.idle()
+    assert mgr.cleanup() == []
 
 
 def test_game_whose_page_never_opened_is_removed():

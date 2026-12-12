@@ -136,9 +136,9 @@ async def computer_turns() -> None:
             if room.computer_should_play():
                 room.play_computer_turn()
                 await broadcast(code)
-        removed = manager.cleanup()  # games everyone left 15+ minutes ago
+        removed = manager.cleanup()  # games everyone left, or nobody has played in for an hour
         for code in removed:
-            print(f"Game {code} abandoned (everyone left) and removed", flush=True)
+            print(f"{manager.why_ended(code)}; removed", flush=True)
             await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
         if removed:
             await save_games()  # their records go to the history folder

@@ -131,6 +131,8 @@ Then open http://localhost:8500.
   [docs/voice-chat.md](docs/voice-chat.md).
 - **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
 - A game everyone has left is paused, and after 15 minutes it's ended and removed from the server.
+- A game nobody has played in for an hour is ended too, even if pages are still open on it. Playing a card,
+  changing the waiting room or chatting all count; just having the page open doesn't.
   Anyone coming back within that time carries on where they left off.
 - Refreshing or reconnecting puts you back in your seat. If a player drops out, the computer covers their turns
   after 30 seconds until they're back.
@@ -140,6 +142,7 @@ Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.
 `AGGRAVATION_HAND_PAUSE` (seconds to look over the cards after each hand, default 5),
 `AGGRAVATION_REPORTS_DIR` (where bug reports are saved, default `bug_reports`),
 `AGGRAVATION_ABANDON_MINUTES` (how long a game everyone has left is kept, default 15),
+`AGGRAVATION_IDLE_MINUTES` (how long a game nobody plays in is kept, default 60),
 `AGGRAVATION_GAMES_DIR` (where games are saved, default `games`).
 
 **Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
@@ -163,7 +166,7 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
   Each report has a status (**Reported**, **Reviewed+Bug**, **Reviewed-Closed**) and a comment you set from the
   report page (Ctrl+Enter saves). Earlier changes are kept. The list can be filtered by status, and
   **Hide closed** (on by default) leaves out Reviewed-Closed reports. Reviews are saved in the report files.
-- **Finished games** lists every game that's over: played to the end, abandoned (everyone left), or replaced
+- **Finished games** lists every game that's over: played to the end, abandoned (everyone left, or nobody played for an hour), or replaced
   by the host restoring a copied game. It shows who played, who won, how many plays and how long it took.
   Filter it to single-player or multiplayer games, and click one to replay it from the first deal.
 - **Stats** counts the finished games: single player (one person and computers) and multiplayer (two or more
