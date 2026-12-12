@@ -57,9 +57,12 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   built are in `docs/advanced-bot-strategy.md`. `tools/bot_match.py` plays it against `bot.py`; run
   it after changing either one.
 - `web/rooms.py`: `RoomManager` → `Room` (lobby/playing/over) wraps a `Game`. It covers seats, the host,
-  computer seats, disconnect grace (a computer covers after 30s), and abandon cleanup. `room.view(token)`
+  computer seats, disconnect grace (a computer covers after 30s), and cleanup of abandoned rooms and rooms no person has
+  acted in for an hour (`last_human`, set by `_human_acted()`; reconnecting doesn't count). `room.view(token)`
   builds each player's **private** view, where other hands are hidden. `turn_seq` increments on every play,
   and stale requests are rejected. Card and move choices are sent as **indexes** into the server's lists.
+  Chat (`Room.say`) is kept in `room.chat` and sent as its own `chat` message, not in the view, so a
+  message doesn't redraw the table. It sets `dirty` but not `_touch()`, so chatting never delays a computer's turn.
 - `web/server.py`: HTTP and `/ws/{code}`. Each client message is dispatched by `handle()` and followed by
   `broadcast()`, which sends every socket its own view. A background `computer_turns()` loop (every 0.25s)
   plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
@@ -86,7 +89,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   fixes look broken before.
 - `web/static/app.js`: one plain-JS file. It renders the board as SVG from `/api/layout`, plus the
   lobby, hands, seat panels, animations (moves, dealing, jack zoom, blocker gates, confetti) and three
-  themes (Default, Game Day, Lakeside). All game logic is on the server. The page only shows state and
+  themes (Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`). All game logic is on the server. The page only shows state and
   sends indexes.
 
 ## Conventions
@@ -116,4 +119,4 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 ## Environment variables
 
 `PORT`, `HOST`, `ADMIN_PORT`, `ADMIN_HOST`, `AGGRAVATION_ADMIN_KEY`, `AGGRAVATION_BOT_DELAY`,
-`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_GAMES_DIR`. The README has the defaults.
+`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_GAMES_DIR`. The README has the defaults.
