@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from aggervation.cards import Card
 from aggervation.game import Game
+from aggervation.models import PegPos
 from aggervation.rules import position_after
 from aggervation.web import rooms as rooms_mod
 from aggervation.web.rooms import (
@@ -284,6 +285,22 @@ def test_sevens_are_chosen_piece_by_piece():
     room.play("host", 0, None, room.turn_seq, seven=segs)
     assert game.player("RED").pegs[0].travelled == 14
     assert game.player("RED").pegs[1].travelled == 33
+
+
+def test_seven_playable_after_swap_onto_green_start():
+    """From a real game: Green swapped Red's peg onto Green's start (24); Red has another on 25."""
+    room, game = seven_room()
+    for num, hole in ((0, 25), (2, 24)):
+        peg = game.player("RED").pegs[num]
+        peg.pos, peg.travelled, peg.blocking = position_after("RED", hole), hole, False
+    peg = game.player("RED").pegs[1]
+    peg.pos, peg.travelled = PegPos.base(1), 0
+    green = game.player("GREEN").pegs[2]
+    green.pos, green.travelled, green.blocking = position_after("GREEN", 72), 72, False  # Red's start
+    view = room.view("host")["game"]
+    assert view["playable"][0] is True
+    nums = {c["num"] for c in room.seven("host", 0, [], room.turn_seq)["choices"]}
+    assert nums == {0, 2}
 
 
 def test_bad_or_unfinished_sevens_rejected():
