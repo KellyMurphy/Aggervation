@@ -558,7 +558,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 }
 
 /* "Open in another tab" notice (app.js) */
-#elsewhere {
+#elsewhere, #connection-lost {
   position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60;
   background: #fff4c2; color: #3b3127; border: 1px solid #0003; border-radius: 10px;
   padding: 0.6em 0.9em; box-shadow: 0 6px 20px #0006; display: flex; gap: 0.7em; align-items: center;

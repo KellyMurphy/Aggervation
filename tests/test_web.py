@@ -615,6 +615,17 @@ def client():
         yield c
 
 
+def test_ping_gets_a_pong_and_counts_as_nobody_acting(client):
+    code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
+    with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as ws:
+        ws.receive_json()
+        room = manager.rooms[code]
+        before = room.last_human
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+    assert room.last_human == before  # an open tab alone doesn't keep a game going
+
+
 def test_restoring_a_saved_game_over_the_wire(client):
     code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
     with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as ws:

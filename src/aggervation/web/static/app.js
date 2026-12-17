@@ -149,7 +149,9 @@ function connect() {
   const name = encodeURIComponent(localStorage.aggName || "");
   const sock = new WebSocket(`${proto}://${location.host}/ws/${code}?token=${token}&name=${name}`);
   ws = sock;
+  sock.onopen = () => ping(sock);
   sock.onmessage = (ev) => {
+    clearTimeout(pongTimer); // heard from the server, so the connection is alive
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") onState(msg);
     else if (msg.type === "seven") onSeven(msg);
@@ -169,8 +171,43 @@ function connect() {
     if (!code || ws !== sock) return;
     // Opened in another tab (same player): leave that tab to it, or the two would keep taking turns.
     if (ev.code === 4001) $("elsewhere").classList.remove("hidden");
-    else setTimeout(connect, 1500); // reconnect after a dropped connection
+    else lostConnection();
   };
+}
+
+// A connection can die without onclose ever firing (a phone asleep, a wifi change, a proxy
+// dropping it), which left the page looking frozen. So ping now and then, and treat no answer
+// as a lost connection. Only a missing answer counts, not time since the last message, because
+// browsers slow timers in background tabs.
+const PING_EVERY = 15000, PONG_WAIT = 8000;
+let pongTimer = null;
+
+function ping(sock) {
+  if (ws !== sock || !code || sock.readyState !== WebSocket.OPEN) return;
+  sock.send(JSON.stringify({ type: "ping" }));
+  clearTimeout(pongTimer);
+  pongTimer = setTimeout(() => { if (ws === sock && code) lostConnection(); }, PONG_WAIT);
+}
+setInterval(() => { if (ws) ping(ws); }, PING_EVERY);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && ws) ping(ws); // check right away on coming back
+});
+
+// Lost the connection: reload the page as soon as the server answers again (it may be
+// restarting). A fresh page rejoins from the /g/<code> URL and keeps its seat, and it can't
+// be left showing a stale table the way a quiet reconnect could.
+let reloading = false;
+async function lostConnection() {
+  if (reloading) return;
+  reloading = true;
+  clearTimeout(pongTimer);
+  $("connection-lost").classList.remove("hidden");
+  for (;;) {
+    try {
+      if ((await fetch("/api/version", { cache: "no-store" })).ok) { location.reload(); return; }
+    } catch { /* still down */ }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 
 $("play-here").onclick = () => {

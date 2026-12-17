@@ -289,6 +289,9 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
         while True:
             msg = await ws.receive_json()
             try:
+                if msg.get("type") == "ping":  # the page checking its connection is still alive
+                    await ws.send_json({"type": "pong"})
+                    continue
                 if msg.get("type") == "seven":  # a private answer; nothing changes for anyone else
                     await ws.send_json(
                         room.seven(token, int(msg["card"]), msg["segments"], int(msg["turn_seq"]))
