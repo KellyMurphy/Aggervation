@@ -281,5 +281,9 @@ def test_finished_games_are_gzipped_and_older_plain_ones_still_replay(admin):
 
     plain.unlink()
 
-    zipped.write_bytes(b"not gzip")  # a damaged file is treated as missing, not a server error
-    assert admin.get(f"/api/history/{summary['id']}", headers=H).status_code == 404
+    # A damaged file is treated as missing, not a server error: a bad header, damaged data behind
+    # a good header, or a file cut off partway.
+    good = gzip.compress(json.dumps(expected).encode())
+    for damaged in (b"not gzip", good[:10] + bytes(b ^ 0xFF for b in good[10:40]) + good[40:], good[:-20]):
+        zipped.write_bytes(damaged)
+        assert admin.get(f"/api/history/{summary['id']}", headers=H).status_code == 404

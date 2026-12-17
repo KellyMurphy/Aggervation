@@ -25,6 +25,7 @@ import gzip
 import json
 import os
 import re
+import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -171,7 +172,9 @@ def read_finished(game_id: str) -> dict | None:
             with gzip.open(path, "rt", encoding="utf-8") as f:
                 return json.load(f)
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, EOFError, ValueError):  # gzip raises OSError/EOFError for a bad or cut-off file
+    # A bad gzip header is an OSError, a cut-off file EOFError, and damaged data behind a good
+    # header zlib.error (not an OSError), so all three are needed for a damaged file to count as missing.
+    except (OSError, EOFError, zlib.error, ValueError):
         return None
 
 
