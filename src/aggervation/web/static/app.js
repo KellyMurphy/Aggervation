@@ -137,7 +137,7 @@ function leaveRoom(message) {
   resetChat();
   $("elsewhere").classList.add("hidden");
   state = null;
-  $("confirm-dialog").close("cancel"); // a question about this room no longer applies
+  $("confirm-dialog").close("dismiss"); // a question about this room no longer applies
   if (ws) ws.close();
   history.replaceState(null, "", "/");
   showScreen("home");
@@ -149,7 +149,9 @@ function connect() {
   const name = encodeURIComponent(localStorage.aggName || "");
   const sock = new WebSocket(`${proto}://${location.host}/ws/${code}?token=${token}&name=${name}`);
   ws = sock;
+  sock.onopen = () => ping(sock);
   sock.onmessage = (ev) => {
+    clearTimeout(pongTimer); // heard from the server, so the connection is alive
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") onState(msg);
     else if (msg.type === "seven") onSeven(msg);
@@ -157,7 +159,11 @@ function connect() {
     else if (msg.type === "chat_error") $("chat-error").textContent = msg.message;
     else if (msg.type === "reported") setReportNote(`Thanks! Your report was saved (${msg.id}).`);
     else if (msg.type === "error") {
-      if (msg.fatal) leaveRoom(msg.message);
+      if (msg.fatal) {
+        const gone = code;
+        leaveRoom(msg.message);
+        if (msg.saved) offerSaved(gone); // it timed out partway: ask if they want it back
+      }
       else { sel = freshSel(); showError(msg.message); if (state) render(); }
     }
   };
@@ -165,8 +171,43 @@ function connect() {
     if (!code || ws !== sock) return;
     // Opened in another tab (same player): leave that tab to it, or the two would keep taking turns.
     if (ev.code === 4001) $("elsewhere").classList.remove("hidden");
-    else setTimeout(connect, 1500); // reconnect after a dropped connection
+    else lostConnection();
   };
+}
+
+// A connection can die without onclose ever firing (a phone asleep, a wifi change, a proxy
+// dropping it), which left the page looking frozen. So ping now and then, and treat no answer
+// as a lost connection. Only a missing answer counts, not time since the last message, because
+// browsers slow timers in background tabs.
+const PING_EVERY = 15000, PONG_WAIT = 8000;
+let pongTimer = null;
+
+function ping(sock) {
+  if (ws !== sock || !code || sock.readyState !== WebSocket.OPEN) return;
+  sock.send(JSON.stringify({ type: "ping" }));
+  clearTimeout(pongTimer);
+  pongTimer = setTimeout(() => { if (ws === sock && code) lostConnection(); }, PONG_WAIT);
+}
+setInterval(() => { if (ws) ping(ws); }, PING_EVERY);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && ws) ping(ws); // check right away on coming back
+});
+
+// Lost the connection: reload the page as soon as the server answers again (it may be
+// restarting). A fresh page rejoins from the /g/<code> URL and keeps its seat, and it can't
+// be left showing a stale table the way a quiet reconnect could.
+let reloading = false;
+async function lostConnection() {
+  if (reloading) return;
+  reloading = true;
+  clearTimeout(pongTimer);
+  $("connection-lost").classList.remove("hidden");
+  for (;;) {
+    try {
+      if ((await fetch("/api/version", { cache: "no-store" })).ok) { location.reload(); return; }
+    } catch { /* still down */ }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 
 $("play-here").onclick = () => {
@@ -364,7 +405,6 @@ function renderLobby() {
   $("lobby-note").textContent = s.you.host
     ? (empty ? `Start when everyone's here. ${empty} empty seat${empty > 1 ? "s" : ""} will be played by the computer.` : "Everyone's seated - start when ready.")
     : "Waiting for the host to start the game...";
-  showHostTools();
   $("watchers").textContent = s.watchers.length ? `Watching: ${s.watchers.join(", ")}` : "";
 }
 
@@ -391,22 +431,83 @@ async function quitGame() {
   leaveRoom();
 }
 
-// A themed stand-in for confirm(). Resolves true only when the OK button is
-// chosen; Esc, the cancel button and clicking the backdrop all count as "no".
+// A themed stand-in for confirm(). askDialog resolves "ok" or "cancel" for the two buttons, and
+// "dismiss" for Esc or a click on the backdrop. askConfirm treats everything but OK as "no".
 const confirmDialog = $("confirm-dialog");
-confirmDialog.onclick = (e) => { if (e.target === confirmDialog) confirmDialog.close("cancel"); };
-function askConfirm({ title, text, ok = "OK", cancel = "Cancel" }) {
+confirmDialog.onclick = (e) => { if (e.target === confirmDialog) confirmDialog.close("dismiss"); };
+function askDialog({ title, text, ok = "OK", cancel = "Cancel", okStyle = "danger" }) {
   $("confirm-title").textContent = title;
   $("confirm-text").textContent = text;
   $("confirm-ok").textContent = ok;
+  $("confirm-ok").className = okStyle;
   $("confirm-cancel").textContent = cancel;
-  confirmDialog.returnValue = "cancel";
+  confirmDialog.returnValue = "dismiss";
   confirmDialog.showModal();
   $("confirm-cancel").focus(); // the safe choice is the default
   return new Promise((resolve) => {
-    confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "ok"), { once: true });
+    confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue), { once: true });
   });
 }
+async function askConfirm(options) {
+  return (await askDialog(options)) === "ok";
+}
+
+// ---------- Saved games (timed out partway through) ----------
+
+function savedPost(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, ...body }),
+  });
+}
+
+function savedWhen(iso) {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString(undefined, { weekday: "long" });
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return Date.now() - d < 6 * 24 * 3600 * 1000 ? `${day} at ${time}` : d.toLocaleDateString();
+}
+
+// If this browser had a seat in a game that timed out, ask whether to restore it or start a new
+// one. ``prefer`` is the code of the game they were just in (or linked to), asked about first.
+// Esc or a click outside leaves the choice for next time.
+async function offerSaved(prefer = null) {
+  let games;
+  try {
+    const r = await savedPost("/api/saved", {});
+    if (!r.ok) return;
+    games = (await r.json()).games;
+  } catch {
+    return;
+  }
+  const game = games.find((g) => g.code === prefer) || games[0];
+  if (!game || code || confirmDialog.open) return; // nothing saved, or they've moved on already
+  const players = game.players.map((p) => {
+    const who = p.color === game.seat ? "you" : p.name || "empty";
+    return `${title(p.color)} (${who}) ${p.home}`;
+  }).join(", ");
+  const choice = await askDialog({
+    title: "Pick up where you left off?",
+    text: `Game ${game.code} was saved ${savedWhen(game.saved_at)} because ${game.why}. ` +
+      `Pegs home: ${players}.`,
+    ok: "Restore saved game",
+    cancel: "Start a new game",
+    okStyle: "primary",
+  });
+  if (code) return; // they joined something else while the question was open
+  if (choice === "ok") {
+    const r = await savedPost("/api/saved/restore", { code: game.code });
+    if (!r.ok) return showError((await r.json().catch(() => ({}))).detail || "Couldn't restore that game");
+    clearErrors();
+    enterRoom((await r.json()).code);
+  } else if (choice === "cancel") {
+    await savedPost("/api/saved/decline", { code: game.code });
+    clearErrors();
+    $("create").click(); // asks for their name first if it isn't filled in
+  }
+}
+
 $("copy-link").onclick = async () => {
   const url = `${location.origin}/g/${state.code}`;
   try {
@@ -459,22 +560,6 @@ for (const b of document.querySelectorAll(".report-bug")) {
   };
 }
 
-// ---------- Host troubleshooting: restore from the waiting room ----------
-
-function showHostTools() {
-  for (const el of document.querySelectorAll(".host-only")) el.classList.toggle("hidden", !state.you.host);
-}
-
-for (const b of document.querySelectorAll(".restore-state")) {
-  b.onclick = () => {
-    const text = window.prompt("Paste a copied game state. This replaces the current game for everyone.");
-    if (!text || !text.trim()) return;
-    let data;
-    try { data = JSON.parse(text); } catch { return showError("That isn't a copied game state"); }
-    send({ type: "restore", state: data });
-  };
-}
-
 function myTurn() {
   const g = state.game;
   return state.phase === "playing" && g && !g.review && !dealing && state.you.seat === g.current;
@@ -501,7 +586,6 @@ function renderTable() {
   applyRotation();
   drawPieces();
   $("table-code").textContent = s.code;
-  showHostTools();
   document.documentElement.style.setProperty("--me", s.you.seat ? HEX[s.you.seat] : "#fff");
 
   // Turn line
@@ -1543,4 +1627,5 @@ $("chat-form").onsubmit = (e) => {
     return;
   }
   showScreen("home");
+  offerSaved();
 })();

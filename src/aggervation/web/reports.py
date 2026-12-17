@@ -1,8 +1,8 @@
 """Bug reports from players: what they say went wrong, plus the whole game, saved as JSON files.
 
 Each report is one file in REPORTS_DIR (env var AGGRAVATION_REPORTS_DIR, default ./bug_reports),
-named like 20261128-153012-XU8R-D4FG-a1b2c3.json. A saved game state inside a report can be
-pasted back into a game with the host's "Restore game state" button.
+named like 20261128-153012-XU8R-D4FG-a1b2c3.json. The admin portal replays a report from the
+saved game state inside it.
 """
 
 from __future__ import annotations

@@ -36,7 +36,7 @@ DEAL_DELAY = 2.5  # more time after a hand is dealt, for the cards to be shown g
 # move has played out (which BOT_DELAY covers), so this is the announcement's full length.
 FOLD_DELAY = 2.6
 EXTRA_STEP_DELAY = 0.7  # more time per extra part of the last move (a 7 in 3 parts is shown part by part)
-DISCONNECT_GRACE = 30.0
+DISCONNECT_GRACE = 30.0  # seconds a disconnected player's turn waits before a computer covers it
 # The person who made the game is always its host. Only if they've been gone this long can someone
 # else stand in (so a game is never stuck), and they're host again the moment they come back.
 HOST_AWAY_LIMIT = 120.0
@@ -45,7 +45,10 @@ ABANDON_AFTER = float(os.environ.get("AGGRAVATION_ABANDON_MINUTES", "15")) * 60
 # A game no person has done anything in for this long is over too, even with pages still open
 # (a tab left open overnight would otherwise keep it, and its computers, going for ever).
 IDLE_AFTER = float(os.environ.get("AGGRAVATION_IDLE_MINUTES", "60")) * 60
-REPORTS_PER_ROOM = 25  # bug reports one game may send (so nobody can fill the disk)  # seconds a disconnected player's turn waits before a computer covers it
+# A game that times out partway through is saved, not thrown away, so its players can pick it up
+# again (see RoomManager.suspend). It's kept this long, then recorded as abandoned.
+KEEP_SAVED = float(os.environ.get("AGGRAVATION_SAVED_DAYS", "7")) * 24 * 3600
+REPORTS_PER_ROOM = 25  # bug reports one game may send (so nobody can fill the disk)
 
 LOBBY, PLAYING, OVER = "lobby", "playing", "over"
 
@@ -120,7 +123,7 @@ class Room:
     # The game being played, for its record when it finishes (see _finish and store.py).
     game_id: str | None = None
     started_at: float | None = None  # wall-clock time it started
-    restored: bool = False  # the host loaded a copied game state into it
+    restored: bool = False  # the host loaded a copied game state into it (a feature since removed; kept for old saves)
     archived: bool = False  # its record has been made (it's over, or was replaced)
     finished: list[dict] = field(default_factory=list)  # records waiting to be saved to disk
     dirty: bool = True  # changed since it was last saved to disk
@@ -345,40 +348,6 @@ class Room:
 
     # --- Saving and restoring (host only, for troubleshooting) ---
 
-    def export_state(self, token: str) -> dict:
-        """The whole game (every hand and the deck) so it can be pasted back later."""
-        self._require_host(token)
-        if self.game is None:
-            raise RoomError("There's no game to copy yet")
-        return {"aggravation": self.game.to_state()}
-
-    def restore_state(self, token: str, data) -> None:
-        """Replace the game with a copied one. Seats stay as they are; empty ones get computers."""
-        self._require_host(token)
-        self._human_acted()
-        if not isinstance(data, dict) or not isinstance(data.get("aggravation"), dict):
-            raise RoomError("That isn't a copied game state")
-        try:
-            game = Game.from_state(data["aggravation"], rng=self.rng)
-        except ValueError as e:
-            raise RoomError(f"That game state couldn't be restored ({e})") from e
-        if self.phase == PLAYING:
-            self._finish("replaced")
-        for color in PLAYER_ORDER:
-            if self.seat_kind(color) == "empty":
-                self.computers.add(color)
-        game.hold_deal = True
-        if game.deal_pending:
-            game.deal_next_hand()
-        self.game = game
-        self.partners = game.partners
-        self.phase = OVER if game.winner() else PLAYING
-        self._new_game_record(restored=True)
-        self.archived = self.phase == OVER  # it was over before it was loaded: no new record
-        self.review_until = None
-        self._new_turn()
-        self._touch()
-
     # --- Table chat ---
 
     def say(self, token: str, text, now: float | None = None) -> dict:
@@ -496,10 +465,10 @@ class Room:
 
     # --- Finished games' records (saved by store.archive) ---
 
-    def _new_game_record(self, restored: bool = False) -> None:
+    def _new_game_record(self) -> None:
         self.game_id = reports.new_report_id(self.code)  # same shape: time, code, a little random
         self.started_at = time.time()
-        self.restored = restored
+        self.restored = False
         self.archived = False
 
     def _finish(self, outcome: str) -> None:
@@ -608,7 +577,7 @@ class Room:
                 "seats": self.seats_info(),
             },
             "client": reports.clean_client(client),
-            # Paste {"aggravation": <this>} into "Restore game state" to load it back.
+            # The admin portal replays a report from this.
             "game": game.to_state() if game else None,
         }
 
@@ -965,9 +934,12 @@ class RoomManager:
         self.rooms: dict[str, Room] = {}
         self.ended: OrderedDict[str, str] = OrderedDict()  # code -> why it ended
         self.finished: list[dict] = []  # records of removed rooms' games, waiting to be saved
+        self.saved: dict[str, dict] = {}  # code -> a game that timed out partway (see suspend)
+        self.saved_changed: set[str] = set()  # saved games to write to disk
+        self.saved_removed: set[str] = set()  # saved games to delete from disk
 
     def create(self, token: str, name: str) -> Room:
-        code = new_code(set(self.rooms) | set(self.ended))
+        code = new_code(set(self.rooms) | set(self.ended) | set(self.saved))
         room = Room(code=code, host_token=token)
         room.join(token, name)
         # They're not really here until their page connects. If it never does, the game is
@@ -984,9 +956,13 @@ class RoomManager:
         normalized = normalize_code(code)
         return self.ended.get(normalized) if normalized else None
 
-    def cleanup(self, now: float | None = None) -> list[str]:
+    def cleanup(self, now: float | None = None, wall: float | None = None) -> list[str]:
         """Remove games everyone left more than ABANDON_AFTER ago, or that nobody has played in for
-        IDLE_AFTER. Returns their codes."""
+        IDLE_AFTER. A game partway through is saved for its players to restore (see suspend); the
+        rest are over. Also lets go of saved games older than KEEP_SAVED. Returns the removed codes.
+        ``now`` is time.monotonic(), ``wall`` is time.time() (both settable for tests)."""
+        wall = time.time() if wall is None else wall
+        self.expire_saved(wall)
         removed = []
         for code, room in list(self.rooms.items()):
             if room.abandoned(now):
@@ -995,15 +971,160 @@ class RoomManager:
                 why = f"nobody had played for {round(IDLE_AFTER / 60)} minutes"
             else:
                 continue
-            room._finish("abandoned")
-            self.finished.extend(room.finished)
-            room.finished = []
             del self.rooms[code]
-            self.ended[code] = f"Game {code} ended: {why}"
+            if self._suspendable(room):
+                self.suspend(room, why, wall)
+                self.ended[code] = f"Game {code} was saved because {why}"
+            else:
+                room._finish("abandoned")
+                self.finished.extend(room.finished)
+                room.finished = []
+                self.ended[code] = f"Game {code} ended: {why}"
             removed.append(code)
         while len(self.ended) > self.ENDED_REMEMBERED:
             self.ended.popitem(last=False)
         return removed
+
+    # --- Saved games: timed out partway through, waiting for a player to restore them ---
+
+    SAVED_VERSION = 1  # shape of a saved entry (the room inside has its own SAVE_VERSION)
+
+    @staticmethod
+    def _suspendable(room: Room) -> bool:
+        """Worth saving: a game being played that a person has a seat in."""
+        return (room.phase == PLAYING and room.game is not None and not room.archived
+                and any(m.seat for m in room.members.values()))
+
+    def suspend(self, room: Room, why: str, wall: float) -> None:
+        state = room.to_state()
+        # Its "abandoned" record is made now, so its times are right, but only kept if nobody
+        # restores it.
+        room._finish("abandoned")
+        record = room.finished.pop() if room.finished else None
+        room.finished = []
+        self.saved[room.code] = {
+            "version": self.SAVED_VERSION,
+            "code": room.code,
+            "saved_at": wall,
+            "why": why,
+            "declined": [],  # tokens of players who chose a new game instead
+            "record": record,
+            "room": state,
+        }
+        self.saved_changed.add(room.code)
+
+    def _seated(self, entry: dict) -> dict[str, dict]:
+        """token -> member, for the people who had a seat in a saved game."""
+        return {m["token"]: m for m in entry["room"]["members"] if m.get("seat")}
+
+    def _drop_saved(self, code: str, archive: bool) -> None:
+        entry = self.saved.pop(code)
+        self.saved_changed.discard(code)
+        self.saved_removed.add(code)
+        if archive and entry.get("record"):
+            self.finished.append(entry["record"])
+
+    def is_saved(self, code: str) -> bool:
+        normalized = normalize_code(code)
+        return normalized in self.saved if normalized else False
+
+    def saved_for(self, token: str) -> list[dict]:
+        """The saved games this person had a seat in and hasn't turned down, newest first. Only
+        what the restore question needs; other players' tokens stay private."""
+        out = []
+        for code, entry in self.saved.items():
+            mine = self._seated(entry).get(token)
+            if not mine or token in entry["declined"]:
+                continue
+            room = entry["room"]
+            computers = set(room.get("computers", []))
+            seats = {m["seat"]: m["name"] for m in room["members"] if m.get("seat")}
+            game = room.get("game") or {}
+            home = {p.get("color"): sum(1 for g in p.get("pegs", []) if g.get("zone") == "home")
+                    for p in game.get("players", [])}
+            out.append({
+                "code": code,
+                "saved_at": _iso(entry["saved_at"]),
+                "why": entry["why"],
+                "seat": mine["seat"],
+                "players": [
+                    {"color": c, "name": "Computer" if c in computers else seats.get(c),
+                     "home": home.get(c, 0)}
+                    for c in PLAYER_ORDER if c in computers or c in seats
+                ],
+            })
+        out.sort(key=lambda g: g["saved_at"], reverse=True)
+        return out
+
+    def restore_saved(self, code: str, token: str, now: float | None = None) -> Room:
+        """Bring a saved game back, with the same code and seats, for everyone who played in it."""
+        normalized = normalize_code(code) or ""
+        live = self.rooms.get(normalized)
+        if live is not None and token in live.members:
+            return live  # someone else restored it a moment ago
+        entry = self.saved.get(normalized)
+        if entry is None or token not in self._seated(entry):
+            raise RoomError("That saved game isn't there any more")
+        try:
+            room = Room.from_state(entry["room"], now)
+        except ValueError as e:
+            raise RoomError("Sorry, that saved game couldn't be brought back") from e
+        self._drop_saved(normalized, archive=False)
+        room.dirty = True  # written to active/ at the next save
+        self.rooms[normalized] = room
+        self.ended.pop(normalized, None)
+        return room
+
+    def decline_saved(self, code: str, token: str) -> None:
+        """This person would rather start a new game. Once every player has said so, the saved
+        game is let go of (and recorded as abandoned)."""
+        normalized = normalize_code(code) or ""
+        entry = self.saved.get(normalized)
+        if entry is None or token not in self._seated(entry):
+            return
+        if token not in entry["declined"]:
+            entry["declined"].append(token)
+            self.saved_changed.add(normalized)
+        if set(self._seated(entry)) <= set(entry["declined"]):
+            self._drop_saved(normalized, archive=True)
+
+    def expire_saved(self, wall: float | None = None) -> list[str]:
+        wall = time.time() if wall is None else wall
+        old = [code for code, e in self.saved.items() if wall - e["saved_at"] >= KEEP_SAVED]
+        for code in old:
+            self._drop_saved(code, archive=True)
+        return old
+
+    def take_saved_changes(self) -> tuple[list[dict], list[str]]:
+        """Saved games to write to disk, and codes of ones to delete, since this was last asked."""
+        changed = [self.saved[c] for c in self.saved_changed if c in self.saved]
+        removed = sorted(self.saved_removed)
+        self.saved_changed, self.saved_removed = set(), set()
+        return changed, removed
+
+    def load_saved(self, entries: list[dict]) -> list[str]:
+        """Saved games read back after a restart. Returns the codes of any that don't fit."""
+        bad = []
+        for entry in entries:
+            code = entry.get("code") if isinstance(entry, dict) else None
+            try:
+                if not isinstance(code, str) or normalize_code(code) != code:
+                    raise ValueError("Bad game code")
+                if entry.get("version") != self.SAVED_VERSION:
+                    raise ValueError(f"Unknown saved-game version {entry.get('version')!r}")
+                if not isinstance(entry["room"], dict) or not isinstance(entry["room"].get("members"), list):
+                    raise ValueError("No room in it")
+                entry["saved_at"] = float(entry["saved_at"])
+                entry["declined"] = [str(t) for t in entry.get("declined", [])]
+                entry.setdefault("why", "it timed out")
+            except (KeyError, TypeError, ValueError) as e:
+                print(f"Couldn't read saved game {code}: {e}", flush=True)
+                if isinstance(code, str):
+                    bad.append(code)
+                continue
+            if code not in self.rooms:
+                self.saved[code] = entry
+        return bad
 
     def close(self, code: str, token: str) -> None:
         """The host quits from the waiting room or the end of a game: the game is removed and

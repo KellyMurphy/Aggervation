@@ -57,12 +57,12 @@ class Connections:
     def sockets(self, code: str) -> dict[str, WebSocket]:
         return dict(self.by_room.get(code, {}))
 
-    async def drop_room(self, code: str, message: str) -> None:
+    async def drop_room(self, code: str, message: dict) -> None:
         """A game was removed: tell anyone still watching it, close their sockets, forget the room."""
         sockets = list(self.by_room.pop(code, {}).values()) + list(self.admins.pop(code, set()))
         for ws in sockets:
             with contextlib.suppress(Exception):
-                await ws.send_json({"type": "error", "fatal": True, "message": message})
+                await ws.send_json(message)
                 await ws.close()
 
     def add_admin(self, code: str, ws: WebSocket) -> None:
@@ -109,11 +109,14 @@ async def save_games(everything: bool = False) -> None:
     """Write finished games to the history folder and changed games to disk (off the event loop)."""
     finished = manager.take_finished()
     changed = manager.take_changed(everything)
-    if not finished and not changed:
+    saved, unsaved = manager.take_saved_changes()
+    if not finished and not changed and not saved and not unsaved:
         return
     try:
         await asyncio.to_thread(store.archive, finished)
         await asyncio.to_thread(store.save_active, changed)
+        await asyncio.to_thread(store.save_saved, saved)
+        await asyncio.to_thread(store.remove_saved, unsaved)
     except OSError as e:
         print(f"Couldn't save games: {e}", flush=True)
 
@@ -136,20 +139,33 @@ async def computer_turns() -> None:
             if room.computer_should_play():
                 room.play_computer_turn()
                 await broadcast(code)
-        removed = manager.cleanup()  # games everyone left, or nobody has played in for an hour
+        # Games everyone left, or nobody has played in for an hour (saved if partway through).
+        removed = manager.cleanup()
         for code in removed:
             print(f"{manager.why_ended(code)}; removed", flush=True)
-            await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
+            await drop_room(code)
         if removed:
-            await save_games()  # their records go to the history folder
+            await save_games()  # their records go to the history folder, saved games to saved/
             await asyncio.to_thread(store.remove_active, removed)
+
+
+def ended_message(code: str, unknown: str = "That game has ended") -> dict:
+    """What a page is told about a game that isn't on the server. ``saved`` means it can be
+    restored: the page asks its players if they want it back (see /api/saved)."""
+    saved = manager.is_saved(code)
+    why = manager.why_ended(code) or ("That game was saved" if saved else unknown)
+    return {"type": "error", "fatal": True, "saved": saved, "message": why}
+
+
+async def drop_room(code: str) -> None:
+    await connections.drop_room(code, ended_message(code))
 
 
 async def close_room(code: str, token: str) -> None:
     """The host quit: remove the game and send everyone in it back to the first page."""
     manager.close(code, token)
     print(f"Game {code} closed by the host", flush=True)
-    await connections.drop_room(code, manager.why_ended(code) or "That game has ended")
+    await drop_room(code)
     await save_games()  # a finished game's record goes to the history folder
     await asyncio.to_thread(store.remove_active, [code])
 
@@ -161,6 +177,10 @@ def load_games() -> None:
         store.mark_bad(code)
     if manager.rooms:
         print(f"Brought back {len(manager.rooms)} saved game(s)", flush=True)
+    for code in manager.load_saved(store.load_saved()):
+        store.mark_bad(code, "saved")
+    if manager.saved:
+        print(f"{len(manager.saved)} timed-out game(s) waiting to be restored", flush=True)
 
 
 @contextlib.asynccontextmanager
@@ -181,6 +201,11 @@ app.mount("/static", FreshStaticFiles(directory=STATIC), name="static")
 class CreateRequest(BaseModel):
     token: str
     name: str
+
+
+class SavedRequest(BaseModel):
+    token: str
+    code: str = ""
 
 
 @app.get("/")
@@ -212,8 +237,34 @@ async def create_room(req: CreateRequest):
 async def room_info(code: str):
     room = manager.get(code)
     if not room:
-        raise HTTPException(404, manager.why_ended(code) or "No game with that code")
+        raise HTTPException(404, ended_message(code, "No game with that code")["message"])
     return {"code": room.code, "phase": room.phase}
+
+
+# Games that timed out partway through. POST, so the player's token stays out of URLs and logs.
+
+@app.post("/api/saved")
+async def saved_games(req: SavedRequest):
+    """The saved games this player can restore, newest first."""
+    return {"games": manager.saved_for(req.token)}
+
+
+@app.post("/api/saved/restore")
+async def restore_saved(req: SavedRequest):
+    try:
+        room = manager.restore_saved(req.code, req.token)
+    except RoomError as e:
+        raise HTTPException(404, str(e)) from None
+    print(f"Game {room.code} restored from saved", flush=True)
+    await save_games()
+    return {"code": room.code}
+
+
+@app.post("/api/saved/decline")
+async def decline_saved(req: SavedRequest):
+    manager.decline_saved(req.code, req.token)
+    await save_games()
+    return {"ok": True}
 
 
 @app.websocket("/ws/{code}")
@@ -221,8 +272,7 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
     await ws.accept()
     room = manager.get(code)
     if not room or not token:
-        await ws.send_json({"type": "error", "fatal": True,
-                            "message": manager.why_ended(code) or "No game with that code"})
+        await ws.send_json(ended_message(code, "No game with that code"))
         await ws.close()
         return
     code = room.code
@@ -239,6 +289,9 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
         while True:
             msg = await ws.receive_json()
             try:
+                if msg.get("type") == "ping":  # the page checking its connection is still alive
+                    await ws.send_json({"type": "pong"})
+                    continue
                 if msg.get("type") == "seven":  # a private answer; nothing changes for anyone else
                     await ws.send_json(
                         room.seven(token, int(msg["card"]), msg["segments"], int(msg["turn_seq"]))
@@ -267,9 +320,6 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
                         room.quit(token)
                         await broadcast(code)
                     return
-                if msg.get("type") == "export":  # only the host gets the copy
-                    await ws.send_json({"type": "export", "state": room.export_state(token)})
-                    continue
                 handle(room, token, msg)
             except RoomError as e:
                 await ws.send_json({"type": "error", "message": str(e)})
@@ -310,8 +360,6 @@ def handle(room, token: str, msg: dict) -> None:
         room.back_to_lobby(token)
     elif kind == "again":
         room.play_again(token)
-    elif kind == "restore":
-        room.restore_state(token, msg["state"])
     elif kind == "rename":
         room.join(token, msg["name"])
     else:
