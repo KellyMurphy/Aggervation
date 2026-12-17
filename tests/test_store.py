@@ -148,18 +148,6 @@ def test_abandoned_game_is_recorded_but_not_an_unstarted_one():
     assert record["outcome"] == "abandoned" and record["code"] == room.code and record["winners"] == []
 
 
-def test_restoring_over_a_game_records_it_as_replaced():
-    manager, room = new_room()
-    room.start("host")
-    play_turns(room, 10)
-    copy = room.export_state("host")
-    old_id = room.game_id
-    room.restore_state("host", copy)
-    [record] = manager.take_finished()
-    assert record["outcome"] == "replaced" and record["id"] == old_id
-    assert room.restored and room.game_id != old_id
-
-
 def test_multiplayer_and_stats():
     manager, room = new_room()
     room.join("guest", "Sam")

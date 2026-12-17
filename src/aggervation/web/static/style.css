@@ -162,7 +162,7 @@ h2 { margin: 0; }
   .card-panel { margin: 3vh 0.6em; }
 }
 
-/* Host troubleshooting: copy / restore the whole game */
+/* Small buttons under the waiting room: rules, report a problem */
 .tools { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; margin-top: 0.8em; }
 .tools button { padding: 0.3em 0.7em; font-size: 0.8em; background: #0003; color: var(--muted); border-color: #fff3; }
 .tools .hint { flex-basis: 100%; font-size: 0.8em; min-height: 1em; }

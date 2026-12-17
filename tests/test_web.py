@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aggervation.cards import Card
+from aggervation.game import Game
 from aggervation.rules import position_after
 from aggervation.web import rooms as rooms_mod
 from aggervation.web.rooms import (
@@ -724,85 +725,19 @@ def test_unknown_code_gets_fatal_error(client):
         assert msg["type"] == "error" and msg["fatal"]
 
 
-# --- Copy / restore game state (host troubleshooting) ---
+# --- Copying and restoring a whole game was taken off the page, and the server refuses it too ---
 
-def played_room(turns: int = 15) -> Room:
-    room = make_room()
-    room.rng.seed(7)
-    room.start("host")
-    for _ in range(turns):
-        if room.phase != PLAYING:
-            break
-        room.play_computer_turn()
-    return room
-
-
-def test_copy_and_restore_rebuilds_the_same_game():
-    import json
-
-    room = played_room()
-    saved = json.loads(json.dumps(room.export_state("host")))  # survives a trip through text
-    before = room.view("host")["game"]
-    for _ in range(5):
-        room.play_computer_turn()
-    room.restore_state("host", saved)
-    after = room.view("host")["game"]
-    for k in ("pegs", "current", "dealer", "log", "players", "skip_pending", "deal", "hand_number"):
-        assert after[k] == before[k], k
-    assert room.game.to_state() == saved["aggravation"]
-    # And play carries on from there.
-    room.play_computer_turn()
-
-
-def test_only_the_host_can_copy_or_restore():
-    room = played_room(0)
-    room.join("ann", "Ann")
-    with pytest.raises(RoomError):
-        room.export_state("ann")
-    with pytest.raises(RoomError):
-        room.restore_state("ann", room.export_state("host"))
-
-
-def test_restore_from_the_waiting_room_starts_the_game():
-    saved = played_room().export_state("host")
-    room = make_room()
-    room.restore_state("host", saved)
-    assert room.phase == PLAYING and room.seat_kind("BLUE") == "computer"
-
-
-@pytest.mark.parametrize("bad", [None, {}, {"aggravation": {"version": 99}}, {"aggravation": "x"}])
-def test_garbage_state_is_rejected(bad):
-    room = played_room(0)
-    with pytest.raises(RoomError):
-        room.restore_state("host", bad)
-
-
-def test_corrupt_state_is_rejected():
-    room = played_room(0)
-    saved = room.export_state("host")
-    saved["aggravation"]["players"][0]["pegs"][0]["zone"] = "moon"
-    with pytest.raises(RoomError):
-        room.restore_state("host", saved)
-    saved = room.export_state("host")
-    saved["aggravation"]["deck"].append("ZZ")
-    with pytest.raises(RoomError):
-        room.restore_state("host", saved)
-
-
-def test_copy_state_over_websockets(client):
+def test_host_cannot_copy_or_restore_a_game(client):
     code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
     with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
         host.receive_json()
         host.send_json({"type": "start"})
         host.receive_json()
-        host.send_json({"type": "export"})
-        while (msg := host.receive_json())["type"] != "export":
-            pass
-        assert msg["state"]["aggravation"]["version"] == 1
-        host.send_json({"type": "restore", "state": msg["state"]})
-        while (msg := host.receive_json())["type"] != "state":
-            pass
-        assert msg["phase"] in ("playing", "over")
+        for kind in ("export", "restore"):
+            host.send_json({"type": kind, "state": {"aggravation": {}}})
+            while (msg := host.receive_json())["type"] != "error":
+                assert msg["type"] != kind, msg
+            assert msg["message"] == "Unknown request"
 
 
 # --- Card laid is card played; played cards; the pause after a hand ---
@@ -968,10 +903,8 @@ def test_bug_report_saved_on_the_server(client, tmp_path, monkeypatch):
     assert [f.stem for f in files] == [msg["id"]]
     saved = json.loads(files[0].read_text())
     assert saved["description"] == "Pegs jumped" and saved["game"]["history"][0]["event"] == "deal"
-    # And the saved game can be loaded back into a game.
-    room = make_room()
-    room.restore_state("host", {"aggravation": saved["game"]})
-    assert room.phase == PLAYING
+    # And the saved game loads back, which the admin replay depends on.
+    assert Game.from_state(saved["game"]).to_state() == saved["game"]
 
 
 # --- Browsers stay on the current version ---

@@ -45,7 +45,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 - `game.py`: stateful `Game`. It handles deals (hands of 5/4/4 from one 52-card deck), turn order, jack
   skips (`skip_pending`), auto-folding, partners (`controlled_color` switches to the partner's pegs once
   yours are all home), and winning. No pygame here. `to_state()`/`from_state()` serialize the whole
-  game, used for export/restore and bug reports. `history` records every deal, play and fold, and
+  game, used for saving rooms, suspended games and bug reports. `history` records every deal, play and fold, and
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
@@ -75,15 +75,14 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json`
   holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
   from the index, so there's no separate counter. A room makes its finished record in `_finish()`, which runs
-  when a game is won, abandoned, or replaced by a restore. The server collects records with
+  when a game is won or abandoned ("replaced" only appears in records from before the host's restore was removed). The server collects records with
   `manager.take_finished()`. Rooms don't do file I/O themselves. Writes are temp-file-plus-rename with no
   fsync, run in a worker thread.
 - `web/admin.py`: a second FastAPI app that watches the same `manager`. Every route needs the
   `X-Admin-Key` header (`AGGRAVATION_ADMIN_KEY`, or a random key printed at startup). It covers live
   watching, the bug-report list and review, and the replay viewer in `admin_static/`.
 - `web/reports.py`: bug reports, one JSON file each in `AGGRAVATION_REPORTS_DIR` (default `bug_reports/`,
-  which is git-ignored). Each includes the full `game` state, so a report can be replayed with the host's
-  **Restore game state**.
+  which is git-ignored). Each includes the full `game` state, so the admin portal can replay a report.
 - `web/freshness.py`: cache busting. Pages and assets are sent `Cache-Control: no-cache`, and asset URLs
   get `?v=<hash of static files>`. Each page reads its own version from its script's `?v=`. The game page
   reloads when an update's `version` differs, or, when it's not in a game, when `/api/version` does (checked
@@ -113,7 +112,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 - **Saved state must migrate.** When the shape of `Game.to_state()` or `Room.to_state()` changes, bump
   `STATE_VERSION`/`SAVE_VERSION` and add a step to `Game.STATE_MIGRATIONS`/`Room.SAVE_MIGRATIONS`
   (see `versioning.py`) that turns the old shape into the new one. That way games in progress come back
-  after a restart, and old bug reports and exports still restore. Add a test that loads a save in the old
+  after a restart, and old bug reports still load. Add a test that loads a save in the old
   shape. For an added field that has a safe default, reading it with `data.get(...)` is fine and needs
   no new version. If an old save really can't be converted, **tell the user plainly, before the change
   ships, that restarting the server will lose the games in progress.** Files that fail to load are put

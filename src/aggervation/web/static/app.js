@@ -368,7 +368,6 @@ function renderLobby() {
   $("lobby-note").textContent = s.you.host
     ? (empty ? `Start when everyone's here. ${empty} empty seat${empty > 1 ? "s" : ""} will be played by the computer.` : "Everyone's seated - start when ready.")
     : "Waiting for the host to start the game...";
-  showHostTools();
   $("watchers").textContent = s.watchers.length ? `Watching: ${s.watchers.join(", ")}` : "";
 }
 
@@ -524,22 +523,6 @@ for (const b of document.querySelectorAll(".report-bug")) {
   };
 }
 
-// ---------- Host troubleshooting: restore from the waiting room ----------
-
-function showHostTools() {
-  for (const el of document.querySelectorAll(".host-only")) el.classList.toggle("hidden", !state.you.host);
-}
-
-for (const b of document.querySelectorAll(".restore-state")) {
-  b.onclick = () => {
-    const text = window.prompt("Paste a copied game state. This replaces the current game for everyone.");
-    if (!text || !text.trim()) return;
-    let data;
-    try { data = JSON.parse(text); } catch { return showError("That isn't a copied game state"); }
-    send({ type: "restore", state: data });
-  };
-}
-
 function myTurn() {
   const g = state.game;
   return state.phase === "playing" && g && !g.review && !dealing && state.you.seat === g.current;
@@ -566,7 +549,6 @@ function renderTable() {
   applyRotation();
   drawPieces();
   $("table-code").textContent = s.code;
-  showHostTools();
   document.documentElement.style.setProperty("--me", s.you.seat ? HEX[s.you.seat] : "#fff");
 
   // Turn line

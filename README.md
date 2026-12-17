@@ -154,8 +154,8 @@ Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.
 **Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
 saves one JSON file per report in the reports folder, holding the description, who sent it, the seats, what
 the reporter's page was showing, and the whole game: every hand, the deck, and the history of every hand dealt
-(with each player's cards), every card played and every fold since the start. To replay it, put the report's
-`game` value into `{"aggravation": ...}` and paste that into the host's **Restore game state**.
+(with each player's cards), every card played and every fold since the start. To replay it, open the report
+in the admin portal.
 With Docker Compose, reports land in `./bug_reports` next to `docker-compose.yml`.
 
 ### Admin portal
@@ -172,8 +172,8 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
   Each report has a status (**Reported**, **Reviewed+Bug**, **Reviewed-Closed**) and a comment you set from the
   report page (Ctrl+Enter saves). Earlier changes are kept. The list can be filtered by status, and
   **Hide closed** (on by default) leaves out Reviewed-Closed reports. Reviews are saved in the report files.
-- **Finished games** lists every game that's over: played to the end, abandoned (a saved game nobody restored within a week, or that every player turned down), or replaced
-  by the host restoring a copied game. It shows who played, who won, how many plays and how long it took.
+- **Finished games** lists every game that's over: played to the end, abandoned (a saved game nobody restored within a week, or that every player turned down), or (in
+  older games) replaced by the host restoring a copied game. It shows who played, who won, how many plays and how long it took.
   Filter it to single-player or multiplayer games, and click one to replay it from the first deal.
 - **Stats** counts the finished games: single player (one person and computers) and multiplayer (two or more
   people), how many were played to the end or abandoned, how often people beat the computers, the average

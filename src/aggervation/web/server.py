@@ -317,9 +317,6 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
                         room.quit(token)
                         await broadcast(code)
                     return
-                if msg.get("type") == "export":  # only the host gets the copy
-                    await ws.send_json({"type": "export", "state": room.export_state(token)})
-                    continue
                 handle(room, token, msg)
             except RoomError as e:
                 await ws.send_json({"type": "error", "message": str(e)})
@@ -360,8 +357,6 @@ def handle(room, token: str, msg: dict) -> None:
         room.back_to_lobby(token)
     elif kind == "again":
         room.play_again(token)
-    elif kind == "restore":
-        room.restore_state(token, msg["state"])
     elif kind == "rename":
         room.join(token, msg["name"])
     else:

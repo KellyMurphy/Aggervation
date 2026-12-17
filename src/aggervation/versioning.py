@@ -1,7 +1,7 @@
 """Upgrading saved state from older versions.
 
-Saved games outlive the code that wrote them: rooms on disk across a restart, bug reports, and
-exports pasted into Restore game state. So when a saved shape changes, bump its version and add a
+Saved games outlive the code that wrote them: rooms on disk across a restart, games waiting to be
+restored, and bug reports. So when a saved shape changes, bump its version and add a
 step that turns the old shape into the new one, instead of refusing the old files.
 
 Each step takes the data at version N and returns it at version N + 1 (setting "version" is done

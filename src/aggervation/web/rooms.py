@@ -123,7 +123,7 @@ class Room:
     # The game being played, for its record when it finishes (see _finish and store.py).
     game_id: str | None = None
     started_at: float | None = None  # wall-clock time it started
-    restored: bool = False  # the host loaded a copied game state into it
+    restored: bool = False  # the host loaded a copied game state into it (a feature since removed; kept for old saves)
     archived: bool = False  # its record has been made (it's over, or was replaced)
     finished: list[dict] = field(default_factory=list)  # records waiting to be saved to disk
     dirty: bool = True  # changed since it was last saved to disk
@@ -348,40 +348,6 @@ class Room:
 
     # --- Saving and restoring (host only, for troubleshooting) ---
 
-    def export_state(self, token: str) -> dict:
-        """The whole game (every hand and the deck) so it can be pasted back later."""
-        self._require_host(token)
-        if self.game is None:
-            raise RoomError("There's no game to copy yet")
-        return {"aggravation": self.game.to_state()}
-
-    def restore_state(self, token: str, data) -> None:
-        """Replace the game with a copied one. Seats stay as they are; empty ones get computers."""
-        self._require_host(token)
-        self._human_acted()
-        if not isinstance(data, dict) or not isinstance(data.get("aggravation"), dict):
-            raise RoomError("That isn't a copied game state")
-        try:
-            game = Game.from_state(data["aggravation"], rng=self.rng)
-        except ValueError as e:
-            raise RoomError(f"That game state couldn't be restored ({e})") from e
-        if self.phase == PLAYING:
-            self._finish("replaced")
-        for color in PLAYER_ORDER:
-            if self.seat_kind(color) == "empty":
-                self.computers.add(color)
-        game.hold_deal = True
-        if game.deal_pending:
-            game.deal_next_hand()
-        self.game = game
-        self.partners = game.partners
-        self.phase = OVER if game.winner() else PLAYING
-        self._new_game_record(restored=True)
-        self.archived = self.phase == OVER  # it was over before it was loaded: no new record
-        self.review_until = None
-        self._new_turn()
-        self._touch()
-
     # --- Table chat ---
 
     def say(self, token: str, text, now: float | None = None) -> dict:
@@ -499,10 +465,10 @@ class Room:
 
     # --- Finished games' records (saved by store.archive) ---
 
-    def _new_game_record(self, restored: bool = False) -> None:
+    def _new_game_record(self) -> None:
         self.game_id = reports.new_report_id(self.code)  # same shape: time, code, a little random
         self.started_at = time.time()
-        self.restored = restored
+        self.restored = False
         self.archived = False
 
     def _finish(self, outcome: str) -> None:
@@ -611,7 +577,7 @@ class Room:
                 "seats": self.seats_info(),
             },
             "client": reports.clean_client(client),
-            # Paste {"aggravation": <this>} into "Restore game state" to load it back.
+            # The admin portal replays a report from this.
             "game": game.to_state() if game else None,
         }
 
