@@ -1,5 +1,6 @@
 """Games kept on disk: surviving a restart, finished games' records, and stats."""
 
+import gzip
 import json
 import random
 
@@ -260,3 +261,25 @@ def test_admin_lists_and_replays_finished_games(admin):
 
     st = admin.get("/api/stats", headers=H).json()
     assert st["games"] == 1 and st["outcomes"]["won"] == 1 and st["in_progress"] == 0
+
+
+def test_finished_games_are_gzipped_and_older_plain_ones_still_replay(admin):
+    manager, room = new_room(server.manager)
+    room.start("host")
+    play_to_the_end(room)
+    store.archive(manager.take_finished())
+    [summary] = admin.get("/api/history", headers=H).json()["games"]
+    zipped = store.finished_path(summary["id"])
+    assert zipped.name == f"{summary['id']}.json.gz"
+    expected = admin.get(f"/api/history/{summary['id']}", headers=H).json()
+    assert expected["game"]["history"]
+
+    plain = zipped.with_name(f"{summary['id']}.json")  # as saved before gzipping started
+    plain.write_bytes(gzip.decompress(zipped.read_bytes()))
+    zipped.unlink()
+    assert admin.get(f"/api/history/{summary['id']}", headers=H).json() == expected
+
+    plain.unlink()
+
+    zipped.write_bytes(b"not gzip")  # a damaged file is treated as missing, not a server error
+    assert admin.get(f"/api/history/{summary['id']}", headers=H).status_code == 404

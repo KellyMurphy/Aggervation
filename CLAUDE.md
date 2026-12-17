@@ -72,8 +72,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   Games are played in memory, so run one process.
 - `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
   saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `saved/<code>.json`
-  holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json`
-  holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
+  holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json.gz`
+  (plain `.json` in older games; both are read) holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
   from the index, so there's no separate counter. A room makes its finished record in `_finish()`, which runs
   when a game is won or abandoned ("replaced" only appears in records from before the host's restore was removed). The server collects records with
   `manager.take_finished()`. Rooms don't do file I/O themselves. Writes are temp-file-plus-rename with no

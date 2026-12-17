@@ -180,13 +180,10 @@ async def list_history():
 @admin_app.get("/api/history/{game_id}", dependencies=[Depends(require_key)])
 async def get_finished(game_id: str):
     """One finished game in full, to replay."""
-    path = store.finished_path(game_id)
-    if path is None:
+    game = await asyncio.to_thread(store.read_finished, game_id)
+    if game is None:
         raise HTTPException(404, "No such game")
-    try:
-        return json.loads(await asyncio.to_thread(path.read_text, encoding="utf-8"))
-    except (OSError, ValueError):
-        raise HTTPException(404, "No such game") from None
+    return game
 
 
 @admin_app.get("/api/stats", dependencies=[Depends(require_key)])
