@@ -198,8 +198,10 @@ a crash loses at most the last couple of seconds. Inside the folder:
   when they're loaded. A file that can't be loaded is renamed to `.bad` and skipped.
 - `saved/` has one file per game taken off partway through, waiting for a player to restore it. It's deleted
   when the game is restored, turned down by every player, or a week old.
-- `history/` has one file per finished game (with the whole game, for replaying), and `index.jsonl`, one line
-  per finished game, which the admin portal's list and stats are read from.
+- `history/` has one gzipped file per finished game (`<id>.json.gz`, with the whole game, for replaying), and
+  `index.jsonl`, one line per finished game, which the admin portal's list and stats are read from. Games
+  finished before gzipping started are plain `<id>.json`. The admin portal replays both, so you can gzip them
+  to save space (`gzip games/history/*.json`). Leave `index.jsonl` as it is.
 
 **Open pages update themselves.** After an update, pages already open in a browser reload to the new version
 by themselves. Players in a game keep their seat. The admin portal keeps what you were looking at, but waits

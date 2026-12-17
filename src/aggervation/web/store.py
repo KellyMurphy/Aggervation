@@ -7,8 +7,10 @@ Everything lives in GAMES_DIR (env var AGGRAVATION_GAMES_DIR, default ./games):
                            then loaded back when it starts.
     saved/<code>.json      a game that timed out partway through, kept for its players to restore
                            (see RoomManager.suspend). Deleted when restored, turned down or too old.
-    history/<id>.json      a finished game: who played, how it ended, and the whole game so the
-                           admin portal can replay it.
+    history/<id>.json.gz   a finished game: who played, how it ended, and the whole game so the
+                           admin portal can replay it. Gzipped, since a whole game's history is
+                           big and only read when someone replays it. Games saved before that
+                           are plain <id>.json; both are read.
     history/index.jsonl    one line per finished game (no game state), newest last. The admin
                            portal's list and stats are read from it, so it's never out of step.
 
@@ -19,6 +21,7 @@ cut can do is lose the last few seconds of play.
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
@@ -37,6 +40,14 @@ def _write(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _write_gz(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    tmp.write_bytes(gzip.compress(text.encode("utf-8")))
     tmp.replace(path)
 
 
@@ -111,7 +122,7 @@ def archive(records: list[dict]) -> None:
         return
     folder = games_dir() / "history"
     for record in records:
-        _write(folder / f"{record['id']}.json", record)
+        _write_gz(folder / f"{record['id']}.json.gz", record)
     with open(folder / "index.jsonl", "a", encoding="utf-8") as f:
         for record in records:
             f.write(json.dumps(summary_of(record), ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -139,11 +150,29 @@ def read_index() -> list[dict]:
 
 
 def finished_path(game_id: str) -> Path | None:
-    """Where a finished game is saved, or None if there's no such game (or it isn't a plain id)."""
+    """Where a finished game is saved, or None if there's no such game (or it isn't a plain id).
+    Games are saved gzipped; ones saved before that are plain <id>.json."""
     if not GAME_ID_RE.match(game_id):
         return None
-    path = games_dir() / "history" / f"{game_id}.json"
-    return path if path.is_file() else None
+    folder = games_dir() / "history"
+    for path in (folder / f"{game_id}.json.gz", folder / f"{game_id}.json"):
+        if path.is_file():
+            return path
+    return None
+
+
+def read_finished(game_id: str) -> dict | None:
+    """A finished game in full, gzipped or not, or None if there's no such game or it can't be read."""
+    path = finished_path(game_id)
+    if path is None:
+        return None
+    try:
+        if path.suffix == ".gz":
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                return json.load(f)
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, EOFError, ValueError):  # gzip raises OSError/EOFError for a bad or cut-off file
+        return None
 
 
 # --- Stats ---
