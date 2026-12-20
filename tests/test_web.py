@@ -11,17 +11,11 @@ from aggervation.boards import BOARD_4
 from aggervation.game import Game
 from aggervation.models import PegPos
 from aggervation.rules import position_after
-from aggervation.web import rooms as rooms_mod
-from aggervation.web.rooms import (
-    LOBBY,
-    OVER,
-    PLAYING,
-    Room,
-    RoomError,
-    RoomManager,
-    new_code,
-    normalize_code,
-)
+from aggervation import hard_bot
+from aggervation.web import settings
+from aggervation.web.manager import RoomManager
+from aggervation.web.rooms import Room, RoomError, new_code, normalize_code
+from aggervation.web.settings import LOBBY, OVER, PLAYING
 from aggervation.web.server import app, manager
 
 PLAYER_ORDER = list(BOARD_4.order)
@@ -31,7 +25,7 @@ CODE_RE = re.compile(r"^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
 @pytest.fixture(autouse=True)
 def no_hand_pause(monkeypatch):
     """Most tests play straight through; the pause after a hand has its own tests."""
-    monkeypatch.setattr(rooms_mod, "HAND_PAUSE", 0.0)
+    monkeypatch.setattr(settings, "HAND_PAUSE", 0.0)
 
 
 # --- Codes ---
@@ -143,11 +137,11 @@ def test_someone_stands_in_only_if_the_host_is_gone_a_long_time():
     room.join("b", "Bo")
     room.leave("host")
     away = room.members["host"].disconnected_at
-    assert room.acting_host(now=away + rooms_mod.HOST_AWAY_LIMIT - 1) == "host"
-    assert room.acting_host(now=away + rooms_mod.HOST_AWAY_LIMIT + 1) == "a"  # in the game longest
+    assert room.acting_host(now=away + settings.HOST_AWAY_LIMIT - 1) == "host"
+    assert room.acting_host(now=away + settings.HOST_AWAY_LIMIT + 1) == "a"  # in the game longest
     assert room.host_changed(now=away) is False  # first look: nothing to announce
-    assert room.host_changed(now=away + rooms_mod.HOST_AWAY_LIMIT + 1) is True
-    assert room.host_changed(now=away + rooms_mod.HOST_AWAY_LIMIT + 2) is False
+    assert room.host_changed(now=away + settings.HOST_AWAY_LIMIT + 1) is True
+    assert room.host_changed(now=away + settings.HOST_AWAY_LIMIT + 2) is False
     room.join("host", "Kelly")  # back: host again straight away
     assert room.acting_host(now=away + 10_000) == "host"
     assert room.host_changed() is True
@@ -368,7 +362,7 @@ def test_last_one_quitting_still_lets_the_game_be_removed():
     room.join("ann", "Ann")
     room.leave("host")
     room.quit("ann")
-    assert room.abandoned(now=room.nobody_since + rooms_mod.ABANDON_AFTER)
+    assert room.abandoned(now=room.nobody_since + settings.ABANDON_AFTER)
 
 
 def test_only_the_host_closes_a_game_and_not_mid_game():
@@ -399,7 +393,7 @@ def test_computer_plays_its_turn_after_a_pause(monkeypatch):
         play_first_legal(room)
     room.just_dealt = False  # not timing the deal here (see test_pause_after_a_hand_shows_its_cards)
     assert not room.computer_should_play(now=room.last_change)  # too soon
-    assert room.computer_should_play(now=room.last_change + rooms_mod.BOT_DELAY)
+    assert room.computer_should_play(now=room.last_change + settings.BOT_DELAY)
     seq = room.turn_seq
     room.play_computer_turn()
     assert room.turn_seq == seq + 1
@@ -410,8 +404,8 @@ def test_disconnected_players_turn_is_covered_after_grace():
     color = room.game.current_player.color
     room.leave(token_for(room, color))
     now = room.last_change
-    assert not room.computer_should_play(now=now + rooms_mod.BOT_DELAY)
-    assert room.computer_should_play(now=now + rooms_mod.DISCONNECT_GRACE + 1)
+    assert not room.computer_should_play(now=now + settings.BOT_DELAY)
+    assert room.computer_should_play(now=now + settings.DISCONNECT_GRACE + 1)
 
 
 # --- Abandoned games are removed ---
@@ -425,9 +419,9 @@ def test_game_everyone_left_is_removed_after_15_minutes():
     room.leave("host")
     room.leave("a")
     gone = room.nobody_since
-    assert rooms_mod.ABANDON_AFTER == 15 * 60
-    assert mgr.cleanup(now=gone + rooms_mod.ABANDON_AFTER - 1) == []  # still waiting for them
-    assert mgr.cleanup(now=gone + rooms_mod.ABANDON_AFTER) == [room.code]
+    assert settings.ABANDON_AFTER == 15 * 60
+    assert mgr.cleanup(now=gone + settings.ABANDON_AFTER - 1) == []  # still waiting for them
+    assert mgr.cleanup(now=gone + settings.ABANDON_AFTER) == [room.code]
     assert room.code not in mgr.rooms and mgr.get(room.code) is None
     assert "everyone had left" in mgr.why_ended(room.code)
 
@@ -440,11 +434,11 @@ def test_anyone_coming_back_keeps_the_game():
     gone = room.nobody_since
     room.join("host", "Kelly")  # back after 10 minutes
     assert room.nobody_since is None
-    assert mgr.cleanup(now=gone + rooms_mod.ABANDON_AFTER + 1) == []
+    assert mgr.cleanup(now=gone + settings.ABANDON_AFTER + 1) == []
     room.leave("host")  # the 15 minutes start again from now
     again = room.nobody_since
-    assert not room.abandoned(now=again + rooms_mod.ABANDON_AFTER - 1)
-    assert room.abandoned(now=again + rooms_mod.ABANDON_AFTER)
+    assert not room.abandoned(now=again + settings.ABANDON_AFTER - 1)
+    assert room.abandoned(now=again + settings.ABANDON_AFTER)
 
 
 def test_one_person_still_here_keeps_the_game():
@@ -454,7 +448,7 @@ def test_one_person_still_here_keeps_the_game():
     room.join("a", "Ann")
     room.leave("host")
     room.say("a", "still here")  # someone doing something
-    assert mgr.cleanup(now=room.last_change + 2 * rooms_mod.ABANDON_AFTER) == []
+    assert mgr.cleanup(now=room.last_change + 2 * settings.ABANDON_AFTER) == []
 
 
 def test_game_nobody_plays_in_for_an_hour_is_removed_even_with_pages_open():
@@ -464,12 +458,12 @@ def test_game_nobody_plays_in_for_an_hour_is_removed_even_with_pages_open():
     room.join("a", "Ann")
     room.start("host")
     started = room.last_human
-    assert rooms_mod.IDLE_AFTER == 60 * 60
+    assert settings.IDLE_AFTER == 60 * 60
     room.leave("a")
     room.join("a", "Ann")  # a page reconnecting by itself isn't someone playing
     assert room.last_human == started
-    assert mgr.cleanup(now=started + rooms_mod.IDLE_AFTER - 1) == []
-    assert mgr.cleanup(now=started + rooms_mod.IDLE_AFTER) == [room.code]
+    assert mgr.cleanup(now=started + settings.IDLE_AFTER - 1) == []
+    assert mgr.cleanup(now=started + settings.IDLE_AFTER) == [room.code]
     assert "nobody had played" in mgr.why_ended(room.code)
     assert room.code in mgr.saved  # partway through: kept for its players to restore
 
@@ -481,7 +475,7 @@ def test_playing_keeps_the_game():
     room.computers.update(c for c in PLAYER_ORDER if c != room.members["host"].seat)
     room.start("host")
     room.end_review(now=10**12)
-    room.last_human -= rooms_mod.IDLE_AFTER - 5  # nearly an hour since anyone did anything
+    room.last_human -= settings.IDLE_AFTER - 5  # nearly an hour since anyone did anything
     before = room.last_human
     while room._current_color() != room.members["host"].seat:
         room.play_computer_turn()
@@ -496,7 +490,7 @@ def test_game_whose_page_never_opened_is_removed():
     mgr = RoomManager()
     room = mgr.create("host", "Kelly")  # made, but the page never connected
     assert not room.anyone_here()
-    assert mgr.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER) == [room.code]
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER) == [room.code]
 
 
 def test_computers_wait_while_nobody_is_here():
@@ -510,7 +504,7 @@ def test_computers_wait_while_nobody_is_here():
 def test_returning_player_told_the_game_ended(client):
     code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
     room = manager.rooms[code]
-    manager.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER)
+    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     assert "everyone had left" in client.get(f"/api/rooms/{code}").json()["detail"]
     with client.websocket_connect(f"/ws/{code}?token=host") as ws:
         msg = ws.receive_json()
@@ -531,7 +525,7 @@ def timed_out(mgr=None, humans=("host", "a"), wall=1000.0):
         room.play_computer_turn()
     for t in humans:
         room.leave(t)
-    assert mgr.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER, wall=wall) == [room.code]
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER, wall=wall) == [room.code]
     return mgr, room
 
 
@@ -564,7 +558,7 @@ def test_restoring_brings_back_the_same_game_for_everyone():
     with pytest.raises(RoomError):
         mgr.restore_saved(room.code, "stranger")
     back.join("a", "a")  # the abandon clock runs again as usual
-    assert mgr.cleanup(now=5000.0 + rooms_mod.ABANDON_AFTER) == []
+    assert mgr.cleanup(now=5000.0 + settings.ABANDON_AFTER) == []
 
 
 def test_saved_game_ends_when_every_player_starts_a_new_one():
@@ -579,10 +573,10 @@ def test_saved_game_ends_when_every_player_starts_a_new_one():
 
 
 def test_saved_game_is_kept_for_a_week():
-    assert rooms_mod.KEEP_SAVED == 7 * 24 * 3600
+    assert settings.KEEP_SAVED == 7 * 24 * 3600
     mgr, room = timed_out(wall=1000.0)
-    assert mgr.expire_saved(wall=1000.0 + rooms_mod.KEEP_SAVED - 1) == []
-    mgr.cleanup(wall=1000.0 + rooms_mod.KEEP_SAVED)
+    assert mgr.expire_saved(wall=1000.0 + settings.KEEP_SAVED - 1) == []
+    mgr.cleanup(wall=1000.0 + settings.KEEP_SAVED)
     assert not mgr.is_saved(room.code)
     [record] = mgr.take_finished()
     assert record["outcome"] == "abandoned"
@@ -591,7 +585,7 @@ def test_saved_game_is_kept_for_a_week():
 def test_waiting_room_and_computer_only_games_are_not_saved():
     mgr = RoomManager()
     lobby = mgr.create("host", "Kelly")
-    mgr.cleanup(now=lobby.nobody_since + rooms_mod.ABANDON_AFTER)
+    mgr.cleanup(now=lobby.nobody_since + settings.ABANDON_AFTER)
     assert not mgr.saved and "ended" in mgr.why_ended(lobby.code)
 
     bots = mgr.create("host", "Kelly")
@@ -600,7 +594,7 @@ def test_waiting_room_and_computer_only_games_are_not_saved():
     bots.members["host"].seat = None
     bots.start("host")
     bots.leave("host")
-    mgr.cleanup(now=bots.nobody_since + rooms_mod.ABANDON_AFTER)
+    mgr.cleanup(now=bots.nobody_since + settings.ABANDON_AFTER)
     assert not mgr.saved and [r["outcome"] for r in mgr.take_finished()] == ["abandoned"]
 
 
@@ -652,7 +646,7 @@ def test_restoring_a_saved_game_over_the_wire(client):
         ws.send_json({"type": "start"})
         assert ws.receive_json()["phase"] == "playing"
     room = manager.rooms[code]
-    manager.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER)
+    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     with client.websocket_connect(f"/ws/{code}?token=host") as ws:
         msg = ws.receive_json()
     assert msg["fatal"] and msg["saved"] and "was saved" in msg["message"]
@@ -673,7 +667,7 @@ def test_declining_a_saved_game_over_the_wire(client):
     room.join("host", "Kelly")
     room.start("host")
     room.leave("host")
-    manager.cleanup(now=room.nobody_since + rooms_mod.ABANDON_AFTER)
+    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     assert client.post("/api/saved/decline", json={"token": "host", "code": code}).json() == {"ok": True}
     assert client.post("/api/saved", json={"token": "host"}).json() == {"games": []}
     assert "ended" not in client.get(f"/api/rooms/{code}").json()["detail"]  # it says it was saved
@@ -828,7 +822,7 @@ def finish_hand(room: Room) -> None:
 
 
 def test_pause_after_a_hand_shows_its_cards(monkeypatch):
-    monkeypatch.setattr(rooms_mod, "HAND_PAUSE", 5.0)
+    monkeypatch.setattr(settings, "HAND_PAUSE", 5.0)
     room = started_room()
     finish_hand(room)
     assert room.reviewing()
@@ -854,7 +848,7 @@ def test_pause_after_a_hand_shows_its_cards(monkeypatch):
     assert not room.game.deal_pending and room.game.hand_number != hand_number
     room.computers.add(room.game.current_player.color)
     # Computers wait while the page shows the cards being dealt (and any folds announced).
-    wait = rooms_mod.BOT_DELAY + rooms_mod.DEAL_DELAY + rooms_mod.FOLD_DELAY * len(room.game.last_folded)
+    wait = settings.BOT_DELAY + settings.DEAL_DELAY + settings.FOLD_DELAY * len(room.game.last_folded)
     assert room.just_dealt
     assert not room.computer_should_play(now=room.last_change + wait - 0.1)
     assert room.computer_should_play(now=room.last_change + wait + 0.1)
@@ -911,7 +905,7 @@ def test_bug_report_needs_a_description_and_a_member():
 
 def test_bug_reports_per_game_are_limited():
     room = make_room()
-    for _ in range(rooms_mod.REPORTS_PER_ROOM):
+    for _ in range(settings.REPORTS_PER_ROOM):
         room.bug_report("host", "x")  # works from the waiting room too (no game yet)
     with pytest.raises(RoomError):
         room.bug_report("host", "one too many")
@@ -940,7 +934,7 @@ def test_bug_report_saved_on_the_server(client, tmp_path, monkeypatch):
 # --- Browsers stay on the current version ---
 
 def test_pages_tell_browsers_to_check_for_updates(client):
-    for path in ("/", "/g/XU8R-D4FG", "/static/app.js", "/static/style.css"):
+    for path in ("/", "/g/XU8R-D4FG", "/static/js/main.js", "/static/style.css"):
         assert client.get(path).headers["cache-control"] == "no-cache", path
 
 
@@ -957,9 +951,22 @@ def test_page_links_its_files_by_version(client):
     from aggervation.web import server
 
     page = client.get("/g/XU8R-D4FG").text
-    assert f'src="/static/app.js?v={server.VERSION}"' in page
+    scripts = re.findall(r'src="/static/js/([a-z]+\.js)\?v=([0-9a-f]+)"', page)
+    assert [name for name, _ in scripts][0] == "common.js" and scripts[-1][0] == "main.js"
+    assert {v for _, v in scripts} == {server.VERSION}
     assert f'href="/static/style.css?v={server.VERSION}"' in page
-    assert client.get(f"/static/app.js?v={server.VERSION}").status_code == 200
+    for name, _ in scripts:
+        assert client.get(f"/static/js/{name}?v={server.VERSION}").status_code == 200
+
+
+def test_page_loads_every_script_file(client):
+    """The page's scripts share their names, so one missing from index.html breaks the page."""
+    from pathlib import Path
+
+    page = client.get("/").text
+    folder = Path(__file__).parent.parent / "src/aggervation/web/static/js"
+    linked = re.findall(r'src="/static/js/([a-z]+\.js)', page)
+    assert sorted(linked) == sorted(p.name for p in folder.glob("*.js"))
 
 
 # --- Kim sits in green ---
@@ -1018,9 +1025,9 @@ def test_computers_wait_longer_after_a_move_shown_in_parts():
         play_first_legal(room)
     room.just_dealt = False
     room.game.last_paths = [{"color": "RED", "num": 0, "step": s, "path": []} for s in range(3)]
-    t = room.last_change + rooms_mod.BOT_DELAY
+    t = room.last_change + settings.BOT_DELAY
     assert not room.computer_should_play(now=t)
-    assert room.computer_should_play(now=t + 2 * rooms_mod.EXTRA_STEP_DELAY + 0.01)
+    assert room.computer_should_play(now=t + 2 * settings.EXTRA_STEP_DELAY + 0.01)
 
 
 def test_view_says_who_jacked_and_why_cards_are_blocked():
@@ -1037,10 +1044,10 @@ def test_view_says_who_jacked_and_why_cards_are_blocked():
     after = room.view("a")["game"]
     assert after["jacked"] == {"color": "RED", "by": "YELLOW", "jack": "JS", "laid": "4H"}
     # Computers give the announcement time to finish.
-    t = room.last_change + rooms_mod.BOT_DELAY
+    t = room.last_change + settings.BOT_DELAY
     room.computers.add(game.current_player.color)
     assert not room.computer_should_play(now=t + 0.1)
-    assert room.computer_should_play(now=t + rooms_mod.JACKED_DELAY + 3)
+    assert room.computer_should_play(now=t + settings.JACKED_DELAY + 3)
 
 
 def test_view_says_who_folded_and_computers_wait_for_it():
@@ -1051,10 +1058,10 @@ def test_view_says_who_folded_and_computers_wait_for_it():
     game.last_jacked, game.last_paths = None, []
     room.just_dealt = False
     assert room.view("host")["game"]["folded"] == game.last_folded
-    t = room.last_change + rooms_mod.BOT_DELAY
+    t = room.last_change + settings.BOT_DELAY
     room.computers.add(game.current_player.color)
-    assert not room.computer_should_play(now=t + 2 * rooms_mod.FOLD_DELAY - 0.1)
-    assert room.computer_should_play(now=t + 2 * rooms_mod.FOLD_DELAY + 0.1)
+    assert not room.computer_should_play(now=t + 2 * settings.FOLD_DELAY - 0.1)
+    assert room.computer_should_play(now=t + 2 * settings.FOLD_DELAY + 0.1)
 
 
 def test_version_can_be_checked_without_a_game(client):
@@ -1071,7 +1078,7 @@ def test_chat_lines_carry_name_and_seat_and_are_tidied():
     room.join("w", "Wendy")
     line = room.say("host", "  good   luck  \n all ", now=0)
     assert line["name"] == "Kelly" and line["color"] == "RED" and line["text"] == "good luck all"
-    assert room.say("w", "x" * 500, now=0)["text"] == "x" * rooms_mod.CHAT_MAX
+    assert room.say("w", "x" * 500, now=0)["text"] == "x" * settings.CHAT_MAX
     assert [line["id"] for line in room.chat] == [1, 2]
 
 
@@ -1083,19 +1090,19 @@ def test_chat_rejects_empty_strangers_and_floods():
         room.say("nobody", "hi", now=0)
     with pytest.raises(RoomError):
         room.say("host", {"text": "hi"}, now=0)
-    for i in range(rooms_mod.CHAT_BURST):
+    for i in range(settings.CHAT_BURST):
         room.say("host", f"hi {i}", now=i * 0.1)
     with pytest.raises(RoomError, match="Slow down"):
         room.say("host", "one more", now=1)
-    room.say("host", "later", now=1 + rooms_mod.CHAT_WINDOW)
+    room.say("host", "later", now=1 + settings.CHAT_WINDOW)
 
 
 def test_chat_keeps_only_recent_lines_and_never_delays_the_computer():
     room = make_room()
     before = room.last_change
-    for i in range(rooms_mod.CHAT_KEEP + 5):
+    for i in range(settings.CHAT_KEEP + 5):
         room.say("host", str(i), now=i * 100.0)
-    assert len(room.chat) == rooms_mod.CHAT_KEEP and room.chat[-1]["text"] == str(rooms_mod.CHAT_KEEP + 4)
+    assert len(room.chat) == settings.CHAT_KEEP and room.chat[-1]["text"] == str(settings.CHAT_KEEP + 4)
     assert room.last_change == before and room.dirty
 
 
@@ -1167,7 +1174,7 @@ def test_hard_mode_error_falls_back_to_the_simple_computer(monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("hard bot bug")
 
-    monkeypatch.setattr(rooms_mod.hard_bot, "choose_play", broken)
+    monkeypatch.setattr(hard_bot, "choose_play", broken)
     seq = room.turn_seq
     room.play_computer_turn()
     assert room.turn_seq == seq + 1
@@ -1175,7 +1182,7 @@ def test_hard_mode_error_falls_back_to_the_simple_computer(monkeypatch):
 
 def test_failing_game_waits_longer_each_time_and_reports_once(monkeypatch):
     room = computer_turn_room()
-    now = room.last_change + rooms_mod.BOT_DELAY
+    now = room.last_change + settings.BOT_DELAY
     assert room.computer_should_play(now=now)
     room.computer_failed("Traceback: boom", now=now)
     [report] = room.take_reports()
@@ -1188,7 +1195,7 @@ def test_failing_game_waits_longer_each_time_and_reports_once(monkeypatch):
     assert not room.computer_should_play(now=now + 5)  # then 4s
     for _ in range(10):
         room.computer_failed("again", now=now)
-    assert room.retry_at == now + rooms_mod.FAILURE_WAIT_MAX
+    assert room.retry_at == now + settings.FAILURE_WAIT_MAX
     # A turn that works clears it.
     room.play_computer_turn()
     assert room.failures == 0 and room.retry_at == 0.0

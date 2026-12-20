@@ -294,7 +294,7 @@ h2 { margin: 0; }
 }
 
 /* ================= Theme: "Game Day" — an afternoon game on the dining-room table =================
-   Picked in the waiting room; app.js sets <html data-theme="gameday">. Everything below is scoped to it,
+   Picked in the waiting room; js/home.js sets <html data-theme="gameday">. Everything below is scoped to it,
    so the Default theme is just the rules above. */
 
 /* Its decorations are hidden in the Default theme. */
@@ -529,7 +529,7 @@ h2 { margin: 0; }
 [data-theme="lakeside"] #rules-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
 [data-theme="lakeside"] .rules-body h3 { color: #e5b675; font-family: Georgia, serif; }
 
-/* Yes/no question (askConfirm in app.js), e.g. the host closing the game. */
+/* Yes/no question (askConfirm in js/screens.js), e.g. the host closing the game. */
 #confirm-dialog {
   width: min(400px, calc(100vw - 2em)); padding: 0;
   border: 1px solid #fff3; border-radius: 14px; background: var(--panel); color: #eee;
@@ -588,7 +588,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
   #chat-lines { height: 180px; }
 }
 
-/* "Open in another tab" notice (app.js) */
+/* "Open in another tab" notice (js/connection.js) */
 #elsewhere, #connection-lost {
   position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60;
   background: #fff4c2; color: #3b3127; border: 1px solid #0003; border-radius: 10px;

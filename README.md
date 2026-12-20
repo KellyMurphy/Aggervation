@@ -290,12 +290,15 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `docs/voice-chat.md` | What adding voice chat would take |
 | `docs/six-player.md` | The six-player game: rules decisions and how it's built |
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
-| `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns, chat |
+| `src/aggervation/web/rooms.py` | One online game: codes, waiting room, seats, turns, chat |
+| `src/aggervation/web/manager.py` | All the games on the server, and timed-out games waiting to be restored |
+| `src/aggervation/web/views.py` | What each player sees of a game, and the admin portal's views |
+| `src/aggervation/web/settings.py` | Timings and limits for online games |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
 | `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), saved games waiting to be restored, finished games, and stats |
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
-| `src/aggervation/web/static/` | The web page (HTML, CSS, JavaScript) |
+| `src/aggervation/web/static/` | The web page: HTML, CSS, and its scripts in `js/` |
 | `src/aggervation/game.py` | Dealing, turn order, folding, jack skips, winning |
 | `src/aggervation/rules.py` | What each card allows and carrying out moves |
 | `src/aggervation/models.py` | Pegs, positions, players |

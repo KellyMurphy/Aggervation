@@ -21,7 +21,8 @@ from pydantic import BaseModel
 from ..boards import BOARDS
 from . import reports, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
-from .rooms import RoomError, RoomManager, clean_name
+from .manager import RoomManager
+from .rooms import RoomError, clean_name
 
 STATIC = Path(__file__).parent / "static"
 TICK = 0.25  # how often to check for computer turns

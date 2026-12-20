@@ -181,12 +181,12 @@
       </aside>
     </section>
   </main>
-  <!-- Shown when this game was opened in another tab of the same browser (app.js). -->
+  <!-- Shown when this game was opened in another tab of the same browser (js/connection.js). -->
   <div id="elsewhere" class="hidden" role="alert">
     This game is open in another tab or window. <button id="play-here">Play here</button>
   </div>
   <div id="connection-lost" class="hidden" role="status">Lost the connection. Reconnecting&hellip;</div>
-  <!-- Table chat: shown in the waiting room and during play (app.js). -->
+  <!-- Table chat: shown in the waiting room and during play (js/chat.js). -->
   <div id="chat" class="hidden">
     <button id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">Chat <span id="chat-unread" class="hidden"></span></button>
     <div id="chat-panel" class="hidden" role="region" aria-label="Table chat">
@@ -276,6 +276,16 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="/static/app.js"></script>
+  <script defer src="/static/js/common.js"></script>
+  <script defer src="/static/js/home.js"></script>
+  <script defer src="/static/js/connection.js"></script>
+  <script defer src="/static/js/screens.js"></script>
+  <script defer src="/static/js/table.js"></script>
+  <script defer src="/static/js/board.js"></script>
+  <script defer src="/static/js/moves.js"></script>
+  <script defer src="/static/js/effects.js"></script>
+  <script defer src="/static/js/play.js"></script>
+  <script defer src="/static/js/chat.js"></script>
+  <script defer src="/static/js/main.js"></script>
 </body>
 </html>

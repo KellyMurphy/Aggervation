@@ -1,6 +1,6 @@
 """Keep browsers on the current version of the page.
 
-Without this, a browser may keep using an old copy of app.js for a while, and a tab left open
+Without this, a browser may keep using an old copy of the page's scripts for a while, and a tab left open
 keeps its old code even after the server restarts. So pages and files are sent with
 "Cache-Control: no-cache" (the browser checks for a newer copy each time; unchanged files
 still come from its cache), and every update carries a version the page compares with its own.
@@ -44,7 +44,7 @@ def fresh_file(path: Path) -> FileResponse:
 
 
 def versioned_page(path: Path, version: str) -> HTMLResponse:
-    """The page with its own files linked as /static/app.js?v=<version>.
+    """The page with its own files linked as /static/js/main.js?v=<version> and so on.
 
     A new version is then a new address, so no cache in between (the browser's, or a proxy such
     as Cloudflare set to cache everything) can hand out an old copy.

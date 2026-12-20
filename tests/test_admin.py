@@ -10,7 +10,7 @@ from aggervation.game import Game
 from aggervation.web import admin as admin_mod
 from aggervation.web import server
 from aggervation.web.admin import admin_app
-from aggervation.web.rooms import PLAYING
+from aggervation.web.settings import PLAYING
 
 KEY = "test-admin-key"
 H = {"X-Admin-Key": KEY}
@@ -20,7 +20,7 @@ H = {"X-Admin-Key": KEY}
 def admin(monkeypatch, tmp_path):
     monkeypatch.setenv("AGGRAVATION_ADMIN_KEY", KEY)
     monkeypatch.setenv("AGGRAVATION_REPORTS_DIR", str(tmp_path / "reports"))
-    monkeypatch.setattr("aggervation.web.rooms.HAND_PAUSE", 0.0)
+    monkeypatch.setattr("aggervation.web.settings.HAND_PAUSE", 0.0)
     server.manager.rooms.clear()
     with TestClient(admin_app) as c:
         yield c
