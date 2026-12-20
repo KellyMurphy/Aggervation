@@ -141,6 +141,7 @@ async def computer_turns() -> None:
                     await room_tick(code, room)
                 except Exception:
                     await room_failed(code, room)
+                await save_reports(room.take_reports())  # games that went wrong (see Room._check)
             # Games everyone left, or nobody has played in for an hour (saved if partway through).
             removed = manager.cleanup()
             for code in removed:
@@ -164,16 +165,19 @@ async def room_tick(code: str, room) -> None:
         await broadcast(code)
 
 
-async def room_failed(code: str, room) -> None:
-    """Log a game's error, make it wait before trying again, and save a bug report the first time."""
-    error = traceback.format_exc()
-    print(f"Game {code}: error in a computer's turn (tries again in a while):\n{error}", flush=True)
-    report = room.computer_failed(error)
-    if report:
+async def save_reports(waiting: list[dict]) -> None:
+    for report in waiting:
         try:
             await asyncio.to_thread(reports.save_report, report)
         except OSError as e:
             print(f"Couldn't save the report: {e}", flush=True)
+
+
+async def room_failed(code: str, room) -> None:
+    """Log a game's error, make it wait before trying again, and save a bug report the first time."""
+    error = traceback.format_exc()
+    print(f"Game {code}: error in a computer's turn (tries again in a while):\n{error}", flush=True)
+    room.computer_failed(error)  # its report is saved by the loop, with any others
     with contextlib.suppress(Exception):
         await broadcast(code)  # whatever did change before the error
 

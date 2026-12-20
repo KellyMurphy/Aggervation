@@ -21,8 +21,14 @@ packages = ["src/aggervation"]
 dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
 ]
 
 [project.scripts]
 aggervation = "aggervation.main:main"
 aggervation-web = "aggervation.web.server:main"
+
+[tool.pytest.ini_options]
+# Run tests in parallel on every CPU (pytest-xdist): about 50s instead of 2.5 minutes.
+# For one quick test, add -n0 to skip starting the workers.
+addopts = "-n auto"

@@ -2,6 +2,7 @@ import random
 
 import pytest
 
+from aggervation.boards import BOARD_4
 from aggervation.cards import Card, Deck, full_deck
 from aggervation.game import Game, PegPos, Zone
 from aggervation.rules import IllegalMove
@@ -300,7 +301,7 @@ def test_peg_paths_follow_every_hole_passed():
             if move.kind is MoveKind.FORWARD:
                 mover = next(l for l in legs if l["step"] == 0)
                 _, t = before[(mover["color"], mover["num"])]
-                assert mover["path"][1:] == [_hole(position_after(mover["color"], t + i)) for i in range(1, move.steps + 1)]
+                assert mover["path"][1:] == [_hole(position_after(mover["color"], t + i, BOARD_4)) for i in range(1, move.steps + 1)]
             if move.kind is MoveKind.SPLIT:
                 # The 7's parts come first, one step each, in the order they were chosen.
                 parts = move.segments(legs[0]["color"])  # the first leg is the mover's own colour

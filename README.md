@@ -257,6 +257,17 @@ uv run aggervation
 uv run --with pytest pytest
 ```
 
+Tests run in parallel on every CPU (pytest-xdist, set up in `pyproject.toml`). To run one test or
+file on its own, add `-n0`, for example `uv run --with pytest pytest -n0 tests/test_rules.py`.
+
+`tests/test_state_checks.py` plays random games on both boards and checks after every play that
+everything adds up (each peg is where its moves say it is, and no cards are missing). It plays one
+game per setup. For a longer search, after changing the rules or the computers:
+
+```
+AGGRAVATION_TEST_GAMES=20 uv run --with pytest pytest tests/test_state_checks.py
+```
+
 To see how Hard Mode does against the default computer, play them against each other (many games at
 once, on every CPU):
 

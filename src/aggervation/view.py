@@ -4,8 +4,12 @@ from collections.abc import Set
 
 import pygame
 
-from .game import PLAYER_ORDER, Game, Peg, PegPos, Player, Zone
+from .boards import BOARD_4
+from .game import Game, Peg, PegPos, Player, Zone
 from .layout_data import PLAYERS, TRACK, VIEWBOX
+
+# The desktop game is 4-player only (see docs/six-player.md).
+PLAYER_ORDER = list(BOARD_4.order)
 
 # --- Configuration ---
 WIDTH, HEIGHT = 800, 800
