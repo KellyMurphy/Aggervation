@@ -1,7 +1,9 @@
 // Aggravation online: home -> waiting room -> game, all driven by state pushed from the server.
 
-const COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
-const HEX = { RED: "#ed1c24", GREEN: "#009d48", BLUE: "#034ea2", YELLOW: "#ffd400" };
+// The seats in turn order: set from the board being played (4 or 6 players, see useLayout).
+let COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
+const HEX = { RED: "#ed1c24", GREEN: "#009d48", ORANGE: "#f7941d", BLUE: "#034ea2", YELLOW: "#ffd400", PURPLE: "#7f3f98" };
+const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 const SVGNS = "http://www.w3.org/2000/svg";
 const HOLE_R = 15, PEG_R = 12, RING_R = 21;
 
@@ -27,7 +29,18 @@ function darken(hex, amount = 0.3) {
 const token = localStorage.aggToken || (localStorage.aggToken = Array.from(
   crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
 
-let layout = null;   // hole positions from the server
+let layout = null;   // hole positions from the server, for this game's board
+const layouts = {};  // both boards' layouts, by number of players
+
+// Switch to the 4- or 6-player board (the host can change it in the waiting room).
+function useLayout(seats) {
+  const next = layouts[seats] || layouts[4];
+  if (next === layout) return;
+  stopMoveAnimation();
+  layout = next;
+  COLORS = layout.order;
+  boardBuilt = false;
+}
 let state = null;    // latest state from the server
 let ws = null;
 let code = null;
@@ -40,7 +53,8 @@ let reviewTimer = null;
 
 function freshSel(msg = "") {
   // seven: the server's answer for a 7 being chosen (board so far + what can happen next).
-  return { card: null, swapFrom: null, seven: null, splitPeg: null, msg, pending: false, loading: false };
+  // as: what a joker is being played as. swapFrom: [color, peg number].
+  return { card: null, as: null, swapFrom: null, seven: null, splitPeg: null, msg, pending: false, loading: false };
 }
 
 // ---------- Home ----------
@@ -275,6 +289,7 @@ function onState(s) {
     else if (s.version !== pageVersion) { location.reload(); return; }
   }
   state = s;
+  useLayout(s.seat_count || 4);
   const seq = s.game ? s.game.turn_seq : null;
   if (seq !== lastSeq) {
     sel = freshSel();
@@ -395,8 +410,19 @@ function renderLobby() {
     seats.appendChild(row);
   }
 
-  $("partners").checked = s.partners;
-  $("partners").disabled = !s.you.host;
+  $("players-count").value = String(s.seat_count || 4);
+  $("players-count").disabled = !s.you.host;
+  const teams = s.seat_count === 6
+    ? [[2, "3 teams of 2: Red & Blue, Green & Yellow, Orange & Purple"],
+       [3, "2 teams of 3: Red, Orange & Yellow vs Green, Blue & Purple"], [1, "Everyone for themselves"]]
+    : [[2, "Partners: Red & Blue vs Green & Yellow"], [1, "Everyone for themselves"]];
+  const pick = $("teams");
+  if (pick.dataset.seats !== String(s.seat_count)) {
+    pick.replaceChildren(...teams.map(([size, text]) => new Option(text, String(size))));
+    pick.dataset.seats = String(s.seat_count);
+  }
+  pick.value = String(s.team_size ?? (s.partners ? 2 : 1));
+  pick.disabled = !s.you.host;
   $("hard").checked = !!s.hard;
   $("hard").disabled = !s.you.host;
   $("start").classList.toggle("hidden", !s.you.host);
@@ -408,7 +434,8 @@ function renderLobby() {
   $("watchers").textContent = s.watchers.length ? `Watching: ${s.watchers.join(", ")}` : "";
 }
 
-$("partners").onchange = (e) => send({ type: "partners", on: e.target.checked });
+$("teams").onchange = (e) => send({ type: "teams", size: Number(e.target.value) });
+$("players-count").onchange = (e) => send({ type: "seats", count: Number(e.target.value) });
 $("hard").onchange = (e) => send({ type: "hard", on: e.target.checked });
 $("start").onclick = () => send({ type: "start" });
 $("again").onclick = () => send({ type: "again" });
@@ -602,7 +629,7 @@ function renderTable() {
     turn = `${seatName(g.current)}'s turn` + (seat.kind === "computer" ? " (computer)" : "") +
       (seat.kind === "human" && !seat.connected ? " (disconnected)" : "");
   }
-  if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${title(g.control)}'s pegs`;
+  if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${pegsOf(g.controls)}`;
   $("turn").textContent = turn;
   $("turn").style.color = g.review ? "" : darken(HEX[g.current], 0.15);
 
@@ -619,6 +646,7 @@ function renderTable() {
   }
   else if (!s.you.seat && s.phase === "playing") prompt = "You're watching this game.";
   $("prompt").textContent = prompt;
+  renderJokerChoice();
 
   // Game over
   $("over").classList.toggle("hidden", s.phase !== "over");
@@ -648,7 +676,11 @@ function renderTable() {
     else if (p.all_home) status += ", all home";
     if (g.dealer === color) status += ", dealer";
     lines.push(status);
-    if (p.partner) lines.push(p.control !== color ? `moving ${title(p.control)}'s pegs` : `partner: ${title(p.partner)}`);
+    if (p.partner) {
+      const team = p.team || [p.partner];
+      lines.push(p.control !== color ? `moving ${pegsOf(p.controls || [p.control])}`
+        : `${team.length > 1 ? "team" : "partner"}: ${team.map(title).join(" & ")}`);
+    }
     if (seat.kind === "human" && !seat.connected) lines.push("disconnected");
     div.innerHTML = `<div class="pname"></div>` + lines.map(() => '<div class="pstat"></div>').join("");
     div.querySelector(".pname").textContent =
@@ -667,9 +699,18 @@ function renderTable() {
   }
 }
 
+// Whose pegs a player is moving: one teammate's, or (on a team of 3) either one's.
+function pegsOf(colors) {
+  return colors.length > 1 ? `${colors.map(title).join(" or ")}'s pegs` : `${title(colors[0])}'s pegs`;
+}
+
 // ---------- Each player's cards, on their side of the board ----------
 
-// Which side of the (turned) board a colour's home row is on.
+const SIDES_4 = ["top", "left", "right", "bottom"];
+const SIDES_6 = ["top", "top-left", "top-right", "bottom-left", "bottom-right", "bottom"];
+
+// Which side of the (turned) board a colour's home row is on. Six players sit round a hexagon:
+// bottom, bottom-left, top-left, top, top-right, bottom-right.
 function sideOf(color) {
   const [w, h] = layout.viewbox;
   const home = layout.players[color].home;
@@ -677,13 +718,25 @@ function sideOf(color) {
   const y = home.reduce((t, p) => t + p[1], 0) / home.length - h / 2;
   const a = rotation * Math.PI / 180;
   const rx = x * Math.cos(a) - y * Math.sin(a), ry = x * Math.sin(a) + y * Math.cos(a);
+  if (COLORS.length === 6) {
+    const deg = (Math.atan2(ry, rx) * 180 / Math.PI + 360) % 360; // 90 = straight down
+    return ["bottom-right", "bottom", "bottom-left", "top-left", "top", "top-right"][Math.round((deg - 30) / 60 + 6) % 6];
+  }
   if (Math.abs(rx) > Math.abs(ry)) return rx > 0 ? "right" : "left";
   return ry > 0 ? "bottom" : "top";
 }
 
+// Show only the card areas this table uses (four sides, or six round the hexagon).
+function showSeatAreas() {
+  const used = COLORS.length === 6 ? SIDES_6 : SIDES_4;
+  for (const side of new Set([...SIDES_4, ...SIDES_6])) $(`seat-${side}`).classList.toggle("hidden", !used.includes(side));
+  $("board-area").classList.toggle("six", COLORS.length === 6);
+}
+
 function cardEl(card, cls = "") {
   const b = document.createElement("button");
-  b.className = `playing-card ${cls}` + (card && (card.suit === "H" || card.suit === "D") ? " red-suit" : "");
+  b.className = `playing-card ${cls}` + (card && (card.suit === "H" || card.suit === "D" || card.suit === "R") ? " red-suit" : "")
+    + (card && card.rank === "JOKER" ? " joker" : "");
   if (card) b.textContent = card.label;
   else b.classList.add("card-back");
   if (cls.includes("small")) b.disabled = true; // other players' and played cards are just for looking at
@@ -697,6 +750,7 @@ function heldFold(color) {
 
 function renderSeats() {
   const s = state, g = s.game, review = g.review;
+  showSeatAreas();
   for (const color of COLORS) {
     const el = $(`seat-${sideOf(color)}`);
     const p = g.players[color], seat = s.seats[color];
@@ -803,7 +857,8 @@ function rotationFor(color) {
   const dx = home.reduce((t, p) => t + p[0], 0) / home.length - w / 2;
   const dy = home.reduce((t, p) => t + p[1], 0) / home.length - h / 2;
   const angle = Math.atan2(dy, dx) * 180 / Math.PI; // 90 = pointing down
-  return Math.round((90 - angle) / 90) * 90;
+  const step = 360 / COLORS.length; // homes are this far apart round the board
+  return Math.round((90 - angle) / step) * step;
 }
 
 function applyRotation() {
@@ -884,11 +939,14 @@ function decorateLakesideBoard() {
   engraving.append(title);
   boardTitle = engraving;
   title.textContent = "Aggravation";
-  title.setAttribute("y", "480");
+  // The drawing below was laid out for the 4-player board's centre (625, 625); move it to this one's.
+  const shift = w / 2 - 625;
+  title.setAttribute("y", String(480 + shift));
   Object.assign(title.style, { fontFamily: "Georgia,serif", fontSize: "66px",
     fill: "#301f16", stroke: "#d6a571", strokeOpacity: ".5" });
+  const moved = svg("g", { transform: `translate(${shift} ${shift})` }, engraving);
   const art = svg("g", { stroke: "#30231b", "stroke-width": 4, fill: "none", opacity: ".78",
-    "stroke-linecap": "round", "stroke-linejoin": "round" }, engraving);
+    "stroke-linecap": "round", "stroke-linejoin": "round" }, moved);
   // Decoration stays inside the open center; it adds no playable positions.
   svg("path", { d: "M445 665 Q510 650 568 664 T705 665 T803 657 M470 687 Q535 676 590 687 T768 685 M510 710 Q570 699 622 710 T730 709 M560 730 Q625 721 681 730" }, art);
   for (const [x, y, scale] of [[471, 625, 1], [515, 642, .72], [749, 630, .9], [786, 644, .6]]) {
@@ -901,7 +959,7 @@ function decorateLakesideBoard() {
   svg("path", { d: "M604 569 Q621 554 638 569 M638 569 Q655 554 670 569", "stroke-width": 3 }, art);
   svg("text", { x: 625, y: 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
     "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
-    "letter-spacing": 5 }, engraving).textContent = "UP NORTH";
+    "letter-spacing": 5 }, moved).textContent = "UP NORTH";
 }
 
 function buildBoard() {
@@ -951,7 +1009,7 @@ function drawPieces() {
   gMarkers.innerHTML = "";
   const selectable = selectableKeys();
   const chosen = new Set();
-  if (sel.swapFrom !== null) chosen.add(key(g.control, sel.swapFrom));
+  if (sel.swapFrom !== null) chosen.add(key(...sel.swapFrom));
   if (sel.splitPeg) chosen.add(key(...sel.splitPeg));
   const last = new Set(g.last_moved.map(([c, n]) => key(c, n)));
 
@@ -1192,13 +1250,13 @@ function popConfetti(box, winners) {
 // ---------- Dealing: one card at a time from the dealer, starting on their left ----------
 
 const DEAL_GAP_MS = 110, DEAL_FLY_MS = 450;
-const HAND_SIZES = [5, 4, 4];
+const HAND_SIZES = { 4: [5, 4, 4], 6: [5, 4] }; // cards per hand in each deal (see boards.py)
 let dealing = null; // {got: {color: cards landed so far}, timers}
 
 function startDeal(g, done) {
   stopDeal();
   const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const size = HAND_SIZES[g.hand_number - 1];
+  const size = HAND_SIZES[COLORS.length][g.hand_number - 1];
   if (quiet || !size || !g.dealer) { done(); return; }
   const first = COLORS.indexOf(g.dealer) + 1;
   const order = [];
@@ -1349,24 +1407,67 @@ function showFlyout(f) {
 
 // ---------- Choosing a play: card, then peg(s) ----------
 
-const cardMoves = () => (sel.card === null ? [] : state.game.moves[sel.card]);
-const cardRank = () => state.game.hand[sel.card].rank;
+const isJoker = (i) => i !== null && state.game.hand[i] && state.game.hand[i].rank === "JOKER";
+// A joker's moves depend on what it's played as (none until that's chosen).
+const cardMoves = () => {
+  if (sel.card === null) return [];
+  if (isJoker(sel.card)) return (sel.as && state.game.joker && state.game.joker[sel.card][sel.as]) || [];
+  return state.game.moves[sel.card];
+};
+const cardRank = () => (isJoker(sel.card) ? sel.as : state.game.hand[sel.card].rank);
+
+// The cards a joker could be played as right now.
+function jokerRanks() {
+  const g = state.game;
+  if (!isJoker(sel.card) || !g.joker || !g.joker[sel.card]) return [];
+  return RANKS.filter((r) => r in g.joker[sel.card]);
+}
+
+function chooseJoker(rank) {
+  if (sel.pending || !isJoker(sel.card)) return;
+  sel.as = rank;
+  sel.swapFrom = sel.splitPeg = sel.seven = null;
+  if (rank === "7") requestSeven([]);
+  sel.msg = promptFor();
+  render();
+}
+
+function renderJokerChoice() {
+  const box = $("joker-choice");
+  const ranks = myTurn() && !state.game.skip_pending && !sel.pending ? jokerRanks() : [];
+  box.classList.toggle("hidden", !ranks.length);
+  box.replaceChildren();
+  if (!ranks.length) return;
+  const label = document.createElement("span");
+  label.textContent = "Play the joker as:";
+  box.appendChild(label);
+  for (const r of ranks) {
+    const b = document.createElement("button");
+    b.textContent = r;
+    b.className = r === sel.as ? "chosen" : "";
+    b.onclick = () => chooseJoker(r);
+    box.appendChild(b);
+  }
+}
 
 // A 7 is chosen a piece at a time: any peg, any number of steps, the same peg again,
 // until all 7 are used. A moved peg can be clicked to take steps back. The server
 // works out what's allowed; using all 7 steps automatically plays the card.
 function requestSeven(segments) {
   sel.loading = true;
-  send({ type: "seven", card: sel.card, segments, turn_seq: state.game.turn_seq });
+  const msg = { type: "seven", card: sel.card, segments, turn_seq: state.game.turn_seq };
+  if (isJoker(sel.card)) msg.as = sel.as;
+  send(msg);
 }
 
 function selectableKeys() {
   const set = new Set();
   if (!myTurn() || sel.card === null) return set;
-  const g = state.game, ctl = g.control, moves = cardMoves(), rank = cardRank();
+  const g = state.game, moves = cardMoves(), rank = cardRank();
   if (rank === "10") {
-    if (sel.swapFrom === null) moves.forEach((m) => set.add(key(ctl, m.peg)));
-    else moves.filter((m) => m.peg === sel.swapFrom).forEach((m) => set.add(key(m.target[0], m.target[1])));
+    if (sel.swapFrom === null) moves.forEach((m) => set.add(key(m.color, m.peg)));
+    else moves.filter((m) => m.color === sel.swapFrom[0] && m.peg === sel.swapFrom[1])
+      .forEach((m) => set.add(key(m.target[0], m.target[1])));
     return set;
   }
   if (rank === "7") {
@@ -1374,9 +1475,10 @@ function selectableKeys() {
     sel.seven.choices.forEach((c) => set.add(key(c.color, c.num)));
     return set;
   }
-  moves.forEach((m) => { if (m.peg !== null) set.add(key(ctl, m.peg)); });
-  if (moves.some((m) => m.kind === "enter")) {
-    g.pegs.filter((p) => p.color === ctl && p.zone === "base").forEach((p) => set.add(key(p.color, p.num)));
+  moves.forEach((m) => { if (m.peg !== null && m.kind !== "enter") set.add(key(m.color, m.peg)); });
+  // Any peg in base can come out (they're all alike).
+  for (const m of moves.filter((m) => m.kind === "enter")) {
+    g.pegs.filter((p) => p.color === m.color && p.zone === "base").forEach((p) => set.add(key(p.color, p.num)));
   }
   return set;
 }
@@ -1394,6 +1496,7 @@ function splitOptions() {
 
 function promptFor() {
   if (sel.card === null) return "";
+  if (isJoker(sel.card) && !sel.as) return "Joker: pick the card it plays as";
   const rank = cardRank();
   if (rank === "10") return "10: click your peg to swap";
   if (rank === "7") {
@@ -1403,13 +1506,19 @@ function promptFor() {
     const back = sel.seven.segments.length ? ", or a moved peg to take steps back" : "";
     return `7: click a peg to move (${left} step${left === 1 ? "" : "s"} left)${back}`;
   }
-  return `${state.game.hand[sel.card].label}: click the peg to move`;
+  const label = isJoker(sel.card) ? `Joker as ${rank}` : state.game.hand[sel.card].label;
+  return `${label}: click the peg to move`;
 }
 
 function sendPlay(card, move, seven = null) {
   // Ignore further clicks until the server answers (a new state, or an error).
   const msg = { type: "play", card, move, turn_seq: state.game.turn_seq };
   if (seven) msg.seven = seven;
+  if (isJoker(card)) {
+    // A skipped player's joker is laid as a jack, which passes the skip on.
+    const as = state.game.skip_pending ? "J" : sel.as;
+    if (as) msg.as = as;
+  }
   send(msg);
   sel.pending = true;
   sel.msg = "Sending...";
@@ -1460,11 +1569,12 @@ function clickPeg(color, num) {
   const g = state.game, moves = cardMoves(), rank = cardRank();
   if (rank === "10") {
     if (sel.swapFrom === null) {
-      sel.swapFrom = num;
+      sel.swapFrom = [color, num];
       sel.msg = "Now click the peg to swap places with";
       return render();
     }
-    return sendPlay(sel.card, moves.findIndex((m) => m.peg === sel.swapFrom && m.target[0] === color && m.target[1] === num));
+    const [fc, fn] = sel.swapFrom;
+    return sendPlay(sel.card, moves.findIndex((m) => m.color === fc && m.peg === fn && m.target[0] === color && m.target[1] === num));
   }
   if (rank === "7") {
     sel.splitPeg = [color, num];
@@ -1476,8 +1586,8 @@ function clickPeg(color, num) {
   }
   const peg = g.pegs.find((p) => p.color === color && p.num === num);
   const idx = peg.zone === "base"
-    ? moves.findIndex((m) => m.kind === "enter")
-    : moves.findIndex((m) => m.peg === num && m.kind !== "enter");
+    ? moves.findIndex((m) => m.kind === "enter" && m.color === color)
+    : moves.findIndex((m) => m.color === color && m.peg === num && m.kind !== "enter");
   sendPlay(sel.card, idx);
 }
 
@@ -1615,7 +1725,8 @@ $("chat-form").onsubmit = (e) => {
 // ---------- Start ----------
 
 (async function init() {
-  layout = await (await fetch("/api/layout")).json();
+  for (const n of [4, 6]) layouts[n] = await (await fetch(`/api/layout?seats=${n}`)).json();
+  useLayout(4);
   const m = location.pathname.match(/^\/g\/([^/]+)/);
   const linked = m ? normalizeCode(decodeURIComponent(m[1])) : null;
   if (linked) {

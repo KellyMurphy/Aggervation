@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_6_Player_Board" data-name="6 Player Board" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1660.25 1660.25">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #ed1c24;
+        stroke: #ed1c24;
+      }
+
+      .cls-1, .cls-2, .cls-3, .cls-4, .cls-5, .cls-6, .cls-7 {
+        stroke-miterlimit: 10;
+      }
+
+      .cls-1, .cls-2, .cls-3, .cls-4, .cls-5, .cls-7 {
+        stroke-width: 3px;
+      }
+
+      .cls-8 {
+        fill: #231f20;
+      }
+
+      .cls-2 {
+        fill: #ffd400;
+        stroke: #ffd400;
+      }
+
+      .cls-3 {
+        fill: #f7941d;
+        stroke: #f7941d;
+      }
+
+      .cls-4 {
+        fill: #009d48;
+        stroke: #009d48;
+      }
+
+      .cls-5 {
+        fill: #7f3f98;
+        stroke: #7f3f98;
+      }
+
+      .cls-6 {
+        fill: #c49a6c;
+        stroke: #2e3192;
+        stroke-width: .25px;
+      }
+
+      .cls-7 {
+        fill: #034ea2;
+        stroke: #034ea2;
+      }
+    </style>
+  </defs>
+  <circle id="Board_background" data-name="Board background" class="cls-6" cx="830.12" cy="830.12" r="830"/>
+  <rect id="Red_base_zone" data-name="Red base zone" class="cls-1" x="447.27" y="1379.92" width="32.7" height="170" transform="translate(-1036.8547 1133.9958) rotate(-60.0008)"/>
+  <rect id="Red_start_zone" data-name="Red start zone" class="cls-1" x="565.77" y="1518.76" width="30.7" height="30.7"/>
+  <rect id="Red_home_zone" data-name="Red home zone" class="cls-1" x="813.77" y="1336.51" width="32.7" height="168.9"/>
+  <rect id="Green_base_zone" data-name="Green base zone" class="cls-4" x="80.77" y="745.12" width="32.7" height="170"/>
+  <rect id="Green_start_zone" data-name="Green start zone" class="cls-4" x="80.61" y="951.12" width="30.69" height="30.7" transform="translate(-470.34 177.44) rotate(-30)"/>
+  <rect id="Green_home_zone" data-name="Green home zone" class="cls-4" x="234" y="1109.19" width="168.91" height="32.7" transform="translate(-520.09 310.01) rotate(-30)"/>
+  <rect id="Orange_base_zone" data-name="Orange base zone" class="cls-3" x="378.62" y="178.97" width="170" height="32.7" transform="translate(-35.55 257.97) rotate(-30)"/>
+  <rect id="Orange_start_zone" data-name="Orange start zone" class="cls-3" x="329.61" y="247.15" width="30.7" height="30.69" transform="translate(-54.84 430.01) rotate(-60)"/>
+  <rect id="Orange_home_zone" data-name="Orange home zone" class="cls-3" x="302.1" y="450.26" width="32.7" height="168.91" transform="translate(-303.85 543.15) rotate(-60)"/>
+  <rect id="Blue_base_zone" data-name="Blue base zone" class="cls-7" x="1180.27" y="110.32" width="32.7" height="170" transform="translate(429.17 1133.9815) rotate(-60.0008)"/>
+  <rect id="Blue_start_zone" data-name="Blue start zone" class="cls-7" x="1063.77" y="110.8" width="30.7" height="30.7"/>
+  <rect id="Blue_home_zone" data-name="Blue home zone" class="cls-7" x="813.77" y="154.85" width="32.7" height="168.9"/>
+  <rect id="Yellow_base_zone" data-name="Yellow base zone" class="cls-2" x="1546.77" y="745.12" width="32.7" height="170"/>
+  <rect id="Yellow_start_zone" data-name="Yellow start zone" class="cls-2" x="1548.94" y="678.42" width="30.69" height="30.7" transform="translate(-137.32 875.01) rotate(-30)"/>
+  <rect id="Yellow_home_zone" data-name="Yellow home zone" class="cls-2" x="1257.35" y="518.36" width="168.91" height="32.7" transform="translate(-87.59 742.52) rotate(-30)"/>
+  <rect id="Purple_base_zone" data-name="Purple base zone" class="cls-5" x="1111.62" y="1448.57" width="170" height="32.7" transform="translate(-572.14 794.55) rotate(-30)"/>
+  <rect id="Purple_start_zone" data-name="Purple start zone" class="cls-5" x="1299.94" y="1382.41" width="30.7" height="30.69" transform="translate(-552.8247 1838.0439) rotate(-60.0028)"/>
+  <rect id="Purple_home_zone" data-name="Purple home zone" class="cls-5" x="1325.45" y="1041.09" width="32.7" height="168.91" transform="translate(-303.8374 1724.8273) rotate(-60.0008)"/>
+  <g id="Board_spots" data-name="Board spots">
+    <g>
+      <circle class="cls-8" cx="1079.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="1037.63" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="996.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="954.63" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="913.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="871.63" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="788.63" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="747.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="705.63" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="664.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="622.63" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1534.1" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1261.4" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="1261.4" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1306.85" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="1306.85" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1352.3" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="1352.3" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1397.75" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="1397.75" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1443.2" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="1443.2" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="1488.65" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="1488.65" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="1488.7" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="1443.3" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="1397.9" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="1352.5" r="4.85"/>
+      <circle class="cls-8" cx="522.6" cy="1498.97" r="4.85"/>
+      <circle class="cls-8" cx="483.28" cy="1476.27" r="4.85"/>
+      <circle class="cls-8" cx="443.97" cy="1453.57" r="4.85"/>
+      <circle class="cls-8" cx="404.65" cy="1430.87" r="4.85"/>
+      <circle class="cls-8" cx="344.96" cy="1397.75" r="4.85"/>
+      <circle class="cls-8" cx="324.21" cy="1361.81" r="4.85"/>
+      <circle class="cls-8" cx="303.46" cy="1325.87" r="4.85"/>
+      <circle class="cls-8" cx="282.71" cy="1289.93" r="4.85"/>
+      <circle class="cls-8" cx="261.96" cy="1253.99" r="4.85"/>
+      <circle class="cls-8" cx="241.21" cy="1218.05" r="4.85"/>
+      <circle class="cls-8" cx="220.46" cy="1182.11" r="4.85" transform="translate(-968.3361 1363.1138) rotate(-88.093)"/>
+      <circle class="cls-8" cx="199.71" cy="1146.17" r="4.85"/>
+      <circle class="cls-8" cx="178.96" cy="1110.23" r="4.85"/>
+      <circle class="cls-8" cx="158.21" cy="1074.29" r="4.85"/>
+      <circle class="cls-8" cx="137.46" cy="1038.35" r="4.85"/>
+      <circle class="cls-8" cx="116.71" cy="1002.41" r="4.85"/>
+      <circle class="cls-8" cx="95.96" cy="966.47" r="4.85"/>
+      <circle class="cls-8" cx="332.13" cy="830.12" r="4.85"/>
+      <circle class="cls-8" cx="292.76" cy="852.85" r="4.85"/>
+      <circle class="cls-8" cx="541.76" cy="1284.13" r="4.85"/>
+      <circle class="cls-8" cx="253.4" cy="875.57" r="4.85"/>
+      <circle class="cls-8" cx="502.4" cy="1306.85" r="4.85"/>
+      <circle class="cls-8" cx="214.04" cy="898.3" r="4.85"/>
+      <circle class="cls-8" cx="463.04" cy="1329.58" r="4.85"/>
+      <circle class="cls-8" cx="174.68" cy="921.02" r="4.85"/>
+      <circle class="cls-8" cx="423.68" cy="1352.3" r="4.85"/>
+      <circle class="cls-8" cx="135.32" cy="943.75" r="4.85"/>
+      <circle class="cls-8" cx="384.32" cy="1375.03" r="4.85"/>
+      <circle class="cls-8" cx="259.78" cy="1159.41" r="4.85"/>
+      <circle class="cls-8" cx="299.1" cy="1136.71" r="4.85"/>
+      <circle class="cls-8" cx="338.41" cy="1114.01" r="4.85"/>
+      <circle class="cls-8" cx="377.73" cy="1091.31" r="4.85"/>
+      <circle class="cls-8" cx="97.13" cy="898.22" r="4.85"/>
+      <circle class="cls-8" cx="97.13" cy="852.82" r="4.85"/>
+      <circle class="cls-8" cx="97.13" cy="807.42" r="4.85"/>
+      <circle class="cls-8" cx="97.13" cy="762.02" r="4.85"/>
+      <circle class="cls-8" cx="95.96" cy="693.77" r="4.85"/>
+      <circle class="cls-8" cx="116.71" cy="657.83" r="4.85"/>
+      <circle class="cls-8" cx="137.46" cy="621.89" r="4.85"/>
+      <circle class="cls-8" cx="158.21" cy="585.95" r="4.85"/>
+      <circle class="cls-8" cx="178.96" cy="550.01" r="4.85"/>
+      <circle class="cls-8" cx="199.71" cy="514.07" r="4.85"/>
+      <circle class="cls-8" cx="220.46" cy="478.13" r="4.85"/>
+      <circle class="cls-8" cx="241.21" cy="442.19" r="4.85"/>
+      <circle class="cls-8" cx="261.96" cy="406.25" r="4.85"/>
+      <circle class="cls-8" cx="282.71" cy="370.31" r="4.85"/>
+      <circle class="cls-8" cx="303.46" cy="334.37" r="4.85"/>
+      <circle class="cls-8" cx="324.21" cy="298.43" r="4.85"/>
+      <circle class="cls-8" cx="344.96" cy="262.49" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="398.84" r="4.85"/>
+      <circle class="cls-8" cx="541.76" cy="376.12" r="4.85"/>
+      <circle class="cls-8" cx="292.76" cy="807.4" r="4.85"/>
+      <circle class="cls-8" cx="502.4" cy="353.39" r="4.85"/>
+      <circle class="cls-8" cx="253.4" cy="784.67" r="4.85"/>
+      <circle class="cls-8" cx="463.04" cy="330.67" r="4.85"/>
+      <circle class="cls-8" cx="214.04" cy="761.95" r="4.85"/>
+      <circle class="cls-8" cx="423.68" cy="307.94" r="4.85"/>
+      <circle class="cls-8" cx="174.68" cy="739.22" r="4.85"/>
+      <circle class="cls-8" cx="384.32" cy="285.22" r="4.85"/>
+      <circle class="cls-8" cx="135.32" cy="716.5" r="4.85"/>
+      <circle class="cls-8" cx="259.78" cy="500.83" r="4.85"/>
+      <circle class="cls-8" cx="299.1" cy="523.53" r="4.85"/>
+      <circle class="cls-8" cx="338.41" cy="546.23" r="4.85"/>
+      <circle class="cls-8" cx="377.73" cy="568.93" r="4.85"/>
+      <circle class="cls-8" cx="404.65" cy="229.37" r="4.85"/>
+      <circle class="cls-8" cx="443.97" cy="206.67" r="4.85"/>
+      <circle class="cls-8" cx="483.28" cy="183.97" r="4.85"/>
+      <circle class="cls-8" cx="522.6" cy="161.27" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="622.63" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="664.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="705.63" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="747.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="788.63" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="871.63" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="913.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="954.63" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="996.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="1037.63" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="126.14" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="398.84" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="353.39" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="353.39" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="307.94" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="307.94" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="262.49" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="262.49" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="217.04" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="217.04" r="4.85"/>
+      <circle class="cls-8" cx="1079.13" cy="171.59" r="4.85"/>
+      <circle class="cls-8" cx="581.13" cy="171.59" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="171.54" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="216.94" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="262.34" r="4.85"/>
+      <circle class="cls-8" cx="830.13" cy="307.74" r="4.85"/>
+      <circle class="cls-8" cx="1137.65" cy="161.27" r="4.85"/>
+      <circle class="cls-8" cx="1176.97" cy="183.97" r="4.85"/>
+      <circle class="cls-8" cx="1216.28" cy="206.67" r="4.85"/>
+      <circle class="cls-8" cx="1255.6" cy="229.37" r="4.85"/>
+      <circle class="cls-8" cx="1315.29" cy="262.49" r="4.85"/>
+      <circle class="cls-8" cx="1336.04" cy="298.43" r="4.85"/>
+      <circle class="cls-8" cx="1356.79" cy="334.37" r="4.85"/>
+      <circle class="cls-8" cx="1377.54" cy="370.31" r="4.85"/>
+      <circle class="cls-8" cx="1398.29" cy="406.25" r="4.85"/>
+      <circle class="cls-8" cx="1419.04" cy="442.19" r="4.85"/>
+      <circle class="cls-8" cx="1439.79" cy="478.13" r="4.85"/>
+      <circle class="cls-8" cx="1460.54" cy="514.07" r="4.85"/>
+      <circle class="cls-8" cx="1481.29" cy="550.01" r="4.85"/>
+      <circle class="cls-8" cx="1502.04" cy="585.95" r="4.85"/>
+      <circle class="cls-8" cx="1522.79" cy="621.89" r="4.85"/>
+      <circle class="cls-8" cx="1543.54" cy="657.83" r="4.85"/>
+      <circle class="cls-8" cx="1564.29" cy="693.77" r="4.85"/>
+      <circle class="cls-8" cx="1328.13" cy="830.12" r="4.85"/>
+      <circle class="cls-8" cx="1367.49" cy="807.4" r="4.85"/>
+      <circle class="cls-8" cx="1118.49" cy="376.11" r="4.85"/>
+      <circle class="cls-8" cx="1406.85" cy="784.67" r="4.85"/>
+      <circle class="cls-8" cx="1157.85" cy="353.39" r="4.85"/>
+      <circle class="cls-8" cx="1446.21" cy="761.95" r="4.85"/>
+      <circle class="cls-8" cx="1197.21" cy="330.66" r="4.85"/>
+      <circle class="cls-8" cx="1485.57" cy="739.22" r="4.85"/>
+      <circle class="cls-8" cx="1236.57" cy="307.94" r="4.85"/>
+      <circle class="cls-8" cx="1524.93" cy="716.5" r="4.85"/>
+      <circle class="cls-8" cx="1275.93" cy="285.21" r="4.85"/>
+      <circle class="cls-8" cx="1400.47" cy="500.83" r="4.85"/>
+      <circle class="cls-8" cx="1361.16" cy="523.53" r="4.85"/>
+      <circle class="cls-8" cx="1321.84" cy="546.23" r="4.85"/>
+      <circle class="cls-8" cx="1282.52" cy="568.93" r="4.85"/>
+      <circle class="cls-8" cx="1563.13" cy="762.02" r="4.85"/>
+      <circle class="cls-8" cx="1563.13" cy="807.42" r="4.85"/>
+      <circle class="cls-8" cx="1563.13" cy="852.82" r="4.85"/>
+      <circle class="cls-8" cx="1563.13" cy="898.22" r="4.85"/>
+      <circle class="cls-8" cx="1564.29" cy="966.47" r="4.85"/>
+      <circle class="cls-8" cx="1543.54" cy="1002.41" r="4.85"/>
+      <circle class="cls-8" cx="1522.79" cy="1038.35" r="4.85"/>
+      <circle class="cls-8" cx="1502.04" cy="1074.29" r="4.85"/>
+      <circle class="cls-8" cx="1481.29" cy="1110.23" r="4.85"/>
+      <circle class="cls-8" cx="1460.54" cy="1146.17" r="4.85"/>
+      <circle class="cls-8" cx="1439.79" cy="1182.11" r="4.85"/>
+      <circle class="cls-8" cx="1419.04" cy="1218.05" r="4.85"/>
+      <circle class="cls-8" cx="1398.29" cy="1253.99" r="4.85"/>
+      <circle class="cls-8" cx="1377.54" cy="1289.93" r="4.85"/>
+      <circle class="cls-8" cx="1356.79" cy="1325.87" r="4.85"/>
+      <circle class="cls-8" cx="1336.04" cy="1361.81" r="4.85"/>
+      <circle class="cls-8" cx="1315.29" cy="1397.75" r="4.85"/>
+      <circle class="cls-8" cx="1118.49" cy="1284.13" r="4.85"/>
+      <circle class="cls-8" cx="1367.49" cy="852.85" r="4.85"/>
+      <circle class="cls-8" cx="1157.85" cy="1306.85" r="4.85"/>
+      <circle class="cls-8" cx="1406.85" cy="875.57" r="4.85"/>
+      <circle class="cls-8" cx="1197.21" cy="1329.58" r="4.85"/>
+      <circle class="cls-8" cx="1446.21" cy="898.3" r="4.85"/>
+      <circle class="cls-8" cx="1236.57" cy="1352.3" r="4.85"/>
+      <circle class="cls-8" cx="1485.57" cy="921.02" r="4.85"/>
+      <circle class="cls-8" cx="1275.93" cy="1375.03" r="4.85"/>
+      <circle class="cls-8" cx="1524.93" cy="943.75" r="4.85"/>
+      <circle class="cls-8" cx="1400.47" cy="1159.41" r="4.85"/>
+      <circle class="cls-8" cx="1361.16" cy="1136.71" r="4.85"/>
+      <circle class="cls-8" cx="1321.84" cy="1114.01" r="4.85"/>
+      <circle class="cls-8" cx="1282.52" cy="1091.31" r="4.85"/>
+      <circle class="cls-8" cx="1255.6" cy="1430.87" r="4.85"/>
+      <circle class="cls-8" cx="1216.28" cy="1453.57" r="4.85"/>
+      <circle class="cls-8" cx="1176.97" cy="1476.27" r="4.85"/>
+      <circle class="cls-8" cx="1137.65" cy="1498.97" r="4.85"/>
+    </g>
+  </g>
+</svg>

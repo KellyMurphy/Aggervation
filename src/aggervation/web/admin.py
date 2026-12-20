@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
-from ..layout_data import PLAYERS, TRACK, VIEWBOX
+from ..boards import BOARDS
 from . import reports, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 
@@ -77,8 +77,11 @@ async def version():
 
 
 @admin_app.get("/api/layout")
-async def layout():
-    return {"viewbox": VIEWBOX, "track": TRACK, "players": PLAYERS}
+async def layout(seats: int = 4):
+    """Hole positions for the 4-player board, or with ?seats=6 the 6-player one."""
+    if seats not in BOARDS:
+        raise HTTPException(404, "No such board")
+    return BOARDS[seats].layout()
 
 
 @admin_app.get("/api/check", dependencies=[Depends(require_key)])

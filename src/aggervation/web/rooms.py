@@ -10,12 +10,14 @@ import random
 import re
 import secrets
 import time
+import traceback
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import ClassVar
 
 from .. import bot, hard_bot
-from ..game import PLAYER_ORDER, Game
+from ..boards import ALL_COLORS, BOARDS, board_for
+from ..game import Game
 from ..models import PEGS_PER_PLAYER
 from ..rules import SPLIT_RANK, SPLIT_TOTAL, IllegalMove, seven_used
 from ..versioning import Migration, upgrade
@@ -49,6 +51,7 @@ IDLE_AFTER = float(os.environ.get("AGGRAVATION_IDLE_MINUTES", "60")) * 60
 # again (see RoomManager.suspend). It's kept this long, then recorded as abandoned.
 KEEP_SAVED = float(os.environ.get("AGGRAVATION_SAVED_DAYS", "7")) * 24 * 3600
 REPORTS_PER_ROOM = 25  # bug reports one game may send (so nobody can fill the disk)
+FAILURE_WAIT_MAX = 60.0  # longest wait, in seconds, before trying again a game whose turn raised an error
 
 LOBBY, PLAYING, OVER = "lobby", "playing", "over"
 
@@ -103,7 +106,8 @@ class Room:
     host_token: str  # whoever made the game: always the host (see acting_host)
     members: dict[str, Member] = field(default_factory=dict)
     computers: set[str] = field(default_factory=set)  # seats played by the computer
-    partners: bool = True
+    seat_count: int = 4  # 4 or 6 players (see boards.py)
+    team_size: int = 2  # 1: everyone for themselves; 2: partners; 3: two teams of 3 (6 players)
     hard: bool = False  # computers play Hard Mode (hard_bot.py) instead of the default bot
     phase: str = LOBBY
     game: Game | None = None
@@ -112,6 +116,10 @@ class Room:
     review_until: float | None = None  # end of the pause after a hand, while everyone sees its cards
     just_dealt: bool = False  # the last change was a new hand being dealt (pages show it going round)
     reports_sent: int = 0
+    # A computer's turn that raised an error (see computer_failed). Not saved: a restart tries afresh.
+    failures: int = 0
+    retry_at: float = 0.0
+    failure_reported: bool = False
     favourites_given: set[str] = field(default_factory=set)  # NAME_SEATS names already seated
     shown_host: str | None = None  # who everyone was last told is host
     nobody_since: float | None = None  # when the last person left (None while anyone's here)
@@ -131,6 +139,15 @@ class Room:
     chat_times: dict[str, list[float]] = field(default_factory=dict)  # recent send times per person
 
     # --- Seats ---
+
+    @property
+    def order(self) -> tuple[str, ...]:
+        """The seats at this table, in turn order."""
+        return board_for(self.seat_count).order
+
+    @property
+    def partners(self) -> bool:
+        return self.team_size > 1
 
     def holder(self, color: str) -> Member | None:
         return next((m for m in self.members.values() if m.seat == color), None)
@@ -192,7 +209,7 @@ class Room:
             member = Member(token, clean_name(name))
             self.members[token] = member
             if self.phase == LOBBY:
-                free = next((c for c in PLAYER_ORDER if self.seat_kind(c) == "empty"), None)
+                free = next((c for c in self.order if self.seat_kind(c) == "empty"), None)
                 member.seat = free
                 self._favourite_seat(member, free)
         member.connected = True
@@ -205,7 +222,7 @@ class Room:
         """Put the first Kim (see NAME_SEATS) in their seat. Whoever was there takes the seat Kim got."""
         name = member.name.lower()
         for part, color in NAME_SEATS:
-            if part not in name or part in self.favourites_given:
+            if part not in name or part in self.favourites_given or color not in self.order:
                 continue
             self.favourites_given.add(part)
             if member.seat == color:
@@ -252,7 +269,7 @@ class Room:
         self._require_lobby()
         self._human_acted()
         member = self._member(token)
-        if color not in PLAYER_ORDER or self.seat_kind(color) != "empty":
+        if color not in self.order or self.seat_kind(color) != "empty":
             raise RoomError("That seat is taken")
         member.seat = color
         self._touch()
@@ -268,7 +285,7 @@ class Room:
         self._require_host(token)
         self._human_acted()
         self._require_lobby()
-        if color not in PLAYER_ORDER:
+        if color not in self.order:
             raise RoomError("No such seat")
         if on:
             holder = self.holder(color)
@@ -285,7 +302,35 @@ class Room:
         self._require_host(token)
         self._human_acted()
         self._require_lobby()
-        self.partners = bool(on)
+        self.team_size = 2 if on else 1
+        self._touch()
+
+    def set_teams(self, token: str, size) -> None:
+        """Host: team size. 1 is everyone for themselves; 3 is only for 6 players."""
+        self._require_host(token)
+        self._human_acted()
+        self._require_lobby()
+        if size not in board_for(self.seat_count).team_sizes:
+            raise RoomError("Those teams don't work at this table")
+        self.team_size = size
+        self._touch()
+
+    def set_seat_count(self, token: str, count) -> None:
+        """Host: play with 4 or 6. Going down to 4, anyone in a seat that goes moves to a free one
+        (or stands, if there isn't one) and computers in those seats leave."""
+        self._require_host(token)
+        self._human_acted()
+        self._require_lobby()
+        if count not in BOARDS:
+            raise RoomError("Play with 4 or 6")
+        self.seat_count = count
+        order = self.order
+        self.computers &= set(order)
+        for member in self.members.values():
+            if member.seat is not None and member.seat not in order:
+                member.seat = next((c for c in order if self.seat_kind(c) == "empty"), None)
+        if self.team_size not in board_for(count).team_sizes:
+            self.team_size = 2
         self._touch()
 
     def set_hard(self, token: str, on: bool) -> None:
@@ -305,10 +350,10 @@ class Room:
         self._require_host(token)
         self._human_acted()
         self._require_lobby()
-        for color in PLAYER_ORDER:
+        for color in self.order:
             if self.seat_kind(color) == "empty":
                 self.computers.add(color)
-        self.game = Game(partners=self.partners, rng=self.rng)
+        self.game = Game(seats=self.seat_count, team_size=self.team_size, rng=self.rng)
         self.game.hold_deal = True  # the next hand is dealt when the pause after a hand ends
         self._new_game_record()
         self.phase = PLAYING
@@ -396,6 +441,8 @@ class Room:
             "members": [{"token": m.token, "name": m.name, "seat": m.seat} for m in self.members.values()],
             "computers": sorted(self.computers),
             "partners": self.partners,
+            "seat_count": self.seat_count,
+            "team_size": self.team_size,
             "hard": self.hard,
             "phase": self.phase,
             "turn_seq": self.turn_seq,
@@ -427,14 +474,20 @@ class Room:
         if code != data["code"]:
             raise ValueError("Bad game code")
         room = cls(code=code, host_token=str(data["host_token"]))
+        # Saved before 6 players: 4 players, partners on or off.
+        room.seat_count = data.get("seat_count", 4)
+        if room.seat_count not in BOARDS:
+            raise ValueError("Bad number of seats")
+        room.team_size = data.get("team_size", 2 if data["partners"] else 1)
+        if room.team_size not in board_for(room.seat_count).team_sizes:
+            raise ValueError("Bad team size")
         for m in data["members"]:
             seat = m.get("seat")
-            if seat is not None and seat not in PLAYER_ORDER:
+            if seat is not None and seat not in room.order:
                 raise ValueError(f"Bad seat {seat!r}")
             room.members[str(m["token"])] = Member(str(m["token"]), clean_name(m["name"]), seat,
                                                    connected=False, disconnected_at=now)
-        room.computers = {c for c in data["computers"] if c in PLAYER_ORDER}
-        room.partners = bool(data["partners"])
+        room.computers = {c for c in data["computers"] if c in room.order}
         room.hard = bool(data.get("hard", False))  # saved before Hard Mode existed: the default bot
         if data["phase"] not in (LOBBY, PLAYING, OVER):
             raise ValueError("Bad phase")
@@ -490,6 +543,8 @@ class Room:
             "ended": _iso(now),
             "seconds": round(now - (self.started_at or now)),
             "partners": game.partners,
+            "players": game.seats,
+            "team_size": game.team_size,
             "hard": self.hard,
             "seats": seats,
             "humans": humans,
@@ -507,7 +562,7 @@ class Room:
 
     def seats_info(self) -> dict:
         info = {}
-        for c in PLAYER_ORDER:
+        for c in self.order:
             holder = self.holder(c)
             info[c] = {
                 "kind": self.seat_kind(c),
@@ -524,6 +579,8 @@ class Room:
             "code": self.code,
             "phase": self.phase,
             "partners": self.partners,
+            "players": self.seat_count,
+            "team_size": self.team_size,
             "hard": self.hard,
             "seats": self.seats_info(),
             "people": sum(1 for m in self.members.values() if m.connected),
@@ -560,26 +617,50 @@ class Room:
         if self.reports_sent >= REPORTS_PER_ROOM:
             raise RoomError("This game has sent all the reports it can - thanks!")
         self.reports_sent += 1
+        reporter = {"name": member.name, "seat": member.seat, "host": token == self.acting_host()}
+        return self._report(description, reporter, reports.clean_client(client))
+
+    def _report(self, description: str, reporter: dict, client: dict | None) -> dict:
         game = self.game
         return {
             "id": reports.new_report_id(self.code),
             "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "description": description,
             "code": self.code,
-            "reporter": {"name": member.name, "seat": member.seat, "host": token == self.acting_host()},
+            "reporter": reporter,
             "room": {
                 "phase": self.phase,
                 "partners": self.partners,
+                "players": self.seat_count,
+                "team_size": self.team_size,
                 "hard": self.hard,
                 "turn_seq": self.turn_seq,
                 "laid": self.laid,
                 "reviewing": self.reviewing(),
                 "seats": self.seats_info(),
             },
-            "client": reports.clean_client(client),
+            "client": client,
             # The admin portal replays a report from this.
             "game": game.to_state() if game else None,
         }
+
+    def computer_failed(self, error: str, now: float | None = None) -> dict | None:
+        """The server's loop hit an error running this game (usually a computer's turn).
+
+        The game waits a little longer after each failure (2s, 4s, 8s... up to a minute) instead of
+        failing four times a second. The first failure returns a bug report for the server to save,
+        so it shows up in the admin portal with the game as it was."""
+        now = time.monotonic() if now is None else now
+        self.failures += 1
+        self.retry_at = now + min(FAILURE_WAIT_MAX, 2 ** self.failures)
+        if self.failure_reported:
+            return None
+        self.failure_reported = True
+        try:
+            return self._report(f"Automatic report: the server hit an error.\n\n{error}"[:4000],
+                                {"name": "Server", "seat": None, "host": False}, None)
+        except Exception:  # a game too broken to describe: the log still has the error
+            return None
 
     # --- Playing ---
 
@@ -648,8 +729,9 @@ class Room:
         self.laid = card_idx
         self._touch()
 
-    def seven(self, token: str, card_idx: int, segments, turn_seq: int) -> dict:
+    def seven(self, token: str, card_idx: int, segments, turn_seq: int, as_rank=None) -> dict:
         """Choosing a 7 piece by piece: the board so far and what can happen next.
+        (``as_rank`` is "7" for a joker played as a 7.)
 
         Only for the player choosing; nothing changes until they play it.
         """
@@ -657,7 +739,8 @@ class Room:
         self._human_acted()
         game = self.game
         assert game is not None
-        if card.rank != SPLIT_RANK or game.skip_pending:
+        rank = as_rank if card.is_joker else card.rank
+        if rank != SPLIT_RANK or game.skip_pending:
             raise RoomError("That card isn't a 7")
         segs = parse_segments(segments)
         try:
@@ -686,12 +769,15 @@ class Room:
         }
 
     def play(self, token: str, card_idx: int, move_idx: int | None, turn_seq: int,
-             seven=None) -> None:
-        """Play a card: ``move_idx`` picks from its moves, or ``seven`` gives a 7's parts."""
+             seven=None, as_rank=None) -> None:
+        """Play a card: ``move_idx`` picks from its moves, or ``seven`` gives a 7's parts.
+        A joker is played as ``as_rank``."""
         card = self._my_card(token, card_idx, turn_seq)
         self._human_acted()
         game = self.game
         assert game is not None
+        if as_rank is not None and not isinstance(as_rank, str):
+            raise RoomError("Bad request")
         move = None
         if seven is not None:
             try:
@@ -699,12 +785,15 @@ class Room:
             except IllegalMove as e:
                 raise RoomError(str(e)) from e
         elif move_idx is not None:
-            moves = game.legal_moves(card)
+            try:
+                moves = game.legal_moves(card, as_rank)
+            except IllegalMove as e:
+                raise RoomError(str(e)) from e
             if not (0 <= move_idx < len(moves)):
                 raise RoomError("That move isn't allowed")
             move = moves[move_idx]
         try:
-            game.play_card(card, move)
+            game.play_card(card, move, as_rank)
         except IllegalMove as e:
             raise RoomError(str(e)) from e
         self._after_play()
@@ -736,7 +825,7 @@ class Room:
         if self.just_dealt:
             delay += DEAL_DELAY
         delay += FOLD_DELAY * len(self.game.last_folded)
-        if now - self.last_change < delay or self.reviewing(now):
+        if now - self.last_change < delay or self.reviewing(now) or now < self.retry_at:
             return False
         color = self._current_color()
         if color in self.computers:
@@ -749,12 +838,24 @@ class Room:
         return False
 
     def play_computer_turn(self) -> None:
-        """The computer plays the current turn (keeping to a card the player already laid)."""
+        """The computer plays the current turn (keeping to a card the player already laid).
+
+        If Hard Mode raises an error, the simple computer plays the turn instead, so a mistake in
+        hard_bot.py doesn't stop the game. Errors from the simple computer go to the server."""
         game = self.game
         assert game is not None
         laid = game.current_player.hand[self.laid] if self.laid is not None else None
-        choose = hard_bot.choose_play if self.hard else bot.choose_play
-        game.play_card(*choose(game, self.rng, laid))
+        if self.hard:
+            try:
+                game.play_card(*hard_bot.choose_play(game, self.rng, laid))
+            except Exception:
+                print(f"Game {self.code}: Hard Mode failed; the simple computer plays this turn\n"
+                      + traceback.format_exc(), flush=True)
+                game.play_card(*bot.choose_play(game, self.rng, laid))
+        else:
+            game.play_card(*bot.choose_play(game, self.rng, laid))
+        self.failures = 0
+        self.retry_at = 0.0
         self._after_play()
 
     # --- What each person sees ---
@@ -763,7 +864,7 @@ class Room:
         me = self.members.get(token)
         host = self.acting_host()
         seats = {}
-        for color in PLAYER_ORDER:
+        for color in self.order:
             holder = self.holder(color)
             seats[color] = {
                 "kind": self.seat_kind(color),
@@ -776,6 +877,8 @@ class Room:
             "code": self.code,
             "phase": self.phase,
             "partners": self.partners,
+            "seat_count": self.seat_count,
+            "team_size": self.team_size,
             "hard": self.hard,
             "seats": seats,
             "you": {
@@ -805,7 +908,9 @@ class Room:
                 "folded": p.color in game.folded,
                 "all_home": p.has_won(),
                 "partner": partner.color if partner else None,
+                "team": [t.color for t in game.teammates(p)],
                 "control": game.controlled_color(p),
+                "controls": game.controlled_colors(p),
             }
         view = {
             "turn_seq": self.turn_seq,
@@ -814,6 +919,7 @@ class Room:
             "dealer": game.dealer.color,
             "current": current.color,
             "control": game.controlled_color(),
+            "controls": game.controlled_colors(),
             "skip_pending": game.skip_pending,
             "skip_by": game.skip_by if game.skip_pending else None,  # who jacked the current player
             "jacked": game.last_jacked,  # the last play was a jacked player laying a card
@@ -826,6 +932,7 @@ class Room:
             "pegs": pegs_json(game.players),
             "hand": [],
             "moves": None,
+            "joker": None,
             "playable": None,
             "blocked_by": None,
             "laid": {"color": current.color, "index": self.laid, "card": card_json(laid)} if laid else None,
@@ -843,12 +950,19 @@ class Room:
             view["hand"] = [card_json(c) for c in seat_player.hand]
             if me.seat == current.color and self.phase == PLAYING and not game.skip_pending:
                 # A 7's moves aren't listed: the page asks for them a piece at a time (see seven()).
+                own = current.color
                 view["moves"] = [
-                    [] if card.rank == SPLIT_RANK else [move_json(m) for m in game.legal_moves(card)]
+                    [] if card.rank == SPLIT_RANK or card.is_joker
+                    else [move_json(m, own) for m in game.legal_moves(card)]
                     for card in current.hand
                 ]
+                # A joker's moves, for each card it could be played as (a 7's, again, aren't listed).
+                ranks = game.joker_ranks() if any(c.is_joker for c in current.hand) else []
+                joker = {r: [] if r == SPLIT_RANK else [move_json(m, own) for m in game.legal_moves(
+                    next(c for c in current.hand if c.is_joker), r)] for r in ranks}
+                view["joker"] = [joker if c.is_joker else None for c in current.hand]
                 view["playable"] = [
-                    game.can_play(card) if card.rank == SPLIT_RANK else bool(moves)
+                    game.can_play(card) if card.rank == SPLIT_RANK or card.is_joker else bool(moves)
                     for card, moves in zip(current.hand, view["moves"])
                 ]
                 # For a card that can't move: whose blocking peg(s) are in the way, if that's why.
@@ -867,7 +981,7 @@ def _saved_chat(lines) -> list[dict]:
             out.append({
                 "id": int(line["id"]),
                 "name": clean_name(str(line["name"])),
-                "color": color if color in PLAYER_ORDER else None,
+                "color": color if color in ALL_COLORS else None,
                 "text": str(line["text"])[:CHAT_MAX],
                 "at": float(line["at"]),
             })
@@ -884,9 +998,12 @@ def card_json(card) -> dict:
     return {"rank": card.rank, "suit": card.suit, "label": card.label}
 
 
-def move_json(move) -> dict:
+def move_json(move, own: str) -> dict:
+    """``own``: the player's colour; ``color`` says whose pegs ``peg`` is (a teammate's, once
+    the player's own are all home)."""
     return {
         "kind": move.kind.value,
+        "color": move.color or own,
         "peg": move.peg,
         "target": list(move.target) if move.target else None,
     }
@@ -915,7 +1032,7 @@ def parse_segments(raw) -> tuple[tuple[str, int, int], ...]:
         if (
             not isinstance(item, list)
             or len(item) != 3
-            or item[0] not in PLAYER_ORDER
+            or item[0] not in ALL_COLORS
             or not all(isinstance(x, int) and not isinstance(x, bool) for x in item[1:])
             or not (0 <= item[1] < PEGS_PER_PLAYER)
             or item[2] < 1
@@ -1050,7 +1167,7 @@ class RoomManager:
                 "players": [
                     {"color": c, "name": "Computer" if c in computers else seats.get(c),
                      "home": home.get(c, 0)}
-                    for c in PLAYER_ORDER if c in computers or c in seats
+                    for c in ALL_COLORS if c in computers or c in seats
                 ],
             })
         out.sort(key=lambda g: g["saved_at"], reverse=True)

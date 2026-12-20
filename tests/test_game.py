@@ -181,7 +181,7 @@ def test_peg_at_finds_pegs_by_zone():
     assert game.peg_at(PegPos.track(5)) is None
     red.pegs[1].pos = PegPos.track(5)
     assert game.peg_at(PegPos.track(5)) is red.pegs[1]
-    assert game.peg_at(PegPos.track(5 + 96)) is red.pegs[1]  # wraps around
+    assert game.peg_at(PegPos.track(5 + 96, 96)) is red.pegs[1]  # wraps around
 
 
 def test_without_partners_one_player_home_wins():

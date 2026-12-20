@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aggervation.cards import Card
-from aggervation.game import Game
+from aggervation.game import PLAYER_ORDER, Game
 from aggervation.models import PegPos
 from aggervation.rules import position_after
 from aggervation.web import rooms as rooms_mod
@@ -337,13 +337,13 @@ def finished_room() -> Room:
 
 def test_play_again_starts_a_new_game_with_the_same_seats():
     room = finished_room()
-    seats = {c: room.seat_kind(c) for c in rooms_mod.PLAYER_ORDER}
+    seats = {c: room.seat_kind(c) for c in PLAYER_ORDER}
     old = room.game
     with pytest.raises(RoomError):
         room.play_again("a")  # only the host
     room.play_again("host")
     assert room.phase == PLAYING and room.game is not old and not room.game.winners()
-    assert {c: room.seat_kind(c) for c in rooms_mod.PLAYER_ORDER} == seats
+    assert {c: room.seat_kind(c) for c in PLAYER_ORDER} == seats
     with pytest.raises(RoomError):
         room.play_again("host")  # not while it's being played
 
@@ -476,7 +476,7 @@ def test_playing_keeps_the_game():
     mgr = RoomManager()
     room = mgr.create("host", "Kelly")
     room.join("host", "Kelly")
-    room.computers.update(c for c in rooms_mod.PLAYER_ORDER if c != room.members["host"].seat)
+    room.computers.update(c for c in PLAYER_ORDER if c != room.members["host"].seat)
     room.start("host")
     room.end_review(now=10**12)
     room.last_human -= rooms_mod.IDLE_AFTER - 5  # nearly an hour since anyone did anything
@@ -501,7 +501,7 @@ def test_computers_wait_while_nobody_is_here():
     room = started_room()
     for m in list(room.members.values()):
         room.leave(m.token)
-    room.computers.update(rooms_mod.PLAYER_ORDER)
+    room.computers.update(PLAYER_ORDER)
     assert not room.computer_should_play(now=room.last_change + 3600)
 
 
@@ -541,7 +541,7 @@ def test_timed_out_game_is_saved_not_recorded():
     [offer] = mgr.saved_for("a")
     seat = room.members["a"].seat
     assert offer["code"] == room.code and offer["seat"] == seat
-    assert {p["color"] for p in offer["players"]} == set(rooms_mod.PLAYER_ORDER)  # the rest are computers
+    assert {p["color"] for p in offer["players"]} == set(PLAYER_ORDER)  # the rest are computers
     assert set(offer) == {"code", "saved_at", "why", "seat", "players"}  # no one's token
     assert all(set(p) == {"color", "name", "home"} for p in offer["players"])
     assert mgr.saved_for("stranger") == []
@@ -594,7 +594,7 @@ def test_waiting_room_and_computer_only_games_are_not_saved():
 
     bots = mgr.create("host", "Kelly")
     bots.join("host", "Kelly")
-    bots.computers.update(rooms_mod.PLAYER_ORDER)
+    bots.computers.update(PLAYER_ORDER)
     bots.members["host"].seat = None
     bots.start("host")
     bots.leave("host")
@@ -1146,3 +1146,82 @@ def test_second_tab_takes_over_and_tells_the_first(client):
 def test_chat_keeps_emoji():
     room = make_room()
     assert room.say("host", "nice one 👍🎉 ✌️", now=0)["text"] == "nice one 👍🎉 ✌️"
+
+
+# --- Errors in a computer's turn ---
+
+def computer_turn_room():
+    room = started_room(humans=("host",))
+    while room.game.current_player.color == "RED":
+        play_first_legal(room)
+    room.just_dealt = False
+    return room
+
+
+def test_hard_mode_error_falls_back_to_the_simple_computer(monkeypatch):
+    room = computer_turn_room()
+    room.hard = True
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("hard bot bug")
+
+    monkeypatch.setattr(rooms_mod.hard_bot, "choose_play", broken)
+    seq = room.turn_seq
+    room.play_computer_turn()
+    assert room.turn_seq == seq + 1
+
+
+def test_failing_game_waits_longer_each_time_and_reports_once(monkeypatch):
+    room = computer_turn_room()
+    now = room.last_change + rooms_mod.BOT_DELAY
+    assert room.computer_should_play(now=now)
+    report = room.computer_failed("Traceback: boom", now=now)
+    assert report["reporter"]["name"] == "Server" and "boom" in report["description"]
+    assert report["game"] is not None
+    assert not room.computer_should_play(now=now + 1)  # waits 2s
+    assert room.computer_should_play(now=now + 2)
+    assert room.computer_failed("again", now=now + 2) is None  # reported once
+    assert not room.computer_should_play(now=now + 5)  # then 4s
+    for _ in range(10):
+        room.computer_failed("again", now=now)
+    assert room.retry_at == now + rooms_mod.FAILURE_WAIT_MAX
+    # A turn that works clears it.
+    room.play_computer_turn()
+    assert room.failures == 0 and room.retry_at == 0.0
+
+
+def test_one_broken_game_does_not_stop_the_loop(monkeypatch, tmp_path):
+    import asyncio
+
+    from aggervation.web import server
+
+    monkeypatch.setenv("AGGRAVATION_REPORTS_DIR", str(tmp_path))
+    monkeypatch.setattr(server, "TICK", 0.0)
+    broken, good = computer_turn_room(), computer_turn_room()
+    broken.code, good.code = "BROK-ENNN", "GOOD-GAME"
+    monkeypatch.setattr(manager, "rooms", {broken.code: broken, good.code: good})
+    monkeypatch.setattr(manager, "cleanup", lambda: [])
+    for room in (broken, good):
+        room.last_change -= 1000
+    real = Room.play_computer_turn
+
+    def play(self):
+        if self is broken:
+            raise RuntimeError("boom")
+        real(self)
+
+    monkeypatch.setattr(Room, "play_computer_turn", play)
+    seq = good.turn_seq
+
+    async def run():
+        task = asyncio.create_task(server.computer_turns())
+        for _ in range(20):
+            await asyncio.sleep(0.01)
+            if good.turn_seq > seq and broken.failures:
+                break
+        task.cancel()
+
+    asyncio.run(run())
+    assert good.turn_seq > seq
+    assert broken.failures == 1
+    assert len(list(tmp_path.glob("*.json"))) == 1
