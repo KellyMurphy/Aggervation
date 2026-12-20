@@ -97,8 +97,15 @@
       </div>
       <p class="hint">Send the code (or link) to your friends. Up to 4 players; empty seats are played by the computer.</p>
       <div id="seats" class="seats"></div>
-      <label id="partners-row" class="check">
-        <input type="checkbox" id="partners"> Partners: Red &amp; Blue vs Green &amp; Yellow
+      <label id="players-row" class="check">
+        Players:
+        <select id="players-count">
+          <option value="4">4 players</option>
+          <option value="6">6 players (with jokers)</option>
+        </select>
+      </label>
+      <label id="teams-row" class="check">
+        Teams: <select id="teams"></select>
       </label>
       <label id="hard-row" class="check">
         <input type="checkbox" id="hard"> Hard Mode: the computer plays like an experienced player
@@ -128,8 +135,12 @@
       <div id="board-area">
         <div id="seat-top" class="seat-area horiz"></div>
         <div id="seat-left" class="seat-area vert"></div>
+        <div id="seat-top-left" class="seat-area vert hidden"></div>
+        <div id="seat-bottom-left" class="seat-area vert hidden"></div>
         <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg></div>
         <div id="seat-right" class="seat-area vert"></div>
+        <div id="seat-top-right" class="seat-area vert hidden"></div>
+        <div id="seat-bottom-right" class="seat-area vert hidden"></div>
         <div id="seat-bottom" class="seat-area horiz"></div>
       </div>
       <aside id="side">
@@ -144,6 +155,7 @@
         </svg>
         <div id="turn" class="turn"></div>
         <div id="prompt" class="prompt"></div>
+        <div id="joker-choice" class="joker-choice hidden"></div>
         <p id="table-error" class="error" role="alert"></p>
         <div id="over" class="over hidden">
           <h2 id="winner"></h2>
@@ -241,6 +253,15 @@
       <ul>
         <li>Once all 4 of your pegs are home, every card you play moves your <b>partner's</b> pegs. A 7 that brings your last peg home can finish on your partner's pegs.</li>
         <li><b>With partners</b>, a team wins when all 8 of its pegs are home. <b>Without</b>, the first player with all 4 home wins.</li>
+      </ul>
+      <h3>Six players</h3>
+      <ul>
+        <li>The same rules on a six-sided board: Red, Green, Orange, Blue, Yellow and Purple.</li>
+        <li>The deck has both <b>jokers</b>. A joker is wild: play it as any card, A to K. Played as a J, it skips the next player. If you're skipped, laying a joker passes the skip on, like a jack.</li>
+        <li>Each deal is two hands: 5 cards each, then 4.</li>
+        <li>Teams: everyone for themselves, <b>3 teams of 2</b> (players opposite each other), or <b>2 teams of 3</b> (every other seat).</li>
+        <li>Once all your pegs are home, each card can move <b>any</b> unfinished teammate's pegs: you pick whose. A 7 that brings your last peg home can finish on one teammate's pegs.</li>
+        <li>A team wins when all its pegs are home (12 for a team of 3).</li>
       </ul>
     </div>
   </dialog>

@@ -24,7 +24,7 @@ def place(game: Game, color: str, num: int, travelled: int):
 
 def test_bot_brings_a_peg_out():
     game = setup("A")
-    card, move = choose_play(game)
+    card, move, _ = choose_play(game)
     assert move.kind is MoveKind.ENTER
 
 
@@ -32,14 +32,14 @@ def test_bot_prefers_sending_an_opponent_back():
     game = setup("5", "4")
     place(game, "RED", 0, 10)
     place(game, "GREEN", 0, 86)  # hole 14, four ahead of Red
-    card, move = choose_play(game)
+    card, move, _ = choose_play(game)
     assert card.rank == "4"
 
 
 def test_bot_lays_a_jack_when_skipped():
     game = setup("A", "J", "7")
     game.skip_pending = True
-    card, move = choose_play(game)
+    card, move, _ = choose_play(game)
     assert card.rank == "J" and move is None
 
 
@@ -60,7 +60,7 @@ def test_bot_does_not_knock_back_its_partner():
     blue = place(game, "BLUE", 0, 64)  # Blue starts at 48: hole 16, where a 5 would land
     assert blue.pos.index == 16
     place(game, "RED", 1, 40)
-    card, move = choose_play(game)
+    card, move, _ = choose_play(game)
     assert not (card.rank == "5" and move.peg == 0)
 
 
@@ -69,6 +69,6 @@ def test_bot_helps_partner_once_home():
     for n in range(4):
         place(game, "RED", n, 94 - n)
     blue = place(game, "BLUE", 0, 10)
-    card, move = choose_play(game)
+    card, move, _ = choose_play(game)
     game.play_card(card, move)
     assert blue.travelled == 22

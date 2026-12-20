@@ -27,7 +27,6 @@ from __future__ import annotations
 import random
 from math import comb
 
-from .bot import SKIP_PREFERENCE
 from .cards import RANKS, Card
 from .game import JACK, Game
 from .models import HOME_LEN, PEGS_PER_PLAYER, Player, PegPos, Zone
@@ -47,7 +46,7 @@ from .rules import (
     position_after,
     travelled_at,
 )
-from .layout_data import PLAYERS
+from .bot import JOKER_COST, Play, card_options, skip_card
 
 OUT_OF_BASE = 10  # value of just being on the board
 HOME_BONUS = 25  # a peg in home is safe for good
@@ -82,6 +81,7 @@ class CardOdds:
     def __init__(self, game: Game, me: Player):
         seen = [str(c) for c in me.hand] + [str(c) for c in game.discard]
         self.unseen = {r: 4 for r in RANKS}
+        self.unseen["JOKER"] = 2 if game.board.jokers else 0
         for c in seen:
             rank = c[:-1]
             if self.unseen.get(rank, 0) > 0:
@@ -93,7 +93,7 @@ class CardOdds:
         h = self.hand_size.get(color, 0)
         if h == 0 or not ranks:
             return 0.0
-        k = sum(self.unseen[r] for r in ranks)
+        k = sum(self.unseen[r] for r in ranks) + self.unseen["JOKER"]  # a joker can be anything
         if k <= 0:
             return 0.0
         h = min(h, self.total)
@@ -102,11 +102,13 @@ class CardOdds:
 
 # --- Scoring a board ---
 
-def peg_value(peg, last_out: bool) -> float:
+def peg_value(peg, last_out: bool, entry: int = 90) -> float:
+    """``entry``: steps from start to the home entry on this board (90 with 4 players)."""
     if peg.pos.zone is Zone.BASE:
         return 0.0
     steps = peg.travelled
-    extra = max(0, min(steps, 90) - NEAR_HOME_FROM) * NEAR_HOME_EXTRA
+    near_from = NEAR_HOME_FROM + entry - 90
+    extra = max(0, min(steps, entry) - near_from) * NEAR_HOME_EXTRA
     if last_out:
         extra *= LAST_PEG_EXTRA
     value = OUT_OF_BASE + steps + extra
@@ -126,7 +128,8 @@ def home_shortfall(player: Player) -> int:
 
 def player_value(player: Player) -> float:
     out = [p for p in player.pegs if p.pos.zone is not Zone.HOME]
-    total = sum(peg_value(p, last_out=len(out) == 1 and p is out[0]) for p in player.pegs)
+    entry = home_entry_steps(player.color, player.board)
+    total = sum(peg_value(p, len(out) == 1 and p is out[0], entry) for p in player.pegs)
     return total - HOME_SHORT * home_shortfall(player)
 
 
@@ -135,23 +138,25 @@ def _hit_chance(players: list[Player], target, opponents: list[Player], odds: Ca
     if target.blocking:
         return 0.0
     hole = target.pos.index
+    board = players[0].board
     safe = 1.0
     for opp in opponents:
         ranks: set[str] = set()
+        start = board.start_index(opp.color)
         for peg in opp.pegs:
             if peg.pos.zone is not Zone.TRACK:
                 continue
             # Forward onto it: how far ahead of this peg is the target (along this peg's way)?
-            ahead = travelled_at(opp.color, hole) - peg.travelled
-            if 0 < ahead <= 13 and peg.travelled + ahead <= home_entry_steps(opp.color):
-                if position_after(opp.color, peg.travelled + ahead) == target.pos:
+            ahead = travelled_at(opp.color, hole, board) - peg.travelled
+            if 0 < ahead <= 13 and peg.travelled + ahead <= home_entry_steps(opp.color, board):
+                if position_after(opp.color, peg.travelled + ahead, board) == target.pos:
                     ranks |= FORWARD_HITS.get(ahead, set())
             # Backwards onto it with a 6.
-            back = PegPos.track(PLAYERS[opp.color]["start_index"] + peg.travelled - BACKWARD_STEPS)
+            back = PegPos.track(start + peg.travelled - BACKWARD_STEPS, board.track_len)
             if back == target.pos:
                 ranks.add("6")
         # Out of base onto their start, while it sits there.
-        if hole == PLAYERS[opp.color]["start_index"] and any(p.pos.zone is Zone.BASE for p in opp.pegs):
+        if hole == start and any(p.pos.zone is Zone.BASE for p in opp.pegs):
             ranks |= ENTER_RANKS
         safe *= 1 - odds.any_of(opp.color, ranks)
     return 1 - safe
@@ -169,12 +174,13 @@ def evaluate(players: list[Player], team: set[str], odds: CardOdds | None = None
             if pl.color not in team:
                 continue
             out = [p for p in pl.pegs if p.pos.zone is not Zone.HOME]
+            entry = home_entry_steps(pl.color, pl.board)
             for peg in pl.pegs:
                 if peg.pos.zone is Zone.TRACK:
                     chance = _hit_chance(players, peg, opponents, odds)
                     if chance:
-                        score -= DANGER_WEIGHT * chance * peg_value(peg, len(out) == 1)
-    if partners and len(team) == 2:
+                        score -= DANGER_WEIGHT * chance * peg_value(peg, len(out) == 1, entry)
+    if partners and len(team) >= 2:
         score += _parking(players, team)
     return score
 
@@ -183,34 +189,42 @@ def _parking(players: list[Player], team: set[str]) -> float:
     """A bonus for a peg waiting just before a partner's home entry, while that partner still
     has a peg on the board well short of home (it could swap onto the spot with a 10)."""
     bonus = 0.0
+    board = players[0].board
     for pl in players:
         if pl.color not in team:
             continue
-        partner = next(p for p in players if p.color in team and p.color != pl.color)
-        if not any(p.pos.zone is Zone.TRACK and p.travelled < NEAR_HOME_FROM for p in partner.pegs):
-            continue
-        entry = home_entry_steps(partner.color)
-        for peg in pl.pegs:
-            if peg.pos.zone is Zone.TRACK and entry - travelled_at(partner.color, peg.pos.index) in PARK_SPOTS:
-                bonus += PARK_BONUS
-                break
+        for partner in (p for p in players if p.color in team and p.color != pl.color):
+            entry = home_entry_steps(partner.color, board)
+            near_from = NEAR_HOME_FROM + entry - 90
+            if not any(p.pos.zone is Zone.TRACK and p.travelled < near_from for p in partner.pegs):
+                continue
+            for peg in pl.pegs:
+                if (peg.pos.zone is Zone.TRACK
+                        and entry - travelled_at(partner.color, peg.pos.index, board) in PARK_SPOTS):
+                    bonus += PARK_BONUS
+                    break
     return bonus
 
 
 # --- The rest of the hand ---
 
-def _control(players: list[Player], color: str, partner: str | None) -> tuple[str, str | None]:
-    """Whose pegs ``color`` moves on this board, and the partner a 7 may finish on."""
-    me = next(p for p in players if p.color == color)
-    if partner and me.has_won():
-        return partner, None
-    return color, partner
+def _control(players: list[Player], color: str, mates: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
+    """Whose pegs ``color`` moves on this board, and the teammates a 7 may finish on.
+    With several teammates left to help, this looks at the first one only."""
+    by_color = {p.color: p for p in players}
+    unfinished = tuple(c for c in mates if not by_color[c].has_won())
+    if unfinished and by_color[color].has_won():
+        return unfinished[0], ()
+    return color, unfinished
 
 
-def _next_turn_moves(players: list[Player], control: str, finish_on: str | None, card: Card) -> list[Move]:
+def _next_turn_moves(players: list[Player], control: str, finish_on, card: Card) -> list[Move]:
     """The plays a card left in hand could make next turn. A 7 is judged by moving one peg all 7:
     every way of splitting it would be too slow to try for every play (a hand of 7s with three
-    pegs out has over a hundred), and one peg's 7 is a fair guide to what it's worth."""
+    pegs out has over a hundred), and one peg's 7 is a fair guide to what it's worth.
+    A joker is judged as whichever card would do the most."""
+    if card.is_joker:
+        return [m for r in RANKS for m in _next_turn_moves(players, control, finish_on, Card(r, "S"))]
     if card.rank != SPLIT_RANK:
         return legal_moves(players, control, card, finish_on)
     moves = []
@@ -226,11 +240,12 @@ def _next_turn_moves(players: list[Player], control: str, finish_on: str | None,
     return moves
 
 
-def hand_potential(players: list[Player], color: str, partner: str | None, team: set[str],
+def hand_potential(players: list[Player], color: str, mates: tuple[str, ...], team: set[str],
                    cards: list[Card], base: float) -> float:
     """What the cards left could add next turn: for each, the best gain one play of it gives
     (ignoring what others do meanwhile). Nothing left to play scores nothing."""
-    control, finish_on = _control(players, color, partner)
+    control, finish_on = _control(players, color, mates)
+    partner = mates or None
     total = 0.0
     seen: set[str] = set()
     for card in cards:
@@ -248,63 +263,66 @@ def hand_potential(players: list[Player], color: str, partner: str | None, team:
 
 # --- Choosing a play ---
 
-def score_play(game: Game, odds: CardOdds, card: Card, move: Move) -> float:
+def score_play(game: Game, odds: CardOdds, card: Card, move: Move, as_rank: str | None = None) -> float:
     player = game.current_player
     team = {p.color for p in game.team(player)}
-    partner = game.partner_of(player)
-    control = game.controlled_color(player)
+    mates = tuple(p.color for p in game.teammates(player))
     trial = copy_pegs(game.players)
-    apply_move(trial, control, move)
-    score = evaluate(trial, team, odds, partners=partner is not None)
-    if card.rank == JACK:
+    apply_move(trial, player.color, move)
+    score = evaluate(trial, team, odds, partners=bool(mates))
+    if (as_rank if card.is_joker else card.rank) == JACK:
         score += JACK_SKIP
+    if card.is_joker:
+        score -= JOKER_COST
     rest = list(player.hand)
     rest.remove(card)
     if rest:
-        plain = evaluate(trial, team, partners=partner is not None)
-        score += HAND_WEIGHT * hand_potential(
-            trial, player.color, partner.color if partner else None, team, rest, plain)
+        plain = evaluate(trial, team, partners=bool(mates))
+        score += HAND_WEIGHT * hand_potential(trial, player.color, mates, team, rest, plain)
     return score
 
 
 def choose_skip_card(player: Player) -> Card:
     """Skipped by a jack: lay the card you'll miss least (a jack passes the skip on)."""
-    return min(player.hand, key=lambda c: SKIP_PREFERENCE.index(c.rank))
+    return skip_card(player)[0]
 
 
-def choose_play(
-    game: Game, rng: random.Random | None = None, card: Card | None = None
-) -> tuple[Card, Move | None]:
-    """The card (and move) the current player should play. Same shape as bot.choose_play.
+def choose_play(game: Game, rng: random.Random | None = None, card: Card | None = None) -> Play:
+    """The card, move and (for a joker) rank the current player should play. Same shape as
+    bot.choose_play.
 
     ``card`` is one already laid down (card laid is card played): only its moves are considered.
     """
     rng = rng or random.Random()
     player = game.current_player
     if game.skip_pending:
-        return (card if card is not None else choose_skip_card(player)), None
+        if card is not None:
+            return card, None, "J" if card.is_joker else None
+        return skip_card(player)
 
     odds = CardOdds(game, player)
-    control = game.controlled_color(player)
-    best: list[tuple[Card, Move]] = []
+    best: list[Play] = []
     best_score = float("-inf")
     # Cards of the same rank play the same, and different ways to split a 7 often end the same:
     # score each board once. (Two 7s and three pegs out would otherwise mean minutes per play.)
-    options = [card] if card is not None else list({c.rank: c for c in reversed(player.hand)}.values())
-    for option in options:
+    hand = list({str(c) if c.is_joker else c.rank: c for c in reversed(player.hand)}.values())
+    options = card_options(player.hand, card) if card is not None else card_options(hand)
+    if card is None:  # both jokers play the same, too
+        options = list({("J*" if c.is_joker else c.rank, r): (c, r) for c, r in options}.values())
+    for option, as_rank in options:
         boards = set()
-        for move in game.legal_moves(option):
+        for move in game.legal_moves(option, as_rank):
             trial = copy_pegs(game.players)
-            apply_move(trial, control, move)
+            apply_move(trial, player.color, move)
             board = tuple((p.pos, p.blocking) for pl in trial for p in pl.pegs)
             if board in boards:
                 continue
             boards.add(board)
-            score = score_play(game, odds, option, move)
+            score = score_play(game, odds, option, move, as_rank)
             if score > best_score + 1e-9:
-                best, best_score = [(option, move)], score
+                best, best_score = [(option, move, as_rank)], score
             elif abs(score - best_score) <= 1e-9:
-                best.append((option, move))
+                best.append((option, move, as_rank))
     if not best:
         raise RuntimeError(f"{player.color} has no legal play (should have folded)")
     return rng.choice(best)

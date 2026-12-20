@@ -502,7 +502,7 @@ def test_play_partners_pegs_once_yours_are_home():
     blue = place(game, "BLUE", 0, 10)
     (c,) = give(game, "5")
     assert game.controlled_color() == "BLUE"
-    assert game.legal_moves(c) == [fwd(0, 5)]
+    assert game.legal_moves(c) == [Move(MoveKind.FORWARD, peg=0, steps=5, color="BLUE")]
     game.play_card(c, fwd(0, 5))
     assert blue.travelled == 15
     assert "(for BLUE)" in game.last_action

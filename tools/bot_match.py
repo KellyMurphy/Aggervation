@@ -8,6 +8,7 @@ Run from the project root:
     uv run python tools/bot_match.py -n 1000 --seed 7
     uv run python tools/bot_match.py --no-partners    # hard in Red & Blue's seats, easy in the others
     uv run python tools/bot_match.py --easy-vs-easy   # a check: should come out near 50%
+    uv run python tools/bot_match.py --six            # 6 players, two teams of 3 (with jokers)
 """
 
 from __future__ import annotations
@@ -23,30 +24,34 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from aggervation import bot, hard_bot  # noqa: E402
-from aggervation.game import PLAYER_ORDER, Game  # noqa: E402
+from aggervation.boards import board_for  # noqa: E402
+from aggervation.game import Game  # noqa: E402
 
 MAX_PLAYS = 5000  # a game that runs this long is stuck: count it as a draw
 
 
-def play_game(args: tuple[int, int, bool, bool]) -> dict:
+def play_game(args: tuple[int, int, bool, bool, int]) -> dict:
     """One game. Returns which side won, and how long each side took to choose."""
-    seed, number, partners, easy_vs_easy = args
+    seed, number, partners, easy_vs_easy, seats = args
     rng = random.Random(seed * 100_003 + number)
-    # Even games: hard in Red & Blue's seats. Odd games: Green & Yellow's.
-    hard_seats = set(PLAYER_ORDER[number % 2::2])
-    game = Game(rng=rng, partners=partners)
+    # Even games: hard in every other seat from Red. Odd games: from Green. With partners these
+    # are teams (Red & Blue, or with six players Red, Orange & Yellow).
+    order = board_for(seats).order
+    hard_seats = set(order[number % 2::2])
+    team_size = (seats // 2 if partners else 1)
+    game = Game(rng=rng, seats=seats, team_size=team_size)
     timing = {"hard": [0.0, 0, 0.0], "easy": [0.0, 0, 0.0]}  # total seconds, plays, slowest play
     plays = 0
     while not game.winner() and plays < MAX_PLAYS:
         side = "hard" if game.current_player.color in hard_seats else "easy"
         choose = bot.choose_play if easy_vs_easy or side == "easy" else hard_bot.choose_play
         t = time.perf_counter()
-        card, move = choose(game, rng)
+        card, move, as_rank = choose(game, rng)
         took = time.perf_counter() - t
         timing[side][0] += took
         timing[side][1] += 1
         timing[side][2] = max(timing[side][2], took)
-        game.play_card(card, move)
+        game.play_card(card, move, as_rank)
         plays += 1
     winners = {p.color for p in game.winners()}
     winner = None if not winners else ("hard" if winners <= hard_seats else "easy")
@@ -59,10 +64,12 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--no-partners", action="store_true")
     ap.add_argument("--easy-vs-easy", action="store_true", help="both sides use the default bot")
+    ap.add_argument("--six", action="store_true", help="6 players (teams of 3)")
     ap.add_argument("-j", "--jobs", type=int, default=None, help="processes (default: all CPUs)")
     a = ap.parse_args()
 
-    jobs = [(a.seed, i, not a.no_partners, a.easy_vs_easy) for i in range(a.games)]
+    seats = 6 if a.six else 4
+    jobs = [(a.seed, i, not a.no_partners, a.easy_vs_easy, seats) for i in range(a.games)]
     started = time.perf_counter()
     with Pool(a.jobs) as pool:
         results = pool.map(play_game, jobs, chunksize=4)
@@ -75,7 +82,8 @@ def main() -> None:
     rate = hard / decided if decided else 0.0
     margin = 1.96 * math.sqrt(rate * (1 - rate) / decided) if decided else 0.0
     label = "Easy (as hard side)" if a.easy_vs_easy else "Hard"
-    print(f"{len(results)} games ({'partners' if not a.no_partners else 'no partners'}), {elapsed:.0f}s")
+    teams = "partners" if not a.no_partners else "no partners"
+    print(f"{len(results)} {seats}-player games ({teams}), {elapsed:.0f}s")
     print(f"{label} won {hard}, Easy won {easy}" + (f", {draws} stuck" if draws else ""))
     print(f"{label} win rate: {rate:.1%} ± {margin:.1%} (95%)")
     for side in ("hard", "easy"):

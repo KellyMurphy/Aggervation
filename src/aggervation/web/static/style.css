@@ -78,6 +78,15 @@ h2 { margin: 0; }
 #seat-left { grid-area: left; }
 #seat-right { grid-area: right; }
 #seat-bottom { grid-area: bottom; }
+/* Six players: two down each side of the board, one above and one below. */
+#board-area.six {
+  grid-template-rows: auto 1fr 1fr auto;
+  grid-template-areas: ". top ." "tl board tr" "bl board br" ". bottom .";
+}
+#seat-top-left { grid-area: tl; }
+#seat-top-right { grid-area: tr; }
+#seat-bottom-left { grid-area: bl; }
+#seat-bottom-right { grid-area: br; }
 /* Above the seats, so if anything ever overlaps the board it can't block tapping a peg. */
 #board-wrap { position: relative; z-index: 1; grid-area: board; width: 100%; max-width: calc(100vh - 16em); min-width: 260px; margin: 0 auto; }
 #board { width: 100%; height: auto; display: block; }
@@ -116,6 +125,13 @@ h2 { margin: 0; }
   display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 0.08s;
 }
 .playing-card.red-suit { color: #c8141e; }
+.playing-card.joker { font-size: 0.85em; letter-spacing: -0.02em; }
+.playing-card.small.joker { font-size: 0.6em; }
+/* Picking what a joker plays as. */
+.joker-choice { display: flex; flex-wrap: wrap; gap: 0.3em; align-items: center; }
+.joker-choice span { margin-right: 0.3em; }
+.joker-choice button { min-width: 2.4em; padding: 0.3em 0.5em; }
+.joker-choice button.chosen { outline: 2px solid var(--me, #fff); }
 .playing-card.selected { transform: translateY(-8px); border: 3px solid var(--me, #fff); }
 .playing-card.playable:hover { transform: translateY(-5px); }
 .playing-card.dim { opacity: 0.55; }
@@ -195,6 +211,21 @@ h2 { margin: 0; }
   #seat-right .hand .playing-card + .playing-card { margin-left: -20px; } /* face down: nothing to read */
   .seat-label { font-size: 0.75em; overflow-wrap: normal; line-height: 1.15; }
   #seat-bottom .seat-cards { gap: 0.5em; }
+  /* Six players: three across above the board, two below it, then you. */
+  #board-area.six {
+    grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: none;
+    grid-template-areas: "tl tl top top tr tr" "board board board board board board"
+      "bl bl bl br br br" "bottom bottom bottom bottom bottom bottom";
+  }
+  .six .seat-area:not(#seat-bottom) { width: auto; min-width: 0; justify-self: stretch; align-self: stretch; padding: 0.25em 0.3em; }
+  .six .seat-area:not(#seat-bottom) .seat-cards { flex-direction: column; align-items: center; gap: 0.25em; }
+  .six .seat-area:not(#seat-bottom) .hand, .six .seat-area:not(#seat-bottom) .played {
+    flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0; min-height: 0; min-width: 0;
+  }
+  .six .seat-area:not(#seat-bottom) .played { min-height: 48px; padding: 2px; }
+  .six .seat-area:not(#seat-bottom) .playing-card.small { width: 32px; height: 46px; font-size: 0.85em; margin-top: 0 !important; }
+  .six .seat-area:not(#seat-bottom) .playing-card + .playing-card { margin-left: -14px; }
+  .six .seat-area:not(#seat-bottom) .hand .playing-card + .playing-card { margin-left: -20px; }
 }
 
 /* A blocking peg's gate: a bar across the track on each side of its start spot */

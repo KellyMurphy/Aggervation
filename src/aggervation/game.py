@@ -5,9 +5,11 @@ No pygame here, so it can be tested without a window.
 
 from __future__ import annotations
 
+import dataclasses
 import random
 
-from .cards import Card, Deck
+from .boards import BOARD_4, Board, board_for
+from .cards import RANKS, Card, Deck, parse_card
 from .models import (  # noqa: F401  (re-exported for callers)
     HOME_LEN,
     PEGS_PER_PLAYER,
@@ -18,7 +20,6 @@ from .models import (  # noqa: F401  (re-exported for callers)
     Player,
     Zone,
 )
-from .layout_data import PLAYERS
 from .versioning import Migration, upgrade
 from .rules import (
     SPLIT_RANK,
@@ -36,9 +37,16 @@ from .rules import (
     seven_preview,
 )
 
-# "4 Player - One 5 card hand & two 4 card hands per deal" (4 x 13 = 52 cards).
-HAND_SIZES = (5, 4, 4)
+# The 4-player deal (see boards.py for both boards').
+HAND_SIZES = BOARD_4.hand_sizes
 JACK = "J"
+
+
+def _migrate_state_1(data: dict) -> dict:
+    """Version 1 was 4-player only, with partners on or off."""
+    data["seats"] = 4
+    data["team_size"] = 2 if data.pop("partners") else 1
+    return data
 
 
 class Game:
@@ -47,15 +55,22 @@ class Game:
         colors: list[str] | None = None,
         rng: random.Random | None = None,
         partners: bool = True,
+        seats: int = 4,
+        team_size: int | None = None,
     ):
-        colors = colors or PLAYER_ORDER
-        if len(colors) != 4:
-            raise ValueError("Only the 4-player deal is defined so far")
+        self.board: Board = board_for(seats)
+        colors = colors or list(self.board.order)
+        if list(colors) != list(self.board.order):
+            raise ValueError("Players must be " + ", ".join(self.board.order))
         self.rng = rng or random.Random()
-        # Partners sit opposite each other: Red & Blue, Green & Yellow.
-        self.partners = partners
+        # Teammates are spaced evenly round the table: with teams of 2 they sit opposite
+        # each other (Red & Blue, ...); with teams of 3, every other seat.
+        self.team_size = team_size if team_size is not None else (2 if partners else 1)
+        if self.team_size not in self.board.team_sizes:
+            raise ValueError(f"Teams of {self.team_size} don't work with {seats} players")
         self.players = [
-            Player(c, [Peg(c, n, PegPos.base(n)) for n in range(PEGS_PER_PLAYER)]) for c in colors
+            Player(c, [Peg(c, n, PegPos.base(n)) for n in range(PEGS_PER_PLAYER)], board=self.board)
+            for c in colors
         ]
         self.discard: list[Card] = []
         self.dealer_idx = 0
@@ -117,33 +132,86 @@ class Game:
     def last_action(self) -> str:
         return self.log[-1] if self.log else ""
 
-    def partner_of(self, player: Player) -> Player | None:
-        if not self.partners:
-            return None
+    @property
+    def partners(self) -> bool:
+        """Whether players are in teams."""
+        return self.team_size > 1
+
+    @property
+    def seats(self) -> int:
+        return self.board.seats
+
+    def teammates(self, player: Player) -> list[Player]:
+        """``player``'s teammates (not ``player``), in turn order after them."""
+        n = len(self.players)
+        gap = n // self.team_size
         idx = self.players.index(player)
-        return self.players[(idx + 2) % len(self.players)]
+        return [self.players[(idx + k * gap) % n] for k in range(1, self.team_size)]
+
+    def partner_of(self, player: Player) -> Player | None:
+        """The first teammate after ``player`` (the only one, with teams of 2)."""
+        mates = self.teammates(player)
+        return mates[0] if mates else None
 
     def team(self, player: Player) -> list[Player]:
-        partner = self.partner_of(player)
-        return [player, partner] if partner else [player]
+        return [player, *self.teammates(player)]
+
+    def controlled_colors(self, player: Player | None = None) -> list[str]:
+        """Whose pegs ``player`` may move: their own, or once all theirs are home, any
+        teammate's who isn't finished (they pick one with each card)."""
+        player = player or self.current_player
+        if not player.has_won():
+            return [player.color]
+        return [t.color for t in self.teammates(player) if not t.has_won()] or [player.color]
 
     def controlled_color(self, player: Player | None = None) -> str:
-        """Whose pegs ``player`` moves: their own, or their partner's once all theirs are home."""
-        player = player or self.current_player
-        partner = self.partner_of(player)
-        if partner and player.has_won():
-            return partner.color
-        return player.color
+        """Whose pegs ``player`` moves (the first choice, with several teammates to help)."""
+        return self.controlled_colors(player)[0]
 
-    def _move_args(self, player: Player) -> tuple[str, str | None]:
-        """(color whose pegs move, partner a 7 may finish on) for ``player``."""
-        control = self.controlled_color(player)
-        partner = self.partner_of(player)
-        finish_on = partner.color if partner and control == player.color else None
-        return control, finish_on
+    def finish_on(self, player: Player) -> tuple[str, ...]:
+        """The teammates a 7 bringing ``player``'s last peg home may go on to."""
+        if player.has_won():
+            return ()
+        return tuple(t.color for t in self.teammates(player) if not t.has_won())
+
+    def _moves_for(self, player: Player, card: Card) -> list[Move]:
+        """Every legal move with ``card`` (already a plain card, not a joker) for ``player``."""
+        moves = []
+        finish_on = self.finish_on(player)
+        for control in self.controlled_colors(player):
+            found = legal_moves(self.players, control, card, finish_on)
+            if control != player.color:
+                found = [dataclasses.replace(m, color=control) for m in found]
+            moves += found
+        return moves
+
+    def _has_move(self, player: Player, cards: list[Card]) -> bool:
+        plain = [c for c in cards if not c.is_joker]
+        if any(c.is_joker for c in cards):
+            plain += [Card(r, "S") for r in RANKS]
+        finish_on = self.finish_on(player)
+        return any(has_legal_move(self.players, control, plain, finish_on)
+                   for control in self.controlled_colors(player))
+
+    @staticmethod
+    def played_as(card: Card, as_rank: str | None) -> Card:
+        """The card the rules see: a joker stands for ``as_rank``; any other card for itself."""
+        if card.is_joker:
+            if as_rank not in RANKS:
+                raise IllegalMove("Choose what card the joker is")
+            return Card(as_rank, "S")
+        if as_rank not in (None, card.rank):
+            raise IllegalMove(f"{card.label} can only be played as itself")
+        return card
+
+    def joker_ranks(self) -> list[str]:
+        """The ranks the current player could play a joker as right now."""
+        if self.skip_pending:
+            return []
+        return [r for r in RANKS if self._has_move(self.current_player, [Card(r, "S")])]
 
     def winners(self) -> list[Player]:
-        """The winning player, or both partners once all 8 of their pegs are home."""
+        """The winning player, or a whole team once all of its pegs are home."""
         for player in self.players:
             team = self.team(player)
             if all(p.has_won() for p in team):
@@ -157,31 +225,33 @@ class Game:
     def winner_names(self) -> str:
         return " & ".join(p.color for p in self.winners())
 
-    def legal_moves(self, card: Card) -> list[Move]:
-        """Moves the current player could make with ``card`` (none while skipped by a jack)."""
+    def legal_moves(self, card: Card, as_rank: str | None = None) -> list[Move]:
+        """Moves the current player could make with ``card`` (none while skipped by a jack).
+        A joker needs ``as_rank``: the card it's played as."""
         if self.skip_pending:
             return []
-        control, finish_on = self._move_args(self.current_player)
-        return legal_moves(self.players, control, card, finish_on)
+        return self._moves_for(self.current_player, self.played_as(card, as_rank))
 
     def can_play(self, card: Card) -> bool:
         """Can the current player move with ``card``? (Cheaper than listing every move.)"""
         if self.skip_pending:
             return False
-        control, finish_on = self._move_args(self.current_player)
-        return has_legal_move(self.players, control, [card], finish_on)
+        return self._has_move(self.current_player, [card])
 
-    def blocked_by(self, card: Card) -> list[str]:
+    def blocked_by(self, card: Card, as_rank: str | None = None) -> list[str]:
         """If ``card`` can't move only because blocking pegs are in the way: whose they are."""
-        if self.skip_pending or self.can_play(card):
+        if self.skip_pending:
             return []
-        control, finish_on = self._move_args(self.current_player)
+        cards = [self.played_as(card, as_rank)] if as_rank or not card.is_joker else [card]
+        player = self.current_player
+        if self._has_move(player, cards):
+            return []
         blockers = [p for pl in self.players for p in pl.pegs if p.blocking]
         found = []
         for peg in blockers:
             peg.blocking = False  # would the card work if this one weren't blocking?
             try:
-                if has_legal_move(self.players, control, [card], finish_on):
+                if self._has_move(player, cards):
                     found.append(peg.color)
             finally:
                 peg.blocking = True
@@ -189,38 +259,57 @@ class Game:
             for peg in blockers:
                 peg.blocking = False
             try:
-                if has_legal_move(self.players, control, [card], finish_on):
+                if self._has_move(player, cards):
                     found = [p.color for p in blockers]
             finally:
                 for peg in blockers:
                     peg.blocking = True
-        return sorted(set(found), key=PLAYER_ORDER.index)
+        return sorted(set(found), key=self.board.order.index)
 
-    # A 7 is chosen one piece at a time (see rules.seven_choices).
+    # A 7 is chosen one piece at a time (see rules.seven_choices). With several teammates to
+    # help, the first part chosen says whose pegs this 7 moves.
+    def _seven_args(self, segments) -> tuple[str, tuple[str, ...]]:
+        player = self.current_player
+        controls = self.controlled_colors(player)
+        control = controls[0]
+        if len(controls) > 1 and segments:
+            control = segments[0][0]
+            if control not in controls:
+                raise IllegalMove("You can't move those pegs")
+        return control, self.finish_on(player)
+
     def seven_choices(self, segments) -> list[SevenChoice]:
-        control, finish_on = self._move_args(self.current_player)
+        segments = tuple(tuple(s) for s in segments)
+        controls = self.controlled_colors()
+        if len(controls) > 1 and not segments:
+            finish_on = self.finish_on(self.current_player)
+            return [c for control in controls
+                    for c in seven_choices(self.players, control, finish_on, segments)]
+        control, finish_on = self._seven_args(segments)
         return seven_choices(self.players, control, finish_on, segments)
 
     def seven_preview(self, segments):
-        control, finish_on = self._move_args(self.current_player)
+        control, finish_on = self._seven_args(segments)
         return seven_preview(self.players, control, finish_on, segments)
 
     def seven_move(self, segments) -> Move:
-        control, finish_on = self._move_args(self.current_player)
-        return seven_move(control, finish_on, segments)
+        control, finish_on = self._seven_args(segments)
+        move = seven_move(control, finish_on, segments)
+        return dataclasses.replace(move, color=control) if control != self.current_player.color else move
 
     # --- Saving and restoring (for troubleshooting) ---
 
-    STATE_VERSION = 1
+    STATE_VERSION = 2
     # When the saved shape changes: bump STATE_VERSION and add {old_version: step} here, where the
     # step turns version-N data into version N + 1 (see versioning.py). Old saves then still load.
-    STATE_MIGRATIONS: dict[int, Migration] = {}
+    STATE_MIGRATIONS: dict[int, Migration] = {1: _migrate_state_1}
 
     def to_state(self) -> dict:
         """Everything needed to rebuild this game exactly, as plain JSON-able data."""
         return {
             "version": self.STATE_VERSION,
-            "partners": self.partners,
+            "seats": self.board.seats,
+            "team_size": self.team_size,
             "players": [
                 {
                     "color": p.color,
@@ -265,22 +354,23 @@ class Game:
         data = upgrade(data, cls.STATE_VERSION, cls.STATE_MIGRATIONS, "game state")
         game = cls.__new__(cls)
         game.rng = rng or random.Random()
-        game.partners = bool(data["partners"])
+        board = game.board = board_for(data["seats"])
+        order = list(board.order)
+        game.team_size = data["team_size"]
+        if game.team_size not in board.team_sizes:
+            raise ValueError(f"Bad team size {game.team_size!r}")
         colors = [p["color"] for p in data["players"]]
-        if colors != PLAYER_ORDER:
-            raise ValueError("Players must be " + ", ".join(PLAYER_ORDER))
-
-        def card(text) -> Card:
-            if not isinstance(text, str) or len(text) < 2:
-                raise ValueError(f"Bad card {text!r}")
-            return Card(text[:-1], text[-1])
+        if colors != order:
+            raise ValueError("Players must be " + ", ".join(order))
+        card = parse_card
 
         def num(value, lo: int, hi: int) -> int:
             if not isinstance(value, int) or isinstance(value, bool) or not lo <= value < hi:
                 raise ValueError(f"Bad number {value!r}")
             return value
 
-        limits = {Zone.BASE: PEGS_PER_PLAYER, Zone.TRACK: TRACK_LEN, Zone.HOME: HOME_LEN}
+        size = board.track_len
+        limits = {Zone.BASE: PEGS_PER_PLAYER, Zone.TRACK: size, Zone.HOME: HOME_LEN}
         game.players = []
         for pdata in data["players"]:
             color = pdata["color"]
@@ -290,30 +380,30 @@ class Game:
             for n, g in enumerate(pdata["pegs"]):
                 zone = Zone(g["zone"])
                 pos = PegPos(zone, num(g["index"], 0, limits[zone]))
-                pegs.append(Peg(color, n, pos, num(g["travelled"], -TRACK_LEN, 2 * TRACK_LEN),
+                pegs.append(Peg(color, n, pos, num(g["travelled"], -size, 2 * size),
                                 bool(g["blocking"])))
-            game.players.append(Player(color, pegs, [card(c) for c in pdata["hand"]]))
+            game.players.append(Player(color, pegs, [card(c) for c in pdata["hand"]], board=board))
 
-        game.deck = Deck(game.rng)
+        game.deck = Deck(game.rng, jokers=board.jokers)
         game.deck.cards = [card(c) for c in data["deck"]]
         game.discard = [card(c) for c in data["discard"]]
-        game.dealer_idx = num(data["dealer_idx"], 0, 4)
-        game.current_idx = num(data["current_idx"], 0, 4)
+        game.dealer_idx = num(data["dealer_idx"], 0, board.seats)
+        game.current_idx = num(data["current_idx"], 0, board.seats)
         game.deal_number = num(data["deal_number"], 0, 10**9)
-        game.hand_number = num(data["hand_number"], 0, len(HAND_SIZES))
+        game.hand_number = num(data["hand_number"], 0, len(board.hand_sizes))
         game.skip_pending = bool(data["skip_pending"])
-        game.skip_by = data.get("skip_by") if data.get("skip_by") in PLAYER_ORDER else None
+        game.skip_by = data.get("skip_by") if data.get("skip_by") in order else None
         game.skip_jack = str(data["skip_jack"]) if data.get("skip_jack") else None
         game.last_jacked = None
         game.last_folded = []
         game.hold_deal = False
         game.deal_pending = bool(data.get("deal_pending", False))  # older copies didn't have it
-        game.folded = {c for c in data["folded"] if c in PLAYER_ORDER}
+        game.folded = {c for c in data["folded"] if c in order}
         played = data.get("played") or {}  # older copies didn't have it
-        game.played = {c: [card(x) for x in played.get(c, [])] for c in PLAYER_ORDER}
+        game.played = {c: [card(x) for x in played.get(c, [])] for c in order}
         game.previous_hand = None
         game.last_moved = {(c, num(n, 0, PEGS_PER_PLAYER)) for c, n in data["last_moved"]
-                           if c in PLAYER_ORDER}
+                           if c in order}
         game.log = [str(line) for line in data["log"]]
         game.last_paths = []
         history = data.get("history") or []  # older copies didn't have it
@@ -330,7 +420,7 @@ class Game:
         return (idx + 1) % len(self.players)
 
     def _start_deal(self) -> None:
-        self.deck = Deck(self.rng)
+        self.deck = Deck(self.rng, jokers=self.board.jokers)
         self.discard.clear()
         self.deal_number += 1
         self.hand_number = 0
@@ -343,7 +433,7 @@ class Game:
         # Card effects end with the hand: a jack laid last doesn't skip anyone in the next one.
         self.skip_pending = False
         self.skip_by = self.skip_jack = None
-        size = HAND_SIZES[self.hand_number]
+        size = self.board.hand_sizes[self.hand_number]
         first = self._left_of(self.dealer_idx)
         for _ in range(size):
             for offset in range(len(self.players)):
@@ -360,12 +450,15 @@ class Game:
 
     # --- Turns ---
 
-    def play_card(self, card: Card, move: Move | None = None) -> None:
+    def play_card(self, card: Card, move: Move | None = None, as_rank: str | None = None) -> None:
         """The current player plays ``card`` with ``move``.
 
         Normally a move is required. The exception is a player skipped by a
         jack, who plays a card without moving (``move=None``). Players who
         can't move at all fold automatically when their turn comes.
+
+        A joker is played as ``as_rank``. A skipped player may lay one as a
+        jack (``as_rank="J"``) to pass the skip on.
         """
         if self.winner():
             raise IllegalMove("The game is over")
@@ -375,27 +468,42 @@ class Game:
         if card not in player.hand:
             raise IllegalMove(f"{player.color} does not hold {card}")
 
+        label = card.label
+        if card.is_joker and as_rank:
+            label = f"Joker (as {as_rank})"
         if self.skip_pending:
             if move is not None:
                 raise IllegalMove("A jack was played: play a card without moving")
+            laid = self.played_as(card, as_rank) if card.is_joker and as_rank else card
             # Laying another jack passes the skip along; anything else ends it.
             self.last_jacked = {"color": player.color, "by": self.skip_by, "jack": self.skip_jack,
                                 "laid": str(card)}
-            self.skip_pending = card.rank == JACK
+            self.skip_pending = laid.rank == JACK
             self.last_moved = set()
             self.last_paths = []
-            self.log.append(f"{player.color} was skipped and laid {card.label}")
+            self.log.append(f"{player.color} was skipped and laid {label}")
             event = {"event": "skipped", "color": player.color, "card": str(card),
                      "by": self.last_jacked["by"], "jack": self.last_jacked["jack"]}
+            if card.is_joker and as_rank:
+                event["as"] = as_rank
         else:
-            control, finish_on = self._move_args(player)
-            moves = legal_moves(self.players, control, card, finish_on)
-            if not moves:
-                raise IllegalMove(f"{card.label} can't move; play a different card")
+            effective = self.played_as(card, as_rank)
             if move is None:
-                raise IllegalMove(f"Choose how to move with {card.label}")
+                if not self._moves_for(player, effective):
+                    raise IllegalMove(f"{label} can't move; play a different card")
+                raise IllegalMove(f"Choose how to move with {label}")
+            controls = self.controlled_colors(player)
+            if move.color is None and controls != [player.color] and len(controls) == 1:
+                move = dataclasses.replace(move, color=controls[0])  # only one teammate to help
+            control = move.color or player.color
+            if control not in controls:
+                raise IllegalMove("You can't move those pegs")
+            finish_on = self.finish_on(player)
+            moves = self._moves_for(player, effective)
+            if not moves:
+                raise IllegalMove(f"{label} can't move; play a different card")
             # A 7 chosen piece by piece may move a peg more than once, so it's checked directly.
-            seven_ok = card.rank == SPLIT_RANK and is_legal_seven(self.players, control, finish_on, move)
+            seven_ok = effective.rank == SPLIT_RANK and is_legal_seven(self.players, control, finish_on, move)
             if move not in moves and not seven_ok:
                 raise IllegalMove("That move isn't allowed")
             before = self._positions()
@@ -404,14 +512,15 @@ class Game:
             after = self._positions()
             self.last_moved = {k for k in before if before[k] != after[k]}
             self.last_paths = self._peg_paths(routes, before, after)
-            action = f"{player.color} {card.label}: {move.describe()}"
+            card_label = label
+            action = f"{player.color} {card_label}: {move.describe()}"
             if control != player.color:
-                action = f"{player.color} {card.label} (for {control}): {move.describe()}"
+                action = f"{player.color} {card_label} (for {control}): {move.describe()}"
             sent = self._sent_to_base(before, player.color)
             if sent:
                 action += f", sent {' & '.join(sent)} back to base"
             self.log.append(action)
-            self.skip_pending = card.rank == JACK
+            self.skip_pending = effective.rank == JACK
             event = {
                 "event": "play",
                 "color": player.color,
@@ -427,6 +536,8 @@ class Game:
                 "text": action,
                 "pegs": self.peg_snapshot(),
             }
+            if card.is_joker:
+                event["as"] = as_rank
             self.last_jacked = None
 
         # A jack (played, or laid while skipped) skips the next player.
@@ -462,22 +573,23 @@ class Game:
 
         def along(color: str, num: int, travelled: int, steps: int) -> list[PegPos]:
             """The holes a peg passes going forward (or back, if ``steps`` < 0) along its own way round."""
-            start = PLAYERS[color]["start_index"]
+            start = board.start_index(color)
             holes = []
             for k in range(1, abs(steps) + 1):
                 t = travelled + (k if steps > 0 else -k)
-                holes.append(position_after(color, t) or PegPos.track(start + t))
+                holes.append(position_after(color, t, board) or PegPos.track(start + t, size))
             return holes
 
+        board, size = self.board, self.board.track_len
         mover = (control, move.peg)
         if move.kind is MoveKind.ENTER:
-            return [[(mover, [PegPos.track(PLAYERS[control]["start_index"])])]]
+            return [[(mover, [PegPos.track(board.start_index(control), size)])]]
         if move.kind is MoveKind.FORWARD:
             return [[(mover, along(control, move.peg, pegs[mover].travelled, move.steps))]]
         if move.kind is MoveKind.BACKWARD:
-            start = PLAYERS[control]["start_index"]
+            start = board.start_index(control)
             t = pegs[mover].travelled
-            return [[(mover, [PegPos.track(start + t - k) for k in range(1, move.steps + 1)])]]
+            return [[(mover, [PegPos.track(start + t - k, size) for k in range(1, move.steps + 1)])]]
         if move.kind is MoveKind.SWAP:
             return [[(mover, [pegs[move.target].pos]), (move.target, [pegs[mover].pos])]]
         steps = []
@@ -568,7 +680,7 @@ class Game:
         """The next hand, or a fresh deal with the next dealer."""
         self.deal_pending = False
         self.hand_number += 1
-        if self.hand_number < len(HAND_SIZES):
+        if self.hand_number < len(self.board.hand_sizes):
             self._deal_hand()
         else:
             self.dealer_idx = self._left_of(self.dealer_idx)
@@ -578,8 +690,7 @@ class Game:
         """A player whose cards can't move folds the rest of this hand."""
         while not self.skip_pending and not self.deal_pending:
             player = self.current_player
-            control, finish_on = self._move_args(player)
-            if has_legal_move(self.players, control, player.hand, finish_on):
+            if self._has_move(player, player.hand):
                 return
             self.log.append(f"{player.color} can't play and folds ({len(player.hand)} cards)")
             self.history.append({"event": "fold", "color": player.color, "cards": [str(c) for c in player.hand]})

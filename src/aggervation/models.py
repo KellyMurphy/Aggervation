@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
+from .boards import BOARD_4, Board
 from .cards import Card
-from .layout_data import PLAYERS, TRACK
 
-# Turn order follows the direction of play (clockwise on the board).
-PLAYER_ORDER = ["RED", "GREEN", "BLUE", "YELLOW"]
+# The 4-player board's turn order and track length. Code that may run on either board
+# reads them from the player's ``board`` instead.
+PLAYER_ORDER = list(BOARD_4.order)
 PEGS_PER_PLAYER = 4
-TRACK_LEN = len(TRACK)
+TRACK_LEN = BOARD_4.track_len
 HOME_LEN = 4
 
 
@@ -33,8 +34,15 @@ class PegPos:
         return PegPos(Zone.BASE, slot)
 
     @staticmethod
-    def track(hole: int) -> PegPos:
-        return PegPos(Zone.TRACK, hole % TRACK_LEN)
+    def track(hole: int, track_len: int | None = None) -> PegPos:
+        """A track hole. Pass the board's ``track_len`` to wrap past the last hole. There's no
+        4-player default: wrapping by 96 on the 6-player board once sent Yellow's pegs (start 96)
+        out onto Red's start."""
+        if track_len is not None:
+            hole %= track_len
+        elif hole < 0:
+            raise ValueError(f"Track hole {hole} needs a track length to wrap")
+        return PegPos(Zone.TRACK, hole)
 
     @staticmethod
     def home(slot: int) -> PegPos:
@@ -46,7 +54,8 @@ class Peg:
     color: str
     number: int  # 0-3, identifies the peg within its player
     pos: PegPos
-    # Steps forward from this player's start hole (90 = the home entry hole).
+    # Steps forward from this player's start hole (the home entry hole is 6 before the
+    # start: 90 on the 4-player board, 138 on the 6-player one).
     # Holes between the home entry and the start count as negative: a peg
     # there is just behind its start and must go round.
     travelled: int = 0
@@ -60,14 +69,15 @@ class Player:
     color: str
     pegs: list[Peg]
     hand: list[Card] = field(default_factory=list)
+    board: Board = BOARD_4
 
     @property
     def start_index(self) -> int:
-        return PLAYERS[self.color]["start_index"]
+        return self.board.players[self.color]["start_index"]
 
     @property
     def home_entry_index(self) -> int:
-        return PLAYERS[self.color]["home_entry_index"]
+        return self.board.players[self.color]["home_entry_index"]
 
     def pegs_in(self, zone: Zone) -> list[Peg]:
         return [p for p in self.pegs if p.pos.zone is zone]

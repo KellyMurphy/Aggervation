@@ -2,8 +2,10 @@
 // report's game from the first deal. Both use the same viewer: the game's history (every hand
 // dealt, every card played, every fold, with a snapshot of the pegs) is turned into "frames".
 
-const COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
-const HEX = { RED: "#ed1c24", GREEN: "#009d48", BLUE: "#034ea2", YELLOW: "#ffd400" };
+// Every colour on either board, and the seats of the game being viewed (set by useBoard).
+const ALL_COLORS = ["RED", "GREEN", "ORANGE", "BLUE", "YELLOW", "PURPLE"];
+let COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
+const HEX = { RED: "#ed1c24", GREEN: "#009d48", ORANGE: "#f7941d", BLUE: "#034ea2", YELLOW: "#ffd400", PURPLE: "#7f3f98" };
 const SUIT = { S: "♠", H: "♥", D: "♦", C: "♣" };
 const ZONE = { b: "base", t: "track", h: "home" };
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -32,6 +34,16 @@ function el(tag, cls, text) {
 
 let adminKey = sessionStorage.aggAdminKey || "";
 let layout = null;
+const layouts = {}; // both boards, by number of players
+
+// Show the 4- or 6-player board (the board is redrawn the next time it's needed).
+function useBoard(seats) {
+  const next = layouts[seats] || layouts[4];
+  if (next === layout) return;
+  layout = next;
+  COLORS = layout.order;
+  gPegs = null;
+}
 let refreshTimer = null;
 let statuses = ["Reported", "Reviewed+Bug", "Reviewed-Closed"]; // replaced by the server's list
 let closedStatuses = ["Reviewed-Closed"];
@@ -138,7 +150,7 @@ function ago(seconds) {
 
 function playersCell(seats) {
   const td = el("td");
-  for (const c of COLORS) {
+  for (const c of Object.keys(seats)) {
     const s = seats[c];
     const who = el("div", "who" + (s.kind === "human" && !s.connected ? " away" : ""));
     const dot = el("span", "dot");
@@ -247,7 +259,7 @@ function renderHistory() {
   for (const g of shown) {
     const tr = el("tr");
     tr.appendChild(el("td", "", when(g.ended)));
-    tr.appendChild(playersCell(Object.fromEntries(COLORS.map((c) => [c, { ...g.seats[c], connected: true }]))));
+    tr.appendChild(playersCell(Object.fromEntries(Object.keys(g.seats).map((c) => [c, { ...g.seats[c], connected: true }]))));
     tr.appendChild(el("td", "", outcomeText(g))).style.whiteSpace = "pre-line";
     tr.appendChild(el("td", "", String(g.plays)));
     tr.appendChild(el("td", "", duration(g.seconds)));
@@ -304,7 +316,7 @@ function renderStats(st) {
       [["Default", "easy"], ["Hard Mode", "hard"]].map(([name, k]) =>
         [name, st.levels[k].finished, st.levels[k].finished ? `${st.levels[k].humans_won} of ${st.levels[k].finished}` : null])));
   }
-  box.appendChild(statsTable(["Colour", "Wins"], COLORS.map((c) => [title(c), st.wins_by_color[c] || 0])));
+  box.appendChild(statsTable(["Colour", "Wins"], ALL_COLORS.map((c) => [title(c), st.wins_by_color[c] || 0])));
   if (st.players.length) {
     box.appendChild(statsTable(["Player (by name)", "Games", "To the end", "Wins"],
       st.players.map((p) => [p.name, p.games, p.finished, p.wins])));
@@ -443,6 +455,10 @@ function startViewer(mode) {
 
 function setGame(game, keepPlace) {
   view.game = game;
+  if (game) {
+    useBoard(game.seats || 4); // saved before 6 players: always 4
+    buildBoard();
+  }
   const atEnd = view.idx >= view.frames.length - 1;
   const { frames, anySnapshot } = game ? buildFrames(game) : { frames: [], anySnapshot: true };
   const grew = frames.length !== view.frames.length;
@@ -773,7 +789,8 @@ function drawPegs(pegs, moved) {
 // ---------- Start ----------
 
 (async function init() {
-  layout = await (await fetch("/api/layout")).json();
+  for (const n of [4, 6]) layouts[n] = await (await fetch(`/api/layout?seats=${n}`)).json();
+  useBoard(4);
   if (!adminKey) return signOut();
   try { await api("/api/check"); } catch { return; }
   await loadStatuses();

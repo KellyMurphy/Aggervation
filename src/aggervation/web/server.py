@@ -12,12 +12,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import traceback
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
-from ..layout_data import PLAYERS, TRACK, VIEWBOX
+from ..boards import BOARDS
 from . import reports, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 from .rooms import RoomError, RoomManager, clean_name
@@ -123,30 +124,58 @@ async def save_games(everything: bool = False) -> None:
 
 async def computer_turns() -> None:
     """Background loop: let computers (and stand-ins for disconnected players) take their turns,
-    and save games to disk every few seconds."""
+    and save games to disk every few seconds.
+
+    An error in one game must not stop the loop, or computers stop playing in every game on the
+    server. So each game's turn is guarded (see room_failed), and so is the rest of each tick."""
     loop = asyncio.get_running_loop()
     next_save = loop.time() + SAVE_EVERY
     while True:
         await asyncio.sleep(TICK)
-        if loop.time() >= next_save:
-            next_save = loop.time() + SAVE_EVERY
-            await save_games()
-        for code, room in list(manager.rooms.items()):
-            if room.end_review():  # the pause after a hand is over: show everyone the new one
-                await broadcast(code)
-            if room.host_changed():  # the host has been away a long while (or is back)
-                await broadcast(code)
-            if room.computer_should_play():
-                room.play_computer_turn()
-                await broadcast(code)
-        # Games everyone left, or nobody has played in for an hour (saved if partway through).
-        removed = manager.cleanup()
-        for code in removed:
-            print(f"{manager.why_ended(code)}; removed", flush=True)
-            await drop_room(code)
-        if removed:
-            await save_games()  # their records go to the history folder, saved games to saved/
-            await asyncio.to_thread(store.remove_active, removed)
+        try:
+            if loop.time() >= next_save:
+                next_save = loop.time() + SAVE_EVERY
+                await save_games()
+            for code, room in list(manager.rooms.items()):
+                try:
+                    await room_tick(code, room)
+                except Exception:
+                    await room_failed(code, room)
+            # Games everyone left, or nobody has played in for an hour (saved if partway through).
+            removed = manager.cleanup()
+            for code in removed:
+                print(f"{manager.why_ended(code)}; removed", flush=True)
+                await drop_room(code)
+            if removed:
+                await save_games()  # their records go to the history folder, saved games to saved/
+                await asyncio.to_thread(store.remove_active, removed)
+        except Exception:
+            print("Error in the computer-turns loop (it carries on):\n" + traceback.format_exc(),
+                  flush=True)
+
+
+async def room_tick(code: str, room) -> None:
+    if room.end_review():  # the pause after a hand is over: show everyone the new one
+        await broadcast(code)
+    if room.host_changed():  # the host has been away a long while (or is back)
+        await broadcast(code)
+    if room.computer_should_play():
+        room.play_computer_turn()
+        await broadcast(code)
+
+
+async def room_failed(code: str, room) -> None:
+    """Log a game's error, make it wait before trying again, and save a bug report the first time."""
+    error = traceback.format_exc()
+    print(f"Game {code}: error in a computer's turn (tries again in a while):\n{error}", flush=True)
+    report = room.computer_failed(error)
+    if report:
+        try:
+            await asyncio.to_thread(reports.save_report, report)
+        except OSError as e:
+            print(f"Couldn't save the report: {e}", flush=True)
+    with contextlib.suppress(Exception):
+        await broadcast(code)  # whatever did change before the error
 
 
 def ended_message(code: str, unknown: str = "That game has ended") -> dict:
@@ -221,8 +250,11 @@ async def version():
 
 
 @app.get("/api/layout")
-async def layout():
-    return {"viewbox": VIEWBOX, "track": TRACK, "players": PLAYERS}
+async def layout(seats: int = 4):
+    """Hole positions for the 4-player board, or with ?seats=6 the 6-player one."""
+    if seats not in BOARDS:
+        raise HTTPException(404, "No such board")
+    return BOARDS[seats].layout()
 
 
 @app.post("/api/rooms")
@@ -294,7 +326,8 @@ async def play(ws: WebSocket, code: str, token: str, name: str = ""):
                     continue
                 if msg.get("type") == "seven":  # a private answer; nothing changes for anyone else
                     await ws.send_json(
-                        room.seven(token, int(msg["card"]), msg["segments"], int(msg["turn_seq"]))
+                        room.seven(token, int(msg["card"]), msg["segments"], int(msg["turn_seq"]),
+                                   msg.get("as"))
                     )
                     continue
                 if msg.get("type") == "report":  # saved on the server; only the reporter hears back
@@ -346,6 +379,10 @@ def handle(room, token: str, msg: dict) -> None:
         room.set_computer(token, msg["seat"], bool(msg["on"]))
     elif kind == "partners":
         room.set_partners(token, bool(msg["on"]))
+    elif kind == "teams":
+        room.set_teams(token, msg["size"])
+    elif kind == "seats":
+        room.set_seat_count(token, msg["count"])
     elif kind == "hard":
         room.set_hard(token, bool(msg["on"]))
     elif kind == "start":
@@ -353,7 +390,7 @@ def handle(room, token: str, msg: dict) -> None:
     elif kind == "play":
         move = msg.get("move")
         room.play(token, int(msg["card"]), None if move is None else int(move), int(msg["turn_seq"]),
-                  seven=msg.get("seven"))
+                  seven=msg.get("seven"), as_rank=msg.get("as"))
     elif kind == "lay":
         room.lay(token, int(msg["card"]), int(msg["turn_seq"]))
     elif kind == "lobby":

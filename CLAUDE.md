@@ -21,7 +21,7 @@ intentional and in use, so don't "fix" either one.
 uv run --with pytest pytest                 # all tests (pytest is also in the dev group)
 uv run --with pytest pytest tests/test_rules.py -k seven
 uv run aggervation-web                      # website; admin key is printed in the log
-uv run python tools/extract_layout.py       # regenerate layout_data.py after editing the board SVG
+uv run python tools/extract_layout.py       # regenerate layout_data*.py after editing a board SVG
 docker compose up --build -d                # how the site is actually hosted
 ```
 
@@ -33,8 +33,13 @@ build step and no tests.
 Dependencies point one way: `cards` → `models` → `rules` → `game` → `bot`. Then the front ends sit on
 top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 
-- `layout_data.py`: hole coordinates generated from `basics/*.svg` by `tools/extract_layout.py`. **Don't
-  edit it by hand.** It has 96 track holes and 4 base and 4 home holes per colour. `TRACK_LEN` comes from it.
+- `layout_data.py` / `layout_data_6.py`: hole coordinates generated from `basics/*.svg` by
+  `tools/extract_layout.py`. **Don't edit them by hand.** 96 track holes on the 4-player board, 144 on the
+  6-player one, and 4 base and 4 home holes per colour.
+- `boards.py`: `BOARD_4` and `BOARD_6`: seats in turn order, layout, hand sizes, jokers, allowed team sizes.
+  Every `Player` carries its `board`, and the rules read the track length and start holes from it, so one
+  server runs both sizes. `models.TRACK_LEN`/`PLAYER_ORDER` are the 4-player values; don't use them in code
+  that may run on either board. The six-player rules and decisions are in `docs/six-player.md`.
 - `models.py`: `PegPos(zone, index)` with zones BASE/TRACK/HOME. `Peg.travelled` counts steps from the
   player's start hole (90 = home entry; negative means just behind the start). `Peg.blocking` is set
   when an A/K brings a peg out onto its start.
@@ -42,9 +47,10 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   them. `apply_move()` mutates a board, so call `copy_pegs()` first to try one out. 7-splits are
   built piece by piece (`seven_choices`, `seven_preview`, `is_legal_seven`), because one peg may move
   more than once. The module docstring is the authoritative summary of the rules as coded.
-- `game.py`: stateful `Game`. It handles deals (hands of 5/4/4 from one 52-card deck), turn order, jack
-  skips (`skip_pending`), auto-folding, partners (`controlled_color` switches to the partner's pegs once
-  yours are all home), and winning. No pygame here. `to_state()`/`from_state()` serialize the whole
+- `game.py`: stateful `Game`. It handles deals (per board: 5/4/4 from 52 cards, or 5/4 from 54 with
+  jokers), turn order, jack skips (`skip_pending`), auto-folding, teams (`team_size` 1, 2 or 3;
+  `controlled_colors` switches to unfinished teammates' pegs once yours are all home, and a move for a
+  teammate's pegs carries `Move.color`), jokers (`play_card(card, move, as_rank)`), and winning. No pygame here. `to_state()`/`from_state()` serialize the whole
   game, used for saving rooms, suspended games and bug reports. `history` records every deal, play and fold, and
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
@@ -64,12 +70,16 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   `/api/saved` until one restores it (same code and seats) or all of them decline. `room.view(token)`
   builds each player's **private** view, where other hands are hidden. `turn_seq` increments on every play,
   and stale requests are rejected. Card and move choices are sent as **indexes** into the server's lists.
+  A joker is sent with `as` (the rank it's played as); its moves are listed per rank in the view's `joker`.
   Chat (`Room.say`) is kept in `room.chat` and sent as its own `chat` message, not in the view, so a
   message doesn't redraw the table. It sets `dirty` but not `_touch()`, so chatting never delays a computer's turn.
 - `web/server.py`: HTTP and `/ws/{code}`. Each client message is dispatched by `handle()` and followed by
   `broadcast()`, which sends every socket its own view. A background `computer_turns()` loop (every 0.25s)
   plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
-  Games are played in memory, so run one process.
+  Each game's tick is guarded: an error is logged, that game waits longer before each retry (up to a
+  minute), and the first error saves an automatic bug report (`Room.computer_failed`). If Hard Mode
+  raises, the simple bot plays that turn instead. Don't remove the guard: without it, one error stops
+  computers in every game. Games are played in memory, so run one process.
 - `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
   saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `saved/<code>.json`
   holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json.gz`

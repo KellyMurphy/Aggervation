@@ -2,7 +2,8 @@
 
 Uses the named zone rectangles in the SVG (``<Color>_base_zone``,
 ``<Color>_start_zone``, ``<Color>_home_zone``) to classify holes, then
-writes ``src/aggervation/layout_data.py``.
+writes ``src/aggervation/layout_data.py`` (4-player board) and
+``src/aggervation/layout_data_6.py`` (6-player board).
 
 Run from the project root:
     uv run python tools/extract_layout.py
@@ -17,15 +18,27 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SVG_PATH = ROOT / "basics" / "Aggravation 4 Player Full Size.svg"
-OUT_PATH = ROOT / "src" / "aggervation" / "layout_data.py"
+
+# One entry per board: (SVG, output module, colours in the SVG, track holes expected).
+BOARDS = [
+    (
+        ROOT / "basics" / "Aggravation 4 Player Full Size.svg",
+        ROOT / "src" / "aggervation" / "layout_data.py",
+        ["Red", "Green", "Blue", "Yellow"],
+        96,
+    ),
+    (
+        ROOT / "basics" / "Aggravation 6 Player Full Size.svg",
+        ROOT / "src" / "aggervation" / "layout_data_6.py",
+        ["Red", "Green", "Orange", "Blue", "Yellow", "Purple"],
+        144,
+    ),
+]
 
 NS = "{http://www.w3.org/2000/svg}"
-COLORS = ["Red", "Green", "Blue", "Yellow"]
 HOLE_MAX_RADIUS = 10  # anything bigger is background art
 NEIGHBOR_DIST = 60  # holes on the track are ~41-46 units apart
 HOLES_PER_ZONE = 4
-EXPECTED_TRACK_LEN = 96
 
 Point = tuple[float, float]
 
@@ -62,18 +75,37 @@ def rect_contains(rect: ET.Element, p: Point) -> bool:
 
 
 def order_loop(points: list[Point]) -> list[Point]:
-    """Walk nearest neighbours to put the track holes in loop order, clockwise on screen."""
-    remaining = list(points)
-    loop = [remaining.pop(0)]
-    while remaining:
+    """Put the track holes in loop order, clockwise on screen.
+
+    Where the arms meet, three holes sit close together, so always stepping to
+    the nearest hole can cut a corner and strand a hole. Instead this searches
+    for the path through neighbouring holes that visits every hole once.
+    """
+    near = {
+        p: sorted((q for q in points if q != p and math.dist(p, q) <= NEIGHBOR_DIST),
+                  key=lambda q: math.dist(p, q))
+        for p in points
+    }
+    start = points[0]
+    loop = [start]
+    seen = {start}
+
+    def walk() -> bool:
         cur = loop[-1]
-        nxt = min(remaining, key=lambda p: math.dist(cur, p))
-        if math.dist(cur, nxt) > NEIGHBOR_DIST:
-            sys.exit(f"Track walk broke at {cur}; nearest hole {nxt} is too far away")
-        loop.append(nxt)
-        remaining.remove(nxt)
-    if math.dist(loop[-1], loop[0]) > NEIGHBOR_DIST:
-        sys.exit("Track does not close into a loop")
+        if len(loop) == len(points):
+            return start in near[cur]
+        for nxt in near[cur]:
+            if nxt not in seen:
+                loop.append(nxt)
+                seen.add(nxt)
+                if walk():
+                    return True
+                loop.pop()
+                seen.discard(nxt)
+        return False
+
+    if not walk():
+        sys.exit("Track holes do not join up into one loop")
     # Shoelace: with y pointing down, a positive sum means clockwise on screen.
     area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))
     if area < 0:
@@ -82,7 +114,12 @@ def order_loop(points: list[Point]) -> list[Point]:
 
 
 def main() -> None:
-    root = ET.parse(SVG_PATH).getroot()
+    for svg_path, out_path, colors, track_len in BOARDS:
+        extract(svg_path, out_path, colors, track_len)
+
+
+def extract(svg_path: Path, out_path: Path, colors: list[str], track_len: int) -> None:
+    root = ET.parse(svg_path).getroot()
     view_box = [float(v) for v in root.get("viewBox").split()]
 
     holes: list[Point] = [
@@ -97,7 +134,7 @@ def main() -> None:
     starts: dict[str, Point] = {}
     claimed: set[Point] = set()
 
-    for color in COLORS:
+    for color in colors:
         base = [p for p in holes if rect_contains(rects[f"{color}_base_zone"], p)]
         home = [p for p in holes if rect_contains(rects[f"{color}_home_zone"], p)]
         start = [p for p in holes if rect_contains(rects[f"{color}_start_zone"], p)]
@@ -107,15 +144,15 @@ def main() -> None:
         claimed.update(base, home)
 
     track = order_loop([p for p in holes if p not in claimed])
-    if len(track) != EXPECTED_TRACK_LEN:
-        sys.exit(f"Track has {len(track)} holes, expected {EXPECTED_TRACK_LEN}")
+    if len(track) != track_len:
+        sys.exit(f"{svg_path.name}: track has {len(track)} holes, expected {track_len}")
 
     # Put Red's start at index 0 so indices read naturally.
     first = track.index(starts["Red"])
     track = track[first:] + track[:first]
 
     players = {}
-    for color in COLORS:
+    for color in colors:
         home = homes[color]
         # The home entry is the track hole closest to the home row.
         entry = min(range(len(track)), key=lambda i: min(math.dist(track[i], h) for h in home))
@@ -130,10 +167,10 @@ def main() -> None:
             "home": home_sorted,
         }
 
-    write_output(view_box, track, players)
-    print(f"Wrote {OUT_PATH.relative_to(ROOT)}: track={len(track)} holes")
+    write_output(out_path, view_box, track, players)
+    print(f"Wrote {out_path.relative_to(ROOT)}: track={len(track)} holes")
     for color, info in players.items():
-        print(f"  {color:6} start={info['start_index']:2} home_entry={info['home_entry_index']:2}")
+        print(f"  {color:6} start={info['start_index']:3} home_entry={info['home_entry_index']:3}")
 
 
 def fmt_pt(p: Point) -> str:
@@ -145,7 +182,7 @@ def fmt_pts(points: list[Point], indent: str) -> str:
     return "[\n" + "".join(f"{indent}    {r},\n" for r in rows) + f"{indent}]"
 
 
-def write_output(view_box: list[float], track: list[Point], players: dict) -> None:
+def write_output(out_path: Path, view_box: list[float], track: list[Point], players: dict) -> None:
     lines = [
         '"""Board layout extracted from the SVG. Generated by tools/extract_layout.py - do not edit."""',
         "",
@@ -168,7 +205,7 @@ def write_output(view_box: list[float], track: list[Point], players: dict) -> No
             "    },",
         ]
     lines += ["}", ""]
-    OUT_PATH.write_text("\n".join(lines), encoding="utf-8")
+    out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
 if __name__ == "__main__":

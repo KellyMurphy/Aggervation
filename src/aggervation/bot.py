@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 
-from .cards import Card
+from .cards import RANKS, Card
 from .game import Game
 from .models import Player, Zone
 from .rules import Move, apply_move, copy_pegs
@@ -18,10 +18,34 @@ OPPONENT_WEIGHT = 0.7  # how much setting an opponent back is worth vs. moving y
 HOME_BONUS = 20  # extra value for a peg being safe in home
 OUT_OF_BASE = 10  # value of just being on the board
 BLOCKING_BONUS = 3  # a blocking peg on its start protects the way in
+JOKER_COST = 0.5  # use a joker only if it does better than every other card
 
 # When skipped by a jack, lay the least useful card. Laying a jack passes the
-# skip on to the next player, so it's the best card to lay.
-SKIP_PREFERENCE = ["J", "Q", "9", "8", "5", "4", "3", "2", "6", "10", "7", "K", "A"]
+# skip on to the next player, so it's the best card to lay. A joker is kept
+# for last, and then laid as a jack.
+SKIP_PREFERENCE = ["J", "Q", "9", "8", "5", "4", "3", "2", "6", "10", "7", "K", "A", "JOKER"]
+
+Play = tuple[Card, Move | None, str | None]  # card, move, and what a joker is played as
+
+
+def skip_card(player: Player) -> Play:
+    """Skipped by a jack: the card to lay, and if it's a joker, lay it as a jack."""
+    card = min(player.hand, key=lambda c: SKIP_PREFERENCE.index(c.rank))
+    return card, None, "J" if card.is_joker else None
+
+
+def card_options(hand: list[Card], card: Card | None = None) -> list[tuple[Card, str | None]]:
+    """(card, as_rank) pairs to try. A joker is tried as each rank not already in the hand
+    as a real card (the real one does the same and keeps the joker)."""
+    cards = [card] if card is not None else hand
+    have = {c.rank for c in hand if not c.is_joker}
+    options = []
+    for c in cards:
+        if c.is_joker:
+            options += [(c, r) for r in RANKS if r not in have or card is not None]
+        else:
+            options.append((c, None))
+    return options
 
 
 def peg_value(peg) -> float:
@@ -39,35 +63,31 @@ def evaluate(players: list[Player], team: set[str]) -> float:
     return ours - OPPONENT_WEIGHT * theirs
 
 
-def choose_play(
-    game: Game, rng: random.Random | None = None, card: Card | None = None
-) -> tuple[Card, Move | None]:
-    """The card (and move) the current player should play.
+def choose_play(game: Game, rng: random.Random | None = None, card: Card | None = None) -> Play:
+    """The card, move, and (for a joker) the rank to play it as, for the current player.
 
     ``card`` is one already laid down (card laid is card played): only its moves are considered.
     """
     rng = rng or random.Random()
     player = game.current_player
     if card is not None and game.skip_pending:
-        return card, None
+        return card, None, "J" if card.is_joker else None
 
     if game.skip_pending:
-        card = min(player.hand, key=lambda c: SKIP_PREFERENCE.index(c.rank))
-        return card, None
+        return skip_card(player)
 
     team = {p.color for p in game.team(player)}
-    control = game.controlled_color(player)
-    best: list[tuple[Card, Move]] = []
+    best: list[Play] = []
     best_score = float("-inf")
-    for option in [card] if card is not None else player.hand:
-        for move in game.legal_moves(option):
+    for option, as_rank in card_options(player.hand, card):
+        for move in game.legal_moves(option, as_rank):
             trial = copy_pegs(game.players)
-            apply_move(trial, control, move)
-            score = evaluate(trial, team)
+            apply_move(trial, player.color, move)
+            score = evaluate(trial, team) - (JOKER_COST if option.is_joker else 0)
             if score > best_score + 1e-9:
-                best, best_score = [(option, move)], score
+                best, best_score = [(option, move, as_rank)], score
             elif abs(score - best_score) <= 1e-9:
-                best.append((option, move))
+                best.append((option, move, as_rank))
     if not best:
         raise RuntimeError(f"{player.color} has no legal play (should have folded)")
     return rng.choice(best)

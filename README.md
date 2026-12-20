@@ -15,6 +15,7 @@ as the game enforces them, are below.
   **home** row. You can't go around a second time.
 - **Partners** (on by default) are the players sitting opposite each other: Red & Blue, and Green & Yellow.
   The host can turn partners off so everyone plays alone.
+- Online, the host can also choose **six players** (see [Six players](#six-players) below).
 
 ### Dealing and turns
 
@@ -88,6 +89,23 @@ as the game enforces them, are below.
 - **With partners**, a team wins when all 8 of its pegs are home. **Without partners**, the first player
   with all 4 pegs home wins.
 
+### Six players
+
+The same rules on a bigger, six-sided board, with these differences
+(plans and decisions are in [docs/six-player.md](docs/six-player.md)):
+
+- Six players: Red, Green, Orange, Blue, Yellow and Purple, in turn order.
+- The deck has both **jokers** (54 cards). A joker is wild: play it as any card, A to K, and it does just
+  what that card does. Played as a J, it skips the next player. If you're skipped, laying a joker counts as
+  laying a jack, so the skip passes on.
+- Each deal is two hands: 5 cards each, then 4.
+- **Teams**, picked by the host: everyone for themselves, **3 teams of 2** (players opposite each other:
+  Red & Blue, Green & Yellow, Orange & Purple), or **2 teams of 3** (every other seat: Red, Orange & Yellow
+  against Green, Blue & Purple).
+- Once all your pegs are home, each card you play can move the pegs of **any** teammate who isn't finished
+  yet: you pick whose. A 7 that brings your last peg home can use the rest of its count on one teammate's pegs.
+- A team wins when all of its pegs are home (12 for a team of 3).
+
 ## Running it
 
 Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 and everything else for you).
@@ -100,9 +118,11 @@ uv run aggervation-web
 
 Then open http://localhost:8500.
 
-- **Start a new game** gives you a code like `XU8R-D4FG` and an invite link to send to up to 3 friends.
+- **Start a new game** gives you a code like `XU8R-D4FG` and an invite link to send to up to 3 friends
+  (or 5, for a six-player game).
 - Friends enter the code (or open the link) to join the **waiting room**, where everyone can pick a seat.
-  The host can put computers in seats, switch partners on/off, and start the game. Empty seats become computers.
+  The host can choose 4 or 6 players, pick the teams, put computers in seats, and start the game.
+  Empty seats become computers.
 - **Hard Mode** (off by default) makes the computers play like experienced players: they keep out of reach,
   stop opponents near home, keep their home row packed, and plan with the rest of their hand. The default
   computer is the better match for new players. The host turns Hard Mode on in the waiting room.
@@ -242,6 +262,7 @@ once, on every CPU):
 
 ```
 uv run python tools/bot_match.py -n 200
+uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 ```
 
 ## Project layout
@@ -256,6 +277,7 @@ uv run python tools/bot_match.py -n 200
 | `tools/bot_match.py` | Plays Hard Mode against the default computer and counts the wins |
 | `docs/advanced-bot-strategy.md` | Plans and strategy ideas for a "Hard Mode" computer player |
 | `docs/voice-chat.md` | What adding voice chat would take |
+| `docs/six-player.md` | The six-player game: rules decisions and how it's built |
 | `src/aggervation/web/server.py` | The website: pages, creating games, live connections |
 | `src/aggervation/web/rooms.py` | Online games: codes, waiting room, seats, turns, chat |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
@@ -266,19 +288,23 @@ uv run python tools/bot_match.py -n 200
 | `src/aggervation/game.py` | Dealing, turn order, folding, jack skips, winning |
 | `src/aggervation/rules.py` | What each card allows and carrying out moves |
 | `src/aggervation/models.py` | Pegs, positions, players |
+| `src/aggervation/boards.py` | The 4- and 6-player boards: seats, deal and team sizes |
 | `src/aggervation/versioning.py` | Upgrading saved games from older versions |
 | `src/aggervation/cards.py` | Cards and the deck |
 | `src/aggervation/layout_data.py` | Hole positions, generated from the board art (don't edit) |
-| `tools/extract_layout.py` | Reads the board SVG and writes `layout_data.py` |
+| `src/aggervation/layout_data_6.py` | The same for the 6-player board (don't edit) |
+| `tools/extract_layout.py` | Reads the board SVGs and writes `layout_data.py` and `layout_data_6.py` |
 | `basics/` | Board artwork (Illustrator + SVG) and the rules |
 | `tests/` | Tests for the layout, rules, game flow, clicking, the bot and the app |
 
 ## Changing the board art
 
-The game reads hole positions from `basics/Aggravation 4 Player Full Size.svg`. After editing the board in Illustrator:
+The game reads hole positions from `basics/Aggravation 4 Player Full Size.svg` and
+`basics/Aggravation 6 Player Full Size.svg`. After editing a board in Illustrator:
 
 1. Export it over that SVG. Keep the named rectangles `Red_base_zone`, `Red_start_zone`, `Red_home_zone`
-   (and the same for Green, Blue, Yellow) covering each player's holes.
-2. Run `uv run python tools/extract_layout.py`. It checks there are 96 track holes and 4 base and 4 home holes
-   per player, and stops with a message if not.
+   (and the same for each of the other colours) covering each player's holes.
+2. Run `uv run python tools/extract_layout.py`. It writes `layout_data.py` and `layout_data_6.py`. It checks
+   there are 96 track holes (144 on the 6-player board) and 4 base and 4 home holes per player, and stops
+   with a message if not.
 3. Run the tests.
