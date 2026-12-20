@@ -7,7 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aggervation.cards import Card
-from aggervation.game import PLAYER_ORDER, Game
+from aggervation.boards import BOARD_4
+from aggervation.game import Game
 from aggervation.models import PegPos
 from aggervation.rules import position_after
 from aggervation.web import rooms as rooms_mod
@@ -23,6 +24,7 @@ from aggervation.web.rooms import (
 )
 from aggervation.web.server import app, manager
 
+PLAYER_ORDER = list(BOARD_4.order)
 CODE_RE = re.compile(r"^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
 
 
@@ -259,7 +261,7 @@ def seven_room():
     game.player("RED").hand = [Card("7", "H"), Card("2", "S")]
     for num, t in ((0, 10), (1, 30)):
         peg = game.player("RED").pegs[num]
-        peg.travelled, peg.pos, peg.blocking = t, position_after("RED", t), False
+        peg.travelled, peg.pos, peg.blocking = t, position_after("RED", t, BOARD_4), False
     room.turn_seq += 1
     return room, game
 
@@ -292,11 +294,11 @@ def test_seven_playable_after_swap_onto_green_start():
     room, game = seven_room()
     for num, hole in ((0, 25), (2, 24)):
         peg = game.player("RED").pegs[num]
-        peg.pos, peg.travelled, peg.blocking = position_after("RED", hole), hole, False
+        peg.pos, peg.travelled, peg.blocking = position_after("RED", hole, BOARD_4), hole, False
     peg = game.player("RED").pegs[1]
     peg.pos, peg.travelled = PegPos.base(1), 0
     green = game.player("GREEN").pegs[2]
-    green.pos, green.travelled, green.blocking = position_after("GREEN", 72), 72, False  # Red's start
+    green.pos, green.travelled, green.blocking = position_after("GREEN", 72, BOARD_4), 72, False  # Red's start
     view = room.view("host")["game"]
     assert view["playable"][0] is True
     nums = {c["num"] for c in room.seven("host", 0, [], room.turn_seq)["choices"]}
@@ -1175,12 +1177,14 @@ def test_failing_game_waits_longer_each_time_and_reports_once(monkeypatch):
     room = computer_turn_room()
     now = room.last_change + rooms_mod.BOT_DELAY
     assert room.computer_should_play(now=now)
-    report = room.computer_failed("Traceback: boom", now=now)
+    room.computer_failed("Traceback: boom", now=now)
+    [report] = room.take_reports()
     assert report["reporter"]["name"] == "Server" and "boom" in report["description"]
     assert report["game"] is not None
     assert not room.computer_should_play(now=now + 1)  # waits 2s
     assert room.computer_should_play(now=now + 2)
-    assert room.computer_failed("again", now=now + 2) is None  # reported once
+    room.computer_failed("again", now=now + 2)
+    assert room.take_reports() == []  # reported once
     assert not room.computer_should_play(now=now + 5)  # then 4s
     for _ in range(10):
         room.computer_failed("again", now=now)
@@ -1225,3 +1229,18 @@ def test_one_broken_game_does_not_stop_the_loop(monkeypatch, tmp_path):
     assert good.turn_seq > seq
     assert broken.failures == 1
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+def test_a_game_that_stops_adding_up_is_reported_once(capsys):
+    room = started_room()
+    play_first_legal(room)
+    assert room.take_reports() == []
+    yellow = room.game.player("YELLOW").pegs[0]  # Yellow's start is 48 on this board
+    yellow.pos, yellow.travelled = PegPos.track(0), 0
+    play_first_legal(room)
+    [report] = room.take_reports()
+    assert report["reporter"]["name"] == "Server"
+    assert "YELLOW peg 1 is on hole 0" in report["description"]
+    assert "doesn't add up" in capsys.readouterr().out
+    play_first_legal(room)
+    assert room.take_reports() == []  # once is enough

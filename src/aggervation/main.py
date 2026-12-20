@@ -6,9 +6,11 @@ import sys
 import pygame
 
 from .bot import choose_play
-from .game import HAND_SIZES, PLAYER_ORDER, Game
+from .boards import BOARD_4
+from .game import Game
 from .selection import Selection
 from .view import (
+    PLAYER_ORDER,
     BOARD_CENTER,
     COLOR_BG,
     COLOR_BOARD,
@@ -286,7 +288,7 @@ class App:
         pcolor = PLAYER_COLORS[player.color]
         small = self.small
         y = BOARD_CENTER[1] - 110
-        blit_centered(screen, self.font, f"Deal {game.deal_number}, hand {game.hand_number + 1} of {len(HAND_SIZES)}", COLOR_TEXT, y)
+        blit_centered(screen, self.font, f"Deal {game.deal_number}, hand {game.hand_number + 1} of {len(BOARD_4.hand_sizes)}", COLOR_TEXT, y)
 
         winner = game.winner()
         if self.state == "over" and winner:

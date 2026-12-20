@@ -1,5 +1,6 @@
 import random
 
+from aggervation.boards import BOARD_4
 from aggervation.bot import choose_play
 from aggervation.cards import Card
 from aggervation.game import Game, Zone
@@ -18,7 +19,7 @@ def setup(*ranks: str) -> Game:
 
 def place(game: Game, color: str, num: int, travelled: int):
     peg = game.player(color).pegs[num]
-    peg.travelled, peg.pos, peg.blocking = travelled, position_after(color, travelled), False
+    peg.travelled, peg.pos, peg.blocking = travelled, position_after(color, travelled, BOARD_4), False
     return peg
 
 

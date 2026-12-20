@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import dataclasses
 import random
+from collections import Counter
 
-from .boards import BOARD_4, Board, board_for
-from .cards import RANKS, Card, Deck, parse_card
+from .boards import Board, board_for
+from .cards import RANKS, Card, Deck, full_deck, parse_card
 from .models import (  # noqa: F401  (re-exported for callers)
     HOME_LEN,
     PEGS_PER_PLAYER,
-    PLAYER_ORDER,
-    TRACK_LEN,
     Peg,
     PegPos,
     Player,
@@ -28,6 +27,7 @@ from .rules import (
     MoveKind,
     SevenChoice,
     apply_move,
+    board_problems,
     has_legal_move,
     is_legal_seven,
     legal_moves,
@@ -37,8 +37,6 @@ from .rules import (
     seven_preview,
 )
 
-# The 4-player deal (see boards.py for both boards').
-HAND_SIZES = BOARD_4.hand_sizes
 JACK = "J"
 
 
@@ -106,6 +104,31 @@ class Game:
         self._fold_stuck_players()
 
     # --- Queries ---
+
+    def problems(self) -> list[str]:
+        """Everything that doesn't add up, as plain sentences (empty when all is well): pegs that
+        disagree about where they are (see rules.board_problems), cards missing or doubled, and
+        turn details that point nowhere. A broken game still loads, so it can be looked into."""
+        problems = board_problems(self.players)
+        colors = [p.color for p in self.players]
+        if colors != list(self.board.order):
+            problems.append(f"The seats are {colors}, not {list(self.board.order)}")
+        if not 0 <= self.current_idx < len(self.players):
+            problems.append(f"It's seat {self.current_idx}'s turn, which doesn't exist")
+        if not 0 <= self.dealer_idx < len(self.players):
+            problems.append(f"Seat {self.dealer_idx} is dealing, which doesn't exist")
+        if not self.folded <= set(colors):
+            problems.append(f"Unknown players folded: {sorted(self.folded - set(colors))}")
+        cards = Counter(self.deck.cards) + Counter(self.discard)
+        for player in self.players:
+            cards += Counter(player.hand)
+        expected = Counter(full_deck(self.board.jokers))
+        missing, extra = expected - cards, cards - expected
+        if missing:
+            problems.append("Missing cards: " + ", ".join(sorted(map(str, missing.elements()))))
+        if extra:
+            problems.append("Extra cards: " + ", ".join(sorted(map(str, extra.elements()))))
+        return problems
 
     @property
     def current_player(self) -> Player:

@@ -2,6 +2,7 @@ import random
 
 import pytest
 
+from aggervation.boards import BOARD_4
 from aggervation.cards import Card
 from aggervation.game import Game, PegPos, Zone
 from aggervation.rules import IllegalMove, Move, MoveKind, position_after
@@ -25,7 +26,7 @@ def new_game(turn: str = "RED") -> Game:
 def place(game: Game, color: str, num: int, travelled: int, blocking: bool = False):
     peg = game.player(color).pegs[num]
     peg.travelled = travelled
-    peg.pos = position_after(color, travelled)
+    peg.pos = position_after(color, travelled, BOARD_4)
     peg.blocking = blocking
     return peg
 
@@ -173,7 +174,7 @@ def test_landing_on_own_peg_sends_it_back_to_base():
     own = place(game, "RED", 1, 15)
     (c,) = give(game, "5")
     game.play_card(c, fwd(0, 5))
-    assert mover.pos == position_after("RED", 15)
+    assert mover.pos == position_after("RED", 15, BOARD_4)
     assert own.pos.zone is Zone.BASE
     assert "own peg 2" in game.last_action
 
@@ -184,7 +185,7 @@ def test_backing_onto_own_peg_sends_it_back_to_base():
     own = place(game, "RED", 1, 14)
     (c,) = give(game, "6")
     game.play_card(c, Move(MoveKind.BACKWARD, peg=0, steps=6))
-    assert mover.pos == position_after("RED", 14)
+    assert mover.pos == position_after("RED", 14, BOARD_4)
     assert own.pos.zone is Zone.BASE
 
 
@@ -309,7 +310,7 @@ def test_six_back_from_just_after_start_passes_home_entry():
     game.play_card(six, Move(MoveKind.BACKWARD, peg=1, steps=6))
     assert peg.pos == PegPos.track(92)  # between home entry (90) and start (0)
     assert peg.travelled == -4  # just behind the start: has to go round
-    assert position_after("RED", peg.travelled + 5) == PegPos.track(1)
+    assert position_after("RED", peg.travelled + 5, BOARD_4) == PegPos.track(1)
 
 
 def test_six_back_twice_ends_before_home_entry_and_can_turn_in():
@@ -593,7 +594,7 @@ def check_board(game: Game) -> None:
             assert len(slots) == len(set(slots)) and all(0 <= s < 4 for s in slots)
         for p in pl.pegs:
             if p.pos.zone is not Zone.BASE:
-                assert position_after(p.color, p.travelled) == p.pos
+                assert position_after(p.color, p.travelled, BOARD_4) == p.pos
 
 
 @pytest.mark.parametrize("seed", range(8))

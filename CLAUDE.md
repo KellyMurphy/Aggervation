@@ -18,8 +18,9 @@ intentional and in use, so don't "fix" either one.
 ## Commands
 
 ```
-uv run --with pytest pytest                 # all tests (pytest is also in the dev group)
-uv run --with pytest pytest tests/test_rules.py -k seven
+uv run --with pytest pytest                 # all tests, in parallel (pytest-xdist; -n auto is set in pyproject.toml)
+uv run --with pytest pytest -n0 tests/test_rules.py -k seven   # -n0: one test, no workers to start
+AGGRAVATION_TEST_GAMES=20 uv run --with pytest pytest tests/test_state_checks.py   # longer random-game search
 uv run aggervation-web                      # website; admin key is printed in the log
 uv run python tools/extract_layout.py       # regenerate layout_data*.py after editing a board SVG
 docker compose up --build -d                # how the site is actually hosted
@@ -38,11 +39,15 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   6-player one, and 4 base and 4 home holes per colour.
 - `boards.py`: `BOARD_4` and `BOARD_6`: seats in turn order, layout, hand sizes, jokers, allowed team sizes.
   Every `Player` carries its `board`, and the rules read the track length and start holes from it, so one
-  server runs both sizes. `models.TRACK_LEN`/`PLAYER_ORDER` are the 4-player values; don't use them in code
-  that may run on either board. The six-player rules and decisions are in `docs/six-player.md`.
+  server runs both sizes. There are no 4-player defaults to fall back on: `Player` needs its `board`, the
+  rules' geometry helpers need one, and `PegPos.track(hole)` wraps only when given the track length. (A
+  hidden 96 once put Yellow's pegs on Red's start.) Only the desktop game uses `BOARD_4` directly. The
+  six-player rules and decisions are in `docs/six-player.md`.
 - `models.py`: `PegPos(zone, index)` with zones BASE/TRACK/HOME. `Peg.travelled` counts steps from the
   player's start hole (90 = home entry; negative means just behind the start). `Peg.blocking` is set
-  when an A/K brings a peg out onto its start.
+  when an A/K brings a peg out onto its start. A peg's hole and `travelled` must agree:
+  `rules.board_problems()` checks that, and `Game.problems()` adds the cards and turn. The server runs it
+  after every play (`Room._check`) and saves a bug report the first time a game stops adding up.
 - `rules.py`: pure functions over `list[Player]`. `legal_moves()` generates candidate `Move`s and filters
   them. `apply_move()` mutates a board, so call `copy_pegs()` first to try one out. 7-splits are
   built piece by piece (`seven_choices`, `seven_preview`, `is_legal_seven`), because one peg may move
@@ -118,6 +123,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   FastAPI's `TestClient`, and an autouse fixture zeroes `HAND_PAUSE`. New timing constants in `rooms.py`
   may need the same treatment.
 - `tests/conftest.py` points `AGGRAVATION_GAMES_DIR` at a temp folder for every test.
+- `tests/test_state_checks.py` plays random games on both boards and checks `Game.problems()` after every
+  play. Run the longer search after changing the rules or the bots.
 - If you add a field to `Room` that matters after a restart, add it to `Room.to_state()`/`_from_state()`.
 - **Saved state must migrate.** When the shape of `Game.to_state()` or `Room.to_state()` changes, bump
   `STATE_VERSION`/`SAVE_VERSION` and add a step to `Game.STATE_MIGRATIONS`/`Room.SAVE_MIGRATIONS`

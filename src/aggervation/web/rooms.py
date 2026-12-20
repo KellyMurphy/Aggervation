@@ -120,6 +120,10 @@ class Room:
     failures: int = 0
     retry_at: float = 0.0
     failure_reported: bool = False
+    # Set once the game has stopped adding up (see _check), so it's reported only once.
+    problems_reported: bool = False
+    # Automatic bug reports for the server to save (rooms don't write files): see take_reports.
+    reports_waiting: list[dict] = field(default_factory=list)
     favourites_given: set[str] = field(default_factory=set)  # NAME_SEATS names already seated
     shown_host: str | None = None  # who everyone was last told is host
     nobody_since: float | None = None  # when the last person left (None while anyone's here)
@@ -503,6 +507,9 @@ class Room:
         if data.get("game") is not None:
             room.game = Game.from_state(data["game"], rng=room.rng)
             room.game.hold_deal = True
+            if problems := room.game.problems():  # loaded anyway: it can still be played and looked into
+                room.problems_reported = True  # reported when it first went wrong, before the restart
+                print(f"Game {code} doesn't add up:\n" + "\n".join(problems), flush=True)
         if room.phase != LOBBY and room.game is None:
             raise ValueError("A started game with no game state")
         laid = data.get("laid")
@@ -644,23 +651,43 @@ class Room:
             "game": game.to_state() if game else None,
         }
 
-    def computer_failed(self, error: str, now: float | None = None) -> dict | None:
+    def computer_failed(self, error: str, now: float | None = None) -> None:
         """The server's loop hit an error running this game (usually a computer's turn).
 
         The game waits a little longer after each failure (2s, 4s, 8s... up to a minute) instead of
-        failing four times a second. The first failure returns a bug report for the server to save,
+        failing four times a second. The first failure leaves a bug report for the server to save,
         so it shows up in the admin portal with the game as it was."""
         now = time.monotonic() if now is None else now
         self.failures += 1
         self.retry_at = now + min(FAILURE_WAIT_MAX, 2 ** self.failures)
-        if self.failure_reported:
-            return None
-        self.failure_reported = True
+        if not self.failure_reported:
+            self.failure_reported = True
+            self._auto_report(f"Automatic report: the server hit an error.\n\n{error}")
+
+    def _check(self) -> None:
+        """After every play: if the game has stopped adding up (pegs that disagree about where
+        they are, cards missing...), log it and report it once. Play carries on: the report is
+        there so the bug can be found, and the players can start a new game if they need to."""
+        if self.problems_reported or self.game is None:
+            return
+        problems = self.game.problems()
+        if problems:
+            self.problems_reported = True
+            text = "\n".join(problems)
+            print(f"Game {self.code} doesn't add up:\n{text}", flush=True)
+            self._auto_report(f"Automatic report: the game stopped adding up.\n\n{text}")
+
+    def _auto_report(self, description: str) -> None:
         try:
-            return self._report(f"Automatic report: the server hit an error.\n\n{error}"[:4000],
-                                {"name": "Server", "seat": None, "host": False}, None)
-        except Exception:  # a game too broken to describe: the log still has the error
-            return None
+            self.reports_waiting.append(self._report(
+                description[:4000], {"name": "Server", "seat": None, "host": False}, None))
+        except Exception:  # a game too broken to describe: the log still has the details
+            pass
+
+    def take_reports(self) -> list[dict]:
+        """Automatic bug reports waiting to be saved (each is handed over once)."""
+        waiting, self.reports_waiting = self.reports_waiting, []
+        return waiting
 
     # --- Playing ---
 
@@ -809,6 +836,7 @@ class Room:
                 self.review_until = time.monotonic() + HAND_PAUSE
             else:
                 self._deal_if_waiting()
+        self._check()
         self._touch()
 
     def computer_should_play(self, now: float | None = None) -> bool:

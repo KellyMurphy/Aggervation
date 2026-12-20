@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from enum import Enum
 
-from .boards import BOARD_4, Board
+from .boards import Board
 from .cards import Card
 
-# The 4-player board's turn order and track length. Code that may run on either board
-# reads them from the player's ``board`` instead.
-PLAYER_ORDER = list(BOARD_4.order)
+# Each board's seats and track length are in boards.py: read them from the player's ``board``.
 PEGS_PER_PLAYER = 4
-TRACK_LEN = BOARD_4.track_len
 HOME_LEN = 4
 
 
@@ -69,7 +66,8 @@ class Player:
     color: str
     pegs: list[Peg]
     hand: list[Card] = field(default_factory=list)
-    board: Board = BOARD_4
+    _: KW_ONLY
+    board: Board  # required: a 4-player default once hid a 6-player bug
 
     @property
     def start_index(self) -> int:

@@ -47,7 +47,7 @@ from typing import Iterator
 
 from typing import Sequence
 
-from .boards import BOARD_4, Board
+from .boards import Board
 from .cards import Card
 from .models import HOME_LEN, PEGS_PER_PLAYER, Peg, PegPos, Player, Zone
 
@@ -111,13 +111,13 @@ class Move:
 
 # --- Geometry ---
 
-def home_entry_steps(color: str, board: Board = BOARD_4) -> int:
+def home_entry_steps(color: str, board: Board) -> int:
     """How far from its start a peg is when it reaches its home entry hole."""
     info = board.players[color]
     return (info["home_entry_index"] - info["start_index"]) % board.track_len
 
 
-def position_after(color: str, travelled: int, board: Board = BOARD_4) -> PegPos | None:
+def position_after(color: str, travelled: int, board: Board) -> PegPos | None:
     """Where a peg ``travelled`` steps from its start sits, or None if past the end of home."""
     entry = home_entry_steps(color, board)
     if travelled <= entry:
@@ -126,7 +126,7 @@ def position_after(color: str, travelled: int, board: Board = BOARD_4) -> PegPos
     return PegPos.home(slot) if slot < HOME_LEN else None
 
 
-def travelled_at(color: str, hole: int, board: Board = BOARD_4) -> int:
+def travelled_at(color: str, hole: int, board: Board) -> int:
     """Steps-from-start for a peg dropped onto ``hole`` (by a swap).
 
     Holes between the home entry and the start count as just behind the start.
@@ -169,6 +169,60 @@ def send_to_base(players: list[Player], peg: Peg) -> None:
     peg.pos = PegPos.base(min(set(range(PEGS_PER_PLAYER)) - taken))
     peg.travelled = 0
     peg.blocking = False
+
+
+def board_problems(players: list[Player]) -> list[str]:
+    """Everything wrong with the pegs, as plain sentences (an empty list means all is well).
+
+    Each peg stores both where it is and how far it has travelled, and these must agree. A bug
+    that moved one without the other once put Yellow's pegs on Red's start; this finds that kind
+    of thing. Used by the tests after every move, and by the server after every play."""
+    board = board_of(players)
+    problems: list[str] = []
+    holes: dict[int, Peg] = {}
+    for player in players:
+        if player.board is not board:
+            problems.append(f"{player.color} is on a different board")
+        if sorted(p.number for p in player.pegs) != list(range(PEGS_PER_PLAYER)):
+            problems.append(f"{player.color} doesn't have pegs 1 to {PEGS_PER_PLAYER}")
+        slots: dict[tuple[Zone, int], Peg] = {}
+        entry = home_entry_steps(player.color, board)
+        for peg in player.pegs:
+            name = f"{player.color} peg {peg.number + 1}"
+            zone, index = peg.pos.zone, peg.pos.index
+            if peg.color != player.color:
+                problems.append(f"{name} is coloured {peg.color}")
+            if peg.blocking and not (zone is Zone.TRACK and peg.travelled == 0):
+                problems.append(f"{name} is blocking but isn't on its start")
+            if zone is Zone.BASE:
+                if not 0 <= index < PEGS_PER_PLAYER:
+                    problems.append(f"{name} is in base spot {index}, which doesn't exist")
+                if peg.travelled != 0:
+                    problems.append(f"{name} is in base but has travelled {peg.travelled}")
+            elif zone is Zone.HOME:
+                if not 0 <= index < HOME_LEN:
+                    problems.append(f"{name} is in home spot {index}, which doesn't exist")
+                elif peg.travelled != entry + 1 + index:
+                    problems.append(f"{name} is in home spot {index + 1} "
+                                    f"but has travelled {peg.travelled}")
+            elif not 0 <= index < board.track_len:
+                problems.append(f"{name} is on hole {index}, which doesn't exist")
+            else:
+                expected = travelled_at(player.color, index, board)
+                if peg.travelled != expected:
+                    problems.append(f"{name} is on hole {index}, which is {expected} from its "
+                                    f"start, but has travelled {peg.travelled}")
+                if index in holes:
+                    other = holes[index]
+                    problems.append(f"{name} and {other.color} peg {other.number + 1} "
+                                    f"are both on hole {index}")
+                holes[index] = peg
+            if zone is not Zone.TRACK:
+                if (zone, index) in slots:
+                    problems.append(f"{name} and peg {slots[zone, index].number + 1} "
+                                    f"share a {zone.value} spot")
+                slots[zone, index] = peg
+    return problems
 
 
 # --- Carrying out moves ---
