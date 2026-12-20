@@ -1,0 +1,257 @@
+// The game table: turn messages, the log, and each player's cards on their side of the board.
+"use strict";
+
+function myTurn() {
+  const g = state.game;
+  return state.phase === "playing" && g && !g.review && !dealing && state.you.seat === g.current;
+}
+
+// A player as named in messages: "You", a person's name, or their colour for a computer.
+function whoIs(color) {
+  if (state.you.seat === color) return "You";
+  const seat = state.seats[color];
+  return seat && seat.kind === "human" && seat.name ? seat.name : title(color);
+}
+
+function seatName(color) {
+  const seat = state.seats[color];
+  if (state.you.seat === color) return "You";
+  return seat.name || title(color);
+}
+
+function renderTable() {
+  const s = state, g = s.game;
+  if (!boardBuilt) buildBoard();
+  // First, so the board below knows a laid card is selected (its pegs become clickable at once).
+  syncLaid();
+  applyRotation();
+  drawPieces();
+  $("table-code").textContent = s.code;
+  document.documentElement.style.setProperty("--me", s.you.seat ? HEX[s.you.seat] : "#fff");
+
+  // Turn line
+  let turn;
+  if (s.phase === "over") turn = "Game over";
+  else if (g.review) {
+    const secs = Math.max(0, Math.ceil((reviewEnds - Date.now()) / 1000));
+    turn = `Hand over - next hand in ${secs}s`;
+  }
+  else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
+  else if (myTurn()) turn = "Your turn";
+  else {
+    const seat = s.seats[g.current];
+    turn = `${seatName(g.current)}'s turn` + (seat.kind === "computer" ? " (computer)" : "") +
+      (seat.kind === "human" && !seat.connected ? " (disconnected)" : "");
+  }
+  if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${pegsOf(g.controls)}`;
+  $("turn").textContent = turn;
+  $("turn").style.color = g.review ? "" : darken(HEX[g.current], 0.15);
+
+  renderSeats();
+
+  // Prompt
+  const mine = myTurn();
+  let prompt = "";
+  if (g.review) prompt = "Have a look at the cards everyone played.";
+  else if (mine) {
+    prompt = g.skip_pending
+      ? `Jacked${g.skip_by ? ` by ${whoIs(g.skip_by)}` : ""}! Pick a card to lay without moving.`
+      : sel.msg || "Pick a card to lay - card laid is card played!";
+  }
+  else if (!s.you.seat && s.phase === "playing") prompt = "You're watching this game.";
+  $("prompt").textContent = prompt;
+  renderJokerChoice();
+
+  // Game over
+  $("over").classList.toggle("hidden", s.phase !== "over");
+  if (s.phase === "over") {
+    const names = g.winners.map((c) => `${seatName(c)} (${title(c)})`).join(" & ");
+    $("winner").textContent = `${names} ${g.winners.length > 1 ? "win" : "wins"}!`;
+    $("winner").style.color = darken(HEX[g.winners[0]], 0.15);
+    $("again").classList.toggle("hidden", !s.you.host);
+    $("to-lobby").classList.toggle("hidden", !s.you.host);
+    $("quit-game").title = s.you.host ? "Close this game for everyone" : "Leave this game";
+    $("again-note").textContent = s.you.host ? "" : "Waiting for the host to play again...";
+  }
+
+  // Players
+  const players = $("players");
+  players.innerHTML = "";
+  for (const color of COLORS) {
+    const p = g.players[color], seat = s.seats[color];
+    const div = document.createElement("div");
+    div.className = "player" + (color === g.current && s.phase === "playing" ? " current" : "");
+    seatStyle(div, color);
+    const lines = [];
+    const held = heldFold(color);
+    const cardCount = held ? held.cards : p.cards;
+    let status = p.folded && !held ? "folded" : `${cardCount} card${cardCount === 1 ? "" : "s"}`;
+    if (g.winners.includes(color)) status = "winner!";
+    else if (p.all_home) status += ", all home";
+    if (g.dealer === color) status += ", dealer";
+    lines.push(status);
+    if (p.partner) {
+      const team = p.team || [p.partner];
+      lines.push(p.control !== color ? `moving ${pegsOf(p.controls || [p.control])}`
+        : `${team.length > 1 ? "team" : "partner"}: ${team.map(title).join(" & ")}`);
+    }
+    if (seat.kind === "human" && !seat.connected) lines.push("disconnected");
+    div.innerHTML = `<div class="pname"></div>` + lines.map(() => '<div class="pstat"></div>').join("");
+    div.querySelector(".pname").textContent =
+      `${title(color)}: ${seat.kind === "computer" ? "Computer" : seatName(color)}`;
+    div.querySelectorAll(".pstat").forEach((el, i) => { el.textContent = lines[i]; });
+    players.appendChild(div);
+  }
+
+  // Log, newest first
+  const log = $("log");
+  log.innerHTML = "";
+  for (const line of g.log.slice().reverse()) {
+    const li = document.createElement("li");
+    li.textContent = line;
+    log.appendChild(li);
+  }
+}
+
+// Whose pegs a player is moving: one teammate's, or (on a team of 3) either one's.
+function pegsOf(colors) {
+  return colors.length > 1 ? `${colors.map(title).join(" or ")}'s pegs` : `${title(colors[0])}'s pegs`;
+}
+
+// ---------- Each player's cards, on their side of the board ----------
+
+const SIDES_4 = ["top", "left", "right", "bottom"];
+const SIDES_6 = ["top", "top-left", "top-right", "bottom-left", "bottom-right", "bottom"];
+
+// Which side of the (turned) board a colour's home row is on. Six players sit round a hexagon:
+// bottom, bottom-left, top-left, top, top-right, bottom-right.
+function sideOf(color) {
+  const [w, h] = layout.viewbox;
+  const home = layout.players[color].home;
+  const x = home.reduce((t, p) => t + p[0], 0) / home.length - w / 2;
+  const y = home.reduce((t, p) => t + p[1], 0) / home.length - h / 2;
+  const a = rotation * Math.PI / 180;
+  const rx = x * Math.cos(a) - y * Math.sin(a), ry = x * Math.sin(a) + y * Math.cos(a);
+  if (COLORS.length === 6) {
+    const deg = (Math.atan2(ry, rx) * 180 / Math.PI + 360) % 360; // 90 = straight down
+    return ["bottom-right", "bottom", "bottom-left", "top-left", "top", "top-right"][Math.round((deg - 30) / 60 + 6) % 6];
+  }
+  if (Math.abs(rx) > Math.abs(ry)) return rx > 0 ? "right" : "left";
+  return ry > 0 ? "bottom" : "top";
+}
+
+// Show only the card areas this table uses (four sides, or six round the hexagon).
+function showSeatAreas() {
+  const used = COLORS.length === 6 ? SIDES_6 : SIDES_4;
+  for (const side of new Set([...SIDES_4, ...SIDES_6])) $(`seat-${side}`).classList.toggle("hidden", !used.includes(side));
+  $("board-area").classList.toggle("six", COLORS.length === 6);
+}
+
+function cardEl(card, cls = "") {
+  const b = document.createElement("button");
+  b.className = `playing-card ${cls}` + (card && (card.suit === "H" || card.suit === "D" || card.suit === "R") ? " red-suit" : "")
+    + (card && card.rank === "JOKER" ? " joker" : "");
+  if (card) b.textContent = card.label;
+  else b.classList.add("card-back");
+  if (cls.includes("small")) b.disabled = true; // other players' and played cards are just for looking at
+  return b;
+}
+
+// What a player held before the last play, while their fold waits for its pegs to move.
+function heldFold(color) {
+  return heldFolds && heldFolds.colors.has(color) ? heldFolds.players[color] : null;
+}
+
+function renderSeats() {
+  const s = state, g = s.game, review = g.review;
+  showSeatAreas();
+  for (const color of COLORS) {
+    const el = $(`seat-${sideOf(color)}`);
+    const p = g.players[color], seat = s.seats[color];
+    el.innerHTML = "";
+    seatStyle(el, color);
+    el.classList.toggle("current", !review && s.phase === "playing" && color === g.current);
+
+    const label = document.createElement("div");
+    label.className = "seat-label";
+    const who = seat.kind === "computer" ? "Computer" : seatName(color);
+    const tags = [];
+    const held = !review && heldFold(color);
+    const folded = review ? review.folded.includes(color) : p.folded && !held;
+    if (folded) tags.push("folded");
+    if (g.dealer === color) tags.push("dealer");
+    if (seat.kind === "human" && !seat.connected) tags.push("away");
+    label.textContent = `${title(color)}: ${who}`;
+    if (tags.length) {
+      const t = document.createElement("span");
+      t.className = "tag";
+      t.textContent = ` (${tags.join(", ")})`;
+      label.appendChild(t);
+    }
+    el.appendChild(label);
+
+    const cards = document.createElement("div");
+    cards.className = "seat-cards";
+    el.appendChild(cards);
+
+    // In hand: mine face up (and clickable on my turn), everyone else's face down.
+    // Hidden while everyone looks over the last hand.
+    const hand = document.createElement("div");
+    hand.className = "hand";
+    if (dealing) {
+      // Only what's been dealt so far. Someone who'll fold holds theirs until the deal is done.
+      const got = dealing.got[color];
+      if (color === s.you.seat && !p.folded) renderMyHand(hand, Math.min(got, g.hand.length));
+      else for (let i = 0; i < (p.folded ? got : Math.min(got, p.face_down)); i++) {
+        hand.appendChild(cardEl(null, "small"));
+      }
+    } else if (held) {
+      // About to fold: their cards stay in hand until the last move has been shown.
+      if (color === s.you.seat) for (const c of heldFolds.myHand) {
+        const b = cardEl(c);
+        b.disabled = true;
+        hand.appendChild(b);
+      }
+      else for (let i = 0; i < held.face_down; i++) hand.appendChild(cardEl(null, "small"));
+    } else if (!review) {
+      if (color === s.you.seat) renderMyHand(hand);
+      else for (let i = 0; i < p.face_down; i++) hand.appendChild(cardEl(null, "small"));
+    }
+    if (hand.childElementCount) cards.appendChild(hand);
+
+    // Laid this hand, face up for all to see; the card just laid (move still to come) glows.
+    const played = document.createElement("div");
+    played.className = "played";
+    played.title = "Cards played this hand";
+    const laidCards = review ? review.played[color] : p.played;
+    for (const c of laidCards) played.appendChild(cardEl(c, "small"));
+    if (!review && g.laid && g.laid.color === color) played.appendChild(cardEl(g.laid.card, "small laid"));
+    if (!played.childElementCount) {
+      const e = document.createElement("span");
+      e.className = "played-empty";
+      e.textContent = "played";
+      played.appendChild(e);
+    }
+    cards.appendChild(played);
+  }
+}
+
+function renderMyHand(hand, upTo = Infinity) {
+  const g = state.game, mine = myTurn(), laid = myLaid();
+  g.hand.forEach((card, i) => {
+    if (i === laid || i >= upTo) return; // laid: it's face up with the played cards now
+    const b = cardEl(card);
+    if (mine && laid === null) {
+      const playable = g.skip_pending || g.playable[i];
+      b.classList.add(playable ? "playable" : "dim");
+      if (!playable) b.title = whyNot(i);
+      b.onclick = () => clickCard(i);
+    } else if (mine) {
+      b.classList.add("dim", "locked");
+      b.onclick = () => clickCard(i);
+    } else {
+      b.disabled = true;
+    }
+    hand.appendChild(b);
+  });
+}

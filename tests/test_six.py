@@ -263,7 +263,7 @@ def test_hard_bot_plays_six_player_game(team_size):
 # --- Online rooms ---
 
 def six_room():
-    from aggervation.web.rooms import RoomManager
+    from aggervation.web.manager import RoomManager
 
     room = RoomManager().create("host", "Kelly")
     room.join("host", "Kelly")
@@ -335,7 +335,8 @@ def test_six_player_room_saves_and_comes_back():
 
 
 def test_room_saved_before_six_players_loads_as_four():
-    from aggervation.web.rooms import Room, RoomManager
+    from aggervation.web.manager import RoomManager
+    from aggervation.web.rooms import Room
 
     room = RoomManager().create("host", "Kelly")
     room.join("host", "Kelly")

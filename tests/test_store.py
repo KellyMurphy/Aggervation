@@ -7,10 +7,12 @@ import random
 import pytest
 from fastapi.testclient import TestClient
 
-from aggervation.web import rooms as rooms_mod
+from aggervation.web import settings
 from aggervation.web import server, store
 from aggervation.web.admin import admin_app
-from aggervation.web.rooms import LOBBY, OVER, PLAYING, Room, RoomManager
+from aggervation.web.manager import RoomManager
+from aggervation.web.rooms import Room
+from aggervation.web.settings import LOBBY, OVER, PLAYING
 
 KEY = "test-admin-key"
 H = {"X-Admin-Key": KEY}
@@ -18,7 +20,7 @@ H = {"X-Admin-Key": KEY}
 
 @pytest.fixture(autouse=True)
 def no_hand_pause(monkeypatch):
-    monkeypatch.setattr(rooms_mod, "HAND_PAUSE", 0.0)
+    monkeypatch.setattr(settings, "HAND_PAUSE", 0.0)
 
 
 def new_room(manager=None, name="Kelly", seed=1):

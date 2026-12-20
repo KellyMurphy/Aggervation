@@ -67,7 +67,10 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   blocking, parking for the partner, jacks, and what the rest of the hand could do. Ideas and what's
   built are in `docs/advanced-bot-strategy.md`. `tools/bot_match.py` plays it against `bot.py`; run
   it after changing either one.
-- `web/rooms.py`: `RoomManager` → `Room` (lobby/playing/over) wraps a `Game`. It covers seats, the host,
+- `web/rooms.py`, `web/manager.py`, `web/views.py`, `web/settings.py`: `RoomManager` (manager.py) →
+  `Room` (rooms.py; lobby/playing/over) wraps a `Game`. Timings and limits are in `settings.py`; code reads them
+  as `settings.NAME` so tests can monkeypatch them. What each player and the admin portal sees is built by
+  the `RoomViews` mixin in `views.py`, which `Room` inherits. It covers seats, the host,
   computer seats, disconnect grace (a computer covers after 30s), and cleanup of abandoned rooms and rooms no person has
   acted in for an hour (`last_human`, set by `_human_acted()`; reconnecting doesn't count). A game removed
   partway through is suspended, not ended (`RoomManager.suspend`): `manager.saved` keeps its `to_state()` and
@@ -103,12 +106,17 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   reloads when an update's `version` differs, or, when it's not in a game, when `/api/version` does (checked
   when the tab is looked at again). The admin page checks its own `/api/version` every 30s and reloads, keeping
   its view and filters, but it waits while a bug-report review has unsaved edits.
-  **Keep this in place.** The site sits behind a proxy, possibly Cloudflare, and stale `app.js` has made
+  **Keep this in place.** The site sits behind a proxy, possibly Cloudflare, and stale scripts have made
   fixes look broken before.
-- `web/static/app.js`: one plain-JS file. It renders the board as SVG from `/api/layout`, plus the
-  lobby, hands, seat panels, animations (moves, dealing, jack zoom, blocker gates, confetti) and three
-  themes (Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`). All game logic is on the server. The page only shows state and
-  sends indexes.
+- `web/static/js/*.js`: the page, as plain scripts (no build step, no modules) that `index.html` loads in
+  order with `defer`. They share their top-level names: a file may use anything from the files before it at
+  load time, and any function once the page has loaded. `common.js` (shared state and helpers) comes first and
+  `main.js` (start-up) last. A new file must be added to `index.html` (a test checks this). The files:
+  `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
+  (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
+  gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
+  `chat`. Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
+  logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
 
@@ -120,7 +128,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 - Put design notes, strategy and plans under `docs/` and link them from the README. Don't keep them only in
   local memory.
 - Tests use seeded `random.Random` and build boards directly. `tests/test_web.py` drives the server through
-  FastAPI's `TestClient`, and an autouse fixture zeroes `HAND_PAUSE`. New timing constants in `rooms.py`
+  FastAPI's `TestClient`, and an autouse fixture zeroes `HAND_PAUSE`. New timing constants in `settings.py`
   may need the same treatment.
 - `tests/conftest.py` points `AGGRAVATION_GAMES_DIR` at a temp folder for every test.
 - `tests/test_state_checks.py` plays random games on both boards and checks `Game.problems()` after every
