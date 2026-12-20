@@ -57,6 +57,10 @@ LAST_PEG_EXTRA = 1.5  # ...and by more again for a player's last peg out
 OPPONENT_WEIGHT = 0.8  # an opponent's progress, against your team's
 HOME_SHORT = 12  # for each peg that couldn't find a free home spot it can still reach
 DANGER_WEIGHT = 0.8  # how much of a peg's value counts as lost, times the chance it's hit
+# A 7 spread over two teammates' pegs can end thousands of different ways. Past this many, each
+# is first ranked by the quick score (no odds, no look at the rest of the hand), and only the
+# best this many get the full score.
+SHORTLIST = 40
 PARK_BONUS = 4  # a peg waiting just before the partner's home entry
 JACK_SKIP = 5  # a jack costs the next player (an opponent) their turn
 HAND_WEIGHT = 0.3  # how much the rest of the hand's best next plays count
@@ -309,15 +313,19 @@ def choose_play(game: Game, rng: random.Random | None = None, card: Card | None 
     options = card_options(player.hand, card) if card is not None else card_options(hand)
     if card is None:  # both jokers play the same, too
         options = list({("J*" if c.is_joker else c.rank, r): (c, r) for c, r in options}.values())
+    team = {p.color for p in game.team(player)}
+    partners = len(team) > 1
     for option, as_rank in options:
-        boards = set()
+        boards: dict[tuple, tuple[Move, list[Player]]] = {}
         for move in game.legal_moves(option, as_rank):
             trial = copy_pegs(game.players)
             apply_move(trial, player.color, move)
-            board = tuple((p.pos, p.blocking) for pl in trial for p in pl.pegs)
-            if board in boards:
-                continue
-            boards.add(board)
+            boards.setdefault(tuple((p.pos, p.blocking) for pl in trial for p in pl.pegs), (move, trial))
+        found = list(boards.values())
+        if len(found) > SHORTLIST:
+            found.sort(key=lambda mt: evaluate(mt[1], team, partners=partners), reverse=True)
+            found = found[:SHORTLIST]
+        for move, _trial in found:
             score = score_play(game, odds, option, move, as_rank)
             if score > best_score + 1e-9:
                 best, best_score = [(option, move, as_rank)], score

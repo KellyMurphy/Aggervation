@@ -9,7 +9,7 @@ from aggervation.boards import BOARD_6
 from aggervation.cards import Card
 from aggervation.game import Game
 from aggervation.models import PegPos
-from aggervation.rules import IllegalMove, Move, MoveKind, home_entry_steps, position_after
+from aggervation.rules import IllegalMove, Move, MoveKind, board_problems, home_entry_steps, position_after
 
 ORDER = ["RED", "GREEN", "ORANGE", "BLUE", "YELLOW", "PURPLE"]
 
@@ -192,37 +192,46 @@ def test_finished_teammates_pegs_are_not_offered():
     assert game.controlled_colors() == ["YELLOW"]
 
 
-def test_seven_finishes_on_one_teammate_only():
+def test_seven_finishes_across_both_teammates():
+    """A 7 that brings your last peg home can spread the rest over both teammates' pegs."""
     game = new_game(team_size=3)
     all_home(game, "RED", except_peg=3)
     place(game, "RED", 3, 137)  # 2 steps from the one home hole left (139)
-    place(game, "ORANGE", 0, 10)
-    place(game, "YELLOW", 0, 20)
+    orange, yellow = place(game, "ORANGE", 0, 10), place(game, "YELLOW", 0, 20)
     (c,) = give(game, "7H")
+    both = Move(MoveKind.SPLIT, splits=((3, 2),), partner_splits=(("ORANGE", 0, 2), ("YELLOW", 0, 3)))
+    assert both in game.legal_moves(c)
+    # Piece by piece: after an Orange peg moves, Yellow's are still offered.
+    after = game.seven_choices([("RED", 3, 2), ("ORANGE", 0, 2)])
+    assert {ch.color for ch in after if ch.steps > 0} == {"ORANGE", "YELLOW"}
+    game.play_card(c, game.seven_move([("RED", 3, 2), ("ORANGE", 0, 2), ("YELLOW", 0, 3)]))
+    assert game.player("RED").has_won()
+    assert (orange.travelled, yellow.travelled) == (12, 23)
+
+
+def test_finished_player_splits_a_seven_across_both_teammates():
+    game = new_game(team_size=3)
+    all_home(game, "RED")
+    orange, yellow = place(game, "ORANGE", 0, 10), place(game, "YELLOW", 0, 20)
+    (c,) = give(game, "7H")
+    assert {ch.color for ch in game.seven_choices([])} == {"ORANGE", "YELLOW"}
     moves = game.legal_moves(c)
-    assert moves and all(m.partner in ("ORANGE", "YELLOW") for m in moves if m.partner_splits)
-    assert {m.partner for m in moves if m.partner_splits} == {"ORANGE", "YELLOW"}
-    # Piece by piece: once a teammate's peg moves, the other teammate's pegs drop out.
-    first = game.seven_choices([("RED", 3, 2)])
-    assert {ch.color for ch in first} >= {"ORANGE", "YELLOW"}
-    after = game.seven_choices([("RED", 3, 2), ("ORANGE", 0, 1)])
-    assert {ch.color for ch in after if ch.steps > 0} == {"ORANGE"}
-    with pytest.raises(IllegalMove):
-        game.seven_move([("RED", 3, 2), ("ORANGE", 0, 2), ("YELLOW", 0, 3)])
+    assert Move(MoveKind.SPLIT, partner_splits=(("ORANGE", 0, 3), ("YELLOW", 0, 4))) in moves
+    assert Move(MoveKind.SPLIT, partner_splits=(("YELLOW", 0, 7),)) in moves  # one teammate is fine too
+    game.play_card(c, game.seven_move([("ORANGE", 0, 3), ("YELLOW", 0, 4)]))
+    assert (orange.travelled, yellow.travelled) == (13, 24)
+    assert "ORANGE peg 1 x3, YELLOW peg 1 x4" in game.log[-1]
 
 
-def test_finished_player_builds_a_seven_for_one_teammate():
+def test_finished_player_cannot_split_a_seven_onto_an_opponent():
     game = new_game(team_size=3)
     all_home(game, "RED")
     place(game, "ORANGE", 0, 10)
-    place(game, "YELLOW", 0, 20)
-    (c,) = give(game, "7H")
-    colors = {ch.color for ch in game.seven_choices([])}
-    assert colors == {"ORANGE", "YELLOW"}
-    move = game.seven_move([("YELLOW", 0, 7)])
-    assert move.color == "YELLOW"
-    game.play_card(c, move)
-    assert game.player("YELLOW").pegs[0].travelled == 27
+    place(game, "GREEN", 0, 30)
+    give(game, "7H")
+    assert "GREEN" not in {ch.color for ch in game.seven_choices([])}
+    with pytest.raises(IllegalMove):
+        game.seven_move([("ORANGE", 0, 3), ("GREEN", 0, 4)])
 
 
 # --- Saving ---
@@ -332,6 +341,27 @@ def test_six_player_room_saves_and_comes_back():
     again = Room.from_state(room.to_state())
     assert again.seat_count == 6 and again.team_size == 3
     assert again.game.seats == 6
+
+
+def test_room_plays_a_seven_split_across_both_teammates():
+    room = six_room()
+    room.set_teams("host", 3)
+    room.start("host")
+    game = room.game
+    game.current_idx, game.skip_pending, game.deal_pending = 0, False, False
+    for p in game.players:
+        for peg in p.pegs:
+            peg.pos, peg.travelled, peg.blocking = PegPos.base(peg.number), 0, False
+    all_home(game, "RED")
+    orange, yellow = place(game, "ORANGE", 0, 10), place(game, "YELLOW", 0, 20)
+    game.players[0].hand = [Card("7", "H"), Card("2", "S")]
+    room.laid = None
+    assert room.view("host")["game"]["playable"][0]
+    first = room.seven("host", 0, [], room.turn_seq)
+    assert {c["color"] for c in first["choices"]} == {"ORANGE", "YELLOW"}
+    room.play("host", 0, None, room.turn_seq, seven=[["ORANGE", 0, 3], ["YELLOW", 0, 4]])
+    assert (orange.travelled, yellow.travelled) == (13, 24)
+    assert board_problems(game.players) == []  # (the cards were set by hand, so only the pegs)
 
 
 def test_room_saved_before_six_players_loads_as_four():

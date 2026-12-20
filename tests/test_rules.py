@@ -537,7 +537,7 @@ def test_seven_finishes_on_partners_pegs_after_last_peg_home():
     place(game, "RED", 3, 89)  # 2 steps from the last free home slot (91)
     blue = place(game, "BLUE", 0, 10)
     (c,) = give(game, "7")
-    move = Move(MoveKind.SPLIT, splits=((3, 2),), partner="BLUE", partner_splits=((0, 5),))
+    move = Move(MoveKind.SPLIT, splits=((3, 2),), partner_splits=(("BLUE", 0, 5),))
     assert move in game.legal_moves(c)
     game.play_card(c, move)
     assert game.player("RED").has_won()
@@ -674,7 +674,7 @@ def test_seven_move_needs_own_pegs_first():
     with pytest.raises(IllegalMove):
         seven_move("RED", "BLUE", [("BLUE", 0, 2), ("RED", 0, 5)])
     move = seven_move("RED", "BLUE", [("RED", 0, 2), ("BLUE", 1, 5)])
-    assert move.splits == ((0, 2),) and move.partner == "BLUE" and move.partner_splits == ((1, 5),)
+    assert move.splits == ((0, 2),) and move.partner_splits == (("BLUE", 1, 5),)
 
 
 # --- Home row: exact counts (user's examples) ---

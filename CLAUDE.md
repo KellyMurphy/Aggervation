@@ -58,7 +58,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 - `game.py`: stateful `Game`. It handles deals (per board: 5/4/4 from 52 cards, or 5/4 from 54 with
   jokers), turn order, jack skips (`skip_pending`), auto-folding, teams (`team_size` 1, 2 or 3;
   `controlled_colors` switches to unfinished teammates' pegs once yours are all home, and a move for a
-  teammate's pegs carries `Move.color`), jokers (`play_card(card, move, as_rank)`), and winning. No pygame here. `to_state()`/`from_state()` serialize the whole
+  teammate's pegs carries `Move.color`; a 7 is always played as yourself, its teammates' parts in
+  `Move.partner_splits` as `(color, peg, steps)`, and may be split across both teammates), jokers (`play_card(card, move, as_rank)`), and winning. No pygame here. `to_state()`/`from_state()` serialize the whole
   game, used for saving rooms, suspended games and bug reports. `history` records every deal, play and fold, and
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
