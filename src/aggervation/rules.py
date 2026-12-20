@@ -40,12 +40,10 @@ Wherever these functions take ``partner`` it may be one colour or several.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import permutations
-from typing import Iterator
-
-from typing import Sequence
 
 from .boards import Board
 from .cards import Card
@@ -243,9 +241,8 @@ def _move_forward(players: list[Player], peg: Peg, steps: int, kill_passed: bool
             raise IllegalMove("Pegs can't jump or land on each other in home")
         if other.blocking:
             raise IllegalMove("A peg on its start spot is blocking the way")
-        if k == steps:  # landing on any peg, even your own, sends it back to base
-            send_to_base(players, other)
-        elif kill_passed:  # a 7 sends back every peg it passes, even your own
+        # Landing on any peg, even your own, sends it back to base; a 7 sends back every peg it passes.
+        if k == steps or kill_passed:
             send_to_base(players, other)
     peg.pos = position_after(peg.color, peg.travelled + steps, board)
     peg.travelled += steps
@@ -574,7 +571,7 @@ def can_finish_seven(players, color: str, partner, left: int,
         return False
     for ally in allies_of(partner):
         ally_in_play = [p.number for p in _player(players, ally).pegs if p.pos.zone is not Zone.BASE]
-        for used in range(0, 1 if partner_only else left):
+        for used in range(1 if partner_only else left):
             own_parts = [()] if used == 0 else _split_candidates(own_in_play, used)
             for own_part in own_parts:
                 trial = _board_after(players, color, partner, [(color, n, s) for n, s in own_part])

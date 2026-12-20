@@ -22,6 +22,7 @@ dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
 ]
 
 [project.scripts]
@@ -32,3 +33,16 @@ aggervation-web = "aggervation.web.server:main"
 # Run tests in parallel on every CPU (pytest-xdist): about 50s instead of 2.5 minutes.
 # For one quick test, add -n0 to skip starting the workers.
 addopts = "-n auto"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["src/aggervation/layout_data.py", "src/aggervation/layout_data_6.py"]  # generated
+
+[tool.ruff.lint]
+# ruff's default rules, except:
+ignore = [
+    # Bad saved data is always a ValueError, whatever was wrong with it: the loaders catch exactly
+    # that to put a broken file aside (as .bad) instead of crashing. TypeError would slip past them.
+    "TRY004",
+]

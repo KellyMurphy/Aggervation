@@ -11,7 +11,7 @@ here). Steps run in order, so a file several versions behind goes through each o
 from __future__ import annotations
 
 import copy
-from typing import Callable
+from collections.abc import Callable
 
 Migration = Callable[[dict], dict]
 

@@ -1,6 +1,6 @@
 """Board geometry and drawing helpers (pygame)."""
 
-from collections.abc import Set
+from collections.abc import Set as AbstractSet
 
 import pygame
 
@@ -81,7 +81,7 @@ def peg_under(players: list[Player], pos) -> Peg | None:
 
 # --- Drawing ---
 
-PegKeys = Set[tuple[str, int]]  # (color, peg number) pairs
+PegKeys = AbstractSet[tuple[str, int]]  # (color, peg number) pairs
 
 
 def draw_board(

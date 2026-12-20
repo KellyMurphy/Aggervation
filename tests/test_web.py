@@ -6,17 +6,17 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from aggervation.cards import Card
+from aggervation import hard_bot
 from aggervation.boards import BOARD_4
+from aggervation.cards import Card
 from aggervation.game import Game
 from aggervation.models import PegPos
 from aggervation.rules import position_after
-from aggervation import hard_bot
 from aggervation.web import settings
 from aggervation.web.manager import RoomManager
 from aggervation.web.rooms import Room, RoomError, new_code, normalize_code
-from aggervation.web.settings import LOBBY, OVER, PLAYING
 from aggervation.web.server import app, manager
+from aggervation.web.settings import LOBBY, OVER, PLAYING
 
 PLAYER_ORDER = list(BOARD_4.order)
 CODE_RE = re.compile(r"^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
@@ -387,7 +387,6 @@ def test_only_the_host_closes_a_game_and_not_mid_game():
 
 def test_computer_plays_its_turn_after_a_pause(monkeypatch):
     room = started_room(humans=("host",))
-    t = room.last_change
     # Find a computer's turn.
     while room.game.current_player.color == "RED":
         play_first_legal(room)
@@ -792,7 +791,7 @@ def test_cant_lay_a_card_that_cant_move():
 
 
 def test_everyone_sees_the_laid_card_face_up():
-    room, game = seven_room()
+    room, _game = seven_room()
     room.lay("host", 1, room.turn_seq)
     other = room.view("a")["game"]
     assert other["laid"] == {"color": "RED", "index": 1, "card": {"rank": "2", "suit": "S", "label": other["laid"]["card"]["label"]}}
@@ -867,7 +866,7 @@ def test_lay_over_websockets(client):
     with client.websocket_connect(f"/ws/{code}?token=host&name=Kelly") as host:
         host.receive_json()
         host.send_json({"type": "start"})
-        state = host.receive_json()
+        host.receive_json()
         room = manager.rooms[code]
         room.computers.clear()  # keep the computers from moving while we look
         game = room.game
@@ -952,7 +951,7 @@ def test_page_links_its_files_by_version(client):
 
     page = client.get("/g/XU8R-D4FG").text
     scripts = re.findall(r'src="/static/js/([a-z]+\.js)\?v=([0-9a-f]+)"', page)
-    assert [name for name, _ in scripts][0] == "common.js" and scripts[-1][0] == "main.js"
+    assert scripts[0][0] == "common.js" and scripts[-1][0] == "main.js"
     assert {v for _, v in scripts} == {server.VERSION}
     assert f'href="/static/style.css?v={server.VERSION}"' in page
     for name, _ in scripts:
@@ -1211,7 +1210,7 @@ def test_one_broken_game_does_not_stop_the_loop(monkeypatch, tmp_path):
     broken, good = computer_turn_room(), computer_turn_room()
     broken.code, good.code = "BROK-ENNN", "GOOD-GAME"
     monkeypatch.setattr(manager, "rooms", {broken.code: broken, good.code: good})
-    monkeypatch.setattr(manager, "cleanup", lambda: [])
+    monkeypatch.setattr(manager, "cleanup", list)
     for room in (broken, good):
         room.last_change -= 1000
     real = Room.play_computer_turn

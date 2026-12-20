@@ -7,8 +7,7 @@ import random
 import pytest
 from fastapi.testclient import TestClient
 
-from aggervation.web import settings
-from aggervation.web import server, store
+from aggervation.web import server, settings, store
 from aggervation.web.admin import admin_app
 from aggervation.web.manager import RoomManager
 from aggervation.web.rooms import Room
@@ -100,7 +99,7 @@ def test_laid_card_is_kept():
 
 
 def test_bad_saved_games_are_skipped():
-    manager, room = new_room()
+    _manager, room = new_room()
     good = room.to_state()
     broken = {**good, "code": "ABCD-EFGH", "phase": "nonsense"}
     fresh = RoomManager()

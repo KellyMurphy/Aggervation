@@ -1,7 +1,7 @@
 import random
 
-from aggervation.boards import BOARD_4
 from aggervation import bot, hard_bot
+from aggervation.boards import BOARD_4
 from aggervation.cards import Card
 from aggervation.game import Game, Zone
 from aggervation.hard_bot import CardOdds, _hit_chance, choose_play, home_shortfall
@@ -77,7 +77,7 @@ def test_stays_out_of_reach_when_it_costs_little():
     place(game, "RED", 0, 20)
     place(game, "GREEN", 0, 6)  # Green starts at 24: hole 30
     assert bot.choose_play(game, random.Random(0))[0].rank == "Q"
-    card, move, _ = choose_play(game, random.Random(0))
+    card, _move, _ = choose_play(game, random.Random(0))
     assert card.rank == "9"
 
 
@@ -88,7 +88,7 @@ def test_packs_the_home_row():
     for num, travelled in ((0, 91), (1, 93), (2, 94), (3, 30)):
         place(game, "RED", num, travelled)
     assert home_shortfall(game.player("RED")) == 1
-    card, move, _ = choose_play(game, random.Random(0))
+    _card, move, _ = choose_play(game, random.Random(0))
     assert move.kind is MoveKind.FORWARD and move.peg == 0
 
 
@@ -102,7 +102,7 @@ def test_lays_a_jack_when_skipped():
 def test_keeps_to_a_laid_card():
     game = setup("A", "5")
     place(game, "RED", 0, 10)
-    card, move, _ = choose_play(game, random.Random(0), Card("5", "H"))
+    card, _move, _ = choose_play(game, random.Random(0), Card("5", "H"))
     assert card.rank == "5"
 
 
@@ -128,6 +128,6 @@ def test_a_hand_of_sevens_is_quick():
     place(game, "BLUE", 1, 67)
     place(game, "YELLOW", 3, 67)
     started = time.perf_counter()
-    card, move, _ = choose_play(game, random.Random(0))
+    card, _move, _ = choose_play(game, random.Random(0))
     assert time.perf_counter() - started < 3
     assert card.rank in ("7", "9")

@@ -27,9 +27,10 @@ from __future__ import annotations
 import random
 from math import comb
 
+from .bot import JOKER_COST, Play, card_options, skip_card
 from .cards import RANKS, Card
 from .game import JACK, Game
-from .models import HOME_LEN, PEGS_PER_PLAYER, Player, PegPos, Zone
+from .models import HOME_LEN, PEGS_PER_PLAYER, PegPos, Player, Zone
 from .rules import (
     BACKWARD_STEPS,
     CARD_STEPS,
@@ -46,7 +47,6 @@ from .rules import (
     position_after,
     travelled_at,
 )
-from .bot import JOKER_COST, Play, card_options, skip_card
 
 OUT_OF_BASE = 10  # value of just being on the board
 HOME_BONUS = 25  # a peg in home is safe for good
@@ -148,9 +148,9 @@ def _hit_chance(players: list[Player], target, opponents: list[Player], odds: Ca
                 continue
             # Forward onto it: how far ahead of this peg is the target (along this peg's way)?
             ahead = travelled_at(opp.color, hole, board) - peg.travelled
-            if 0 < ahead <= 13 and peg.travelled + ahead <= home_entry_steps(opp.color, board):
-                if position_after(opp.color, peg.travelled + ahead, board) == target.pos:
-                    ranks |= FORWARD_HITS.get(ahead, set())
+            if (0 < ahead <= 13 and peg.travelled + ahead <= home_entry_steps(opp.color, board)
+                    and position_after(opp.color, peg.travelled + ahead, board) == target.pos):
+                ranks |= FORWARD_HITS.get(ahead, set())
             # Backwards onto it with a 6.
             back = PegPos.track(start + peg.travelled - BACKWARD_STEPS, board.track_len)
             if back == target.pos:

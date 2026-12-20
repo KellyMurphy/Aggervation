@@ -8,10 +8,11 @@ from __future__ import annotations
 import dataclasses
 import random
 from collections import Counter
+from typing import ClassVar
 
 from .boards import Board, board_for
 from .cards import RANKS, Card, Deck, full_deck, parse_card
-from .models import (  # noqa: F401  (re-exported for callers)
+from .models import (
     HOME_LEN,
     PEGS_PER_PLAYER,
     Peg,
@@ -19,7 +20,6 @@ from .models import (  # noqa: F401  (re-exported for callers)
     Player,
     Zone,
 )
-from .versioning import Migration, upgrade
 from .rules import (
     SPLIT_RANK,
     IllegalMove,
@@ -36,6 +36,7 @@ from .rules import (
     seven_move,
     seven_preview,
 )
+from .versioning import Migration, upgrade
 
 JACK = "J"
 
@@ -325,7 +326,7 @@ class Game:
     STATE_VERSION = 2
     # When the saved shape changes: bump STATE_VERSION and add {old_version: step} here, where the
     # step turns version-N data into version N + 1 (see versioning.py). Old saves then still load.
-    STATE_MIGRATIONS: dict[int, Migration] = {1: _migrate_state_1}
+    STATE_MIGRATIONS: ClassVar[dict[int, Migration]] = {1: _migrate_state_1}
 
     def to_state(self) -> dict:
         """Everything needed to rebuild this game exactly, as plain JSON-able data."""
@@ -628,7 +629,7 @@ class Game:
         Legs with the same ``step`` move together; steps play one after another. A peg sent back
         to base flies home in the step right after the one that knocked it off.
         """
-        hole = lambda pos: {"zone": pos.zone.value, "index": pos.index}  # noqa: E731
+        hole = lambda pos: {"zone": pos.zone.value, "index": pos.index}
         now = dict(before)  # where each peg is as the legs play out
         legs: list[dict] = []
         step_no = 0

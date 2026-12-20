@@ -5,12 +5,11 @@ import sys
 
 import pygame
 
-from .bot import choose_play
 from .boards import BOARD_4
+from .bot import choose_play
 from .game import Game
 from .selection import Selection
 from .view import (
-    PLAYER_ORDER,
     BOARD_CENTER,
     COLOR_BG,
     COLOR_BOARD,
@@ -18,6 +17,7 @@ from .view import (
     COLOR_TEXT,
     HEIGHT,
     PLAYER_COLORS,
+    PLAYER_ORDER,
     WIDTH,
     blit_centered,
     card_at,

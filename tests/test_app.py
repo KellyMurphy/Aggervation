@@ -5,9 +5,9 @@ import random
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-import pygame  # noqa: E402
+import pygame
 
-from aggervation.main import COMPUTER, HUMAN, App  # noqa: E402
+from aggervation.main import COMPUTER, HUMAN, App
 
 
 def test_four_computers_play_a_game_and_return_to_setup():

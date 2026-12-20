@@ -140,7 +140,7 @@ async def computer_turns() -> None:
             for code, room in list(manager.rooms.items()):
                 try:
                     await room_tick(code, room)
-                except Exception:
+                except Exception:  # noqa: BLE001 - one game's error mustn't stop the others
                     await room_failed(code, room)
                 await save_reports(room.take_reports())  # games that went wrong (see Room._check)
             # Games everyone left, or nobody has played in for an hour (saved if partway through).
@@ -151,7 +151,7 @@ async def computer_turns() -> None:
             if removed:
                 await save_games()  # their records go to the history folder, saved games to saved/
                 await asyncio.to_thread(store.remove_active, removed)
-        except Exception:
+        except Exception:  # noqa: BLE001 - nor stop the loop itself
             print("Error in the computer-turns loop (it carries on):\n" + traceback.format_exc(),
                   flush=True)
 
