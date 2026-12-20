@@ -21,9 +21,9 @@ The rules are the same as the 4-player game, except for these:
   - **3 teams of 2**: players opposite each other (Red & Blue, Green & Yellow, Orange & Purple)
   - **2 teams of 3**: every other seat (Red, Orange & Yellow against Green, Blue & Purple)
 - **Finishing on a team:** once all your pegs are home, you play for your team. With each card
-  you can move the pegs of **any** teammate who isn't finished yet. A 7 that brings your last peg
-  home can spend the rest of its count on any of your teammates' pegs. A team wins when all its
-  pegs are home (12 for a team of 3).
+  you can move the pegs of **any** teammate who isn't finished yet. A **7** can be split across
+  both teammates' pegs, and so can the rest of a 7 that brings your last peg home. A team wins when
+  all its pegs are home (12 for a team of 3).
 
 ## How it's built
 
@@ -38,6 +38,13 @@ The rules are the same as the 4-player game, except for these:
 - A joker is played by naming the card it stands for (`as_rank`). The rules only ever see that
   card, so the moves themselves didn't change.
 - Saved games record the board and team size; older saves load as 4-player games.
+- A 7 is always played as yourself: each part says whose peg it moves (`Move.partner_splits`
+  holds the teammates' parts). Spread over two teammates' 8 pegs, a 7 can end thousands of
+  different ways, so `rules._ally_splits` searches by the board each part leaves rather than by
+  the order of the parts (many orders end the same). Even so, listing every one takes up to about
+  2 seconds when all 8 of those pegs are out. The page doesn't list them: it builds a 7 a step
+  at a time. Hard Mode ranks them by its quick score and scores only the best 40 in full
+  (`hard_bot.SHORTLIST`). In test games, the slowest computer move took under 2 seconds.
 
 ## Not planned yet
 

@@ -103,7 +103,8 @@ The same rules on a bigger, six-sided board, with these differences
   Red & Blue, Green & Yellow, Orange & Purple), or **2 teams of 3** (every other seat: Red, Orange & Yellow
   against Green, Blue & Purple).
 - Once all your pegs are home, each card you play can move the pegs of **any** teammate who isn't finished
-  yet: you pick whose. A 7 that brings your last peg home can use the rest of its count on one teammate's pegs.
+  yet: you pick whose. A **7** can be split across both teammates' pegs, and so can the rest of a 7 that
+  brings your last peg home.
 - A team wins when all of its pegs are home (12 for a team of 3).
 
 ## Running it

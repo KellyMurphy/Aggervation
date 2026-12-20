@@ -193,15 +193,18 @@ class Game:
         return self.controlled_colors(player)[0]
 
     def finish_on(self, player: Player) -> tuple[str, ...]:
-        """The teammates a 7 bringing ``player``'s last peg home may go on to."""
-        if player.has_won():
-            return ()
+        """The teammates whose pegs ``player``'s 7 may move once all ``player``'s pegs are home
+        (before the 7 or partway through it): every one who isn't finished, so one 7 can be
+        split across two teammates' pegs."""
         return tuple(t.color for t in self.teammates(player) if not t.has_won())
 
     def _moves_for(self, player: Player, card: Card) -> list[Move]:
         """Every legal move with ``card`` (already a plain card, not a joker) for ``player``."""
-        moves = []
         finish_on = self.finish_on(player)
+        if card.rank == SPLIT_RANK:
+            # A 7 is always played as yourself: its parts say whose pegs they move.
+            return legal_moves(self.players, player.color, card, finish_on)
+        moves = []
         for control in self.controlled_colors(player):
             found = legal_moves(self.players, control, card, finish_on)
             if control != player.color:
@@ -214,8 +217,11 @@ class Game:
         if any(c.is_joker for c in cards):
             plain += [Card(r, "S") for r in RANKS]
         finish_on = self.finish_on(player)
-        return any(has_legal_move(self.players, control, plain, finish_on)
-                   for control in self.controlled_colors(player))
+        sevens = [c for c in plain if c.rank == SPLIT_RANK][:1]
+        others = [c for c in plain if c.rank != SPLIT_RANK]
+        return (any(has_legal_move(self.players, control, others, finish_on)
+                    for control in self.controlled_colors(player))
+                or (bool(sevens) and has_legal_move(self.players, player.color, sevens, finish_on)))
 
     @staticmethod
     def played_as(card: Card, as_rank: str | None) -> Card:
@@ -290,36 +296,19 @@ class Game:
                     peg.blocking = True
         return sorted(set(found), key=self.board.order.index)
 
-    # A 7 is chosen one piece at a time (see rules.seven_choices). With several teammates to
-    # help, the first part chosen says whose pegs this 7 moves.
-    def _seven_args(self, segments) -> tuple[str, tuple[str, ...]]:
-        player = self.current_player
-        controls = self.controlled_colors(player)
-        control = controls[0]
-        if len(controls) > 1 and segments:
-            control = segments[0][0]
-            if control not in controls:
-                raise IllegalMove("You can't move those pegs")
-        return control, self.finish_on(player)
-
+    # A 7 is chosen one piece at a time (see rules.seven_choices). It's always played as the
+    # current player: once their pegs are home, its parts may move any unfinished teammate's.
     def seven_choices(self, segments) -> list[SevenChoice]:
-        segments = tuple(tuple(s) for s in segments)
-        controls = self.controlled_colors()
-        if len(controls) > 1 and not segments:
-            finish_on = self.finish_on(self.current_player)
-            return [c for control in controls
-                    for c in seven_choices(self.players, control, finish_on, segments)]
-        control, finish_on = self._seven_args(segments)
-        return seven_choices(self.players, control, finish_on, segments)
+        player = self.current_player
+        return seven_choices(self.players, player.color, self.finish_on(player), segments)
 
     def seven_preview(self, segments):
-        control, finish_on = self._seven_args(segments)
-        return seven_preview(self.players, control, finish_on, segments)
+        player = self.current_player
+        return seven_preview(self.players, player.color, self.finish_on(player), segments)
 
     def seven_move(self, segments) -> Move:
-        control, finish_on = self._seven_args(segments)
-        move = seven_move(control, finish_on, segments)
-        return dataclasses.replace(move, color=control) if control != self.current_player.color else move
+        player = self.current_player
+        return seven_move(player.color, self.finish_on(player), segments)
 
     # --- Saving and restoring (for troubleshooting) ---
 
@@ -517,18 +506,22 @@ class Game:
                     raise IllegalMove(f"{label} can't move; play a different card")
                 raise IllegalMove(f"Choose how to move with {label}")
             controls = self.controlled_colors(player)
-            if move.color is None and controls != [player.color] and len(controls) == 1:
+            if effective.rank == SPLIT_RANK:
+                controls = [player.color]  # a 7 is played as yourself; its parts say whose pegs
+            elif move.color is None and controls != [player.color] and len(controls) == 1:
                 move = dataclasses.replace(move, color=controls[0])  # only one teammate to help
             control = move.color or player.color
             if control not in controls:
                 raise IllegalMove("You can't move those pegs")
             finish_on = self.finish_on(player)
-            moves = self._moves_for(player, effective)
-            if not moves:
-                raise IllegalMove(f"{label} can't move; play a different card")
-            # A 7 chosen piece by piece may move a peg more than once, so it's checked directly.
-            seven_ok = effective.rank == SPLIT_RANK and is_legal_seven(self.players, control, finish_on, move)
-            if move not in moves and not seven_ok:
+            if effective.rank == SPLIT_RANK:
+                # Checked directly: a 7 chosen piece by piece may move a peg more than once, and
+                # listing every 7 can be slow (thousands, with two teammates' pegs to spread over).
+                if not is_legal_seven(self.players, control, finish_on, move):
+                    raise IllegalMove("That move isn't allowed")
+            elif move not in self._moves_for(player, effective):
+                if not self._moves_for(player, effective):
+                    raise IllegalMove(f"{label} can't move; play a different card")
                 raise IllegalMove("That move isn't allowed")
             before = self._positions()
             routes = self._routes(control, move)

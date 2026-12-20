@@ -33,14 +33,14 @@ Partners (opposite seats: Red & Blue, Green & Yellow):
 Six players (see docs/six-player.md): the same rules on a bigger board, with two
 jokers that can be played as any card (handled in game.py), and teams of 2 or 3.
 On a team of 3, once your pegs are home each card may move any unfinished
-teammate's pegs; a 7 finishing your last peg may go on to one teammate's pegs.
+teammate's pegs, and a 7 may be split across both teammates' pegs (also the rest
+of a 7 that brings your last peg home).
 Wherever these functions take ``partner`` it may be one colour or several.
 """
 
 from __future__ import annotations
 
-import copy
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum
 from itertools import permutations
@@ -78,19 +78,17 @@ class Move:
     steps: int = 0  # FORWARD / BACKWARD
     target: tuple[str, int] | None = None  # SWAP: (color, peg number) to trade places with
     splits: tuple[tuple[int, int], ...] = ()  # SPLIT: (peg number, steps), applied in order
-    # SPLIT with partners: once the 7 has brought your last peg home, the rest
-    # of it may move your partner's pegs. Applied after ``splits``.
-    partner: str | None = None
-    partner_splits: tuple[tuple[int, int], ...] = ()
+    # SPLIT with teammates: once your pegs are all home (before the 7, or partway through it),
+    # the rest of it moves your teammates' pegs, any of them: (color, peg number, steps).
+    # Applied after ``splits``.
+    partner_splits: tuple[tuple[str, int, int], ...] = ()
     # Whose pegs ``peg`` and ``splits`` refer to when it isn't the player's own: a player whose
     # pegs are all home moves a teammate's (see Game.controlled_colors). None means the player's.
     color: str | None = None
 
     def segments(self, color: str) -> list[tuple[str, int, int]]:
         """A 7's parts as (color, peg number, steps), in order."""
-        return [(color, n, s) for n, s in self.splits] + [
-            (self.partner, n, s) for n, s in self.partner_splits if self.partner
-        ]
+        return [(color, n, s) for n, s in self.splits] + list(self.partner_splits)
 
     def describe(self) -> str:
         if self.kind is MoveKind.ENTER:
@@ -103,7 +101,7 @@ class Move:
             color, num = self.target
             return f"swapped peg {self.peg + 1} with {color} peg {num + 1}"
         parts = [f"peg {n + 1} x{s}" for n, s in self.splits]
-        parts += [f"{self.partner} peg {n + 1} x{s}" for n, s in self.partner_splits]
+        parts += [f"{c} peg {n + 1} x{s}" for c, n, s in self.partner_splits]
         return f"split 7: {', '.join(parts)}"
 
 
@@ -139,7 +137,7 @@ def board_of(players: list[Player]) -> Board:
     return players[0].board
 
 
-def allies_of(partner: str | Sequence[str] | None) -> tuple[str, ...]:
+def allies_of(partner: str | Iterable[str] | None) -> tuple[str, ...]:
     """The teammates a 7 may finish on, from one colour, several, or None."""
     if partner is None:
         return ()
@@ -312,32 +310,28 @@ def apply_move(players: list[Player], color: str, move: Move) -> None:
         target_color, target_num = move.target
         _swap(own[move.peg], _player(players, target_color).pegs[target_num], board_of(players))
     elif kind is MoveKind.SPLIT:
-        total = sum(s for _, s in move.splits) + sum(s for _, s in move.partner_splits)
-        if total != SPLIT_TOTAL:
+        segments = move.segments(color)
+        if seven_used(segments) != SPLIT_TOTAL:
             raise IllegalMove("A 7 must use all 7 steps")
-        if move.partner_splits and move.partner is None:
-            raise IllegalMove("You can only move your partner's pegs once all yours are home")
-        apply_segments(players, color, move.partner, move.segments(color))
+        # Whether these are really teammates is checked when the move is chosen (legal_moves,
+        # is_legal_seven); here, only that your own pegs are home first.
+        apply_segments(players, color, {c for c, _, _ in move.partner_splits}, segments)
 
 
 def apply_segments(players: list[Player], color: str, partner, segments) -> None:
     """Carry out parts of a 7, given as (color, peg number, steps), in order.
 
-    A peg may appear more than once. Partner pegs may only move once all of
-    ``color``'s pegs are home, and only one teammate's.
+    A peg may appear more than once. Teammates' pegs (any of ``partner``) may only move once
+    all of ``color``'s pegs are home.
     """
     own = _player(players, color).pegs
     allies = allies_of(partner)
-    helped = None
     for seg_color, num, steps in segments:
         if steps <= 0:
             raise IllegalMove("Each part of a 7 must move at least 1 step")
         if seg_color != color:
             if seg_color not in allies:
                 raise IllegalMove("A 7 can only move your own pegs")
-            if helped not in (None, seg_color):
-                raise IllegalMove("A 7 can only finish on one teammate's pegs")
-            helped = seg_color
             if not all(p.pos.zone is Zone.HOME for p in own):
                 raise IllegalMove("You can only move your partner's pegs once all yours are home")
         _move_forward(players, _player(players, seg_color).pegs[num], steps, kill_passed=True)
@@ -357,8 +351,12 @@ def apply_partial_split(players: list[Player], segments, color: str | None = Non
 
 
 def copy_pegs(players: list[Player]) -> list[Player]:
-    """A copy of the board (pegs only) that can be changed freely."""
-    return [Player(p.color, [copy.copy(peg) for peg in p.pegs], board=p.board) for p in players]
+    """A copy of the board (pegs only) that can be changed freely. Pegs are built directly, not
+    with copy.copy: this runs a great many times while finding moves, and is several times faster."""
+    return [
+        Player(p.color, [Peg(g.color, g.number, g.pos, g.travelled, g.blocking) for g in p.pegs], board=p.board)
+        for p in players
+    ]
 
 
 # --- Finding legal moves ---
@@ -381,14 +379,56 @@ def _split_candidates(
                 yield tuple(zip(order, parts))
 
 
-def _partner_seven_candidates(players: list[Player], color: str, partner: str) -> Iterator[Move]:
-    """7s that bring all your pegs home with part of the count, then move your partner's pegs."""
+def _signature(players: list[Player]) -> tuple:
+    """Where every peg is, to tell boards apart."""
+    return tuple((p.pos, p.travelled, p.blocking) for pl in players for p in pl.pegs)
+
+
+def _ally_splits(players: list[Player], allies: tuple[str, ...], left: int,
+                 ) -> Iterator[tuple[tuple[Segment, ...], list[Player]]]:
+    """Every different way to use ``left`` steps of a 7 on the teammates' pegs (any of them, in
+    any order, a peg more than once): (parts, board after). Lazy, so asking whether there is
+    one stops at the first.
+
+    It searches by the board each part leaves, not by the order of the parts: many orders end
+    the same way, and trying every order over two teammates' 8 pegs would be far too slow."""
+    seen: set[tuple] = set()
+
+    def walk(board, segs, left):
+        key = (_signature(board), left)
+        if key in seen:
+            return
+        seen.add(key)
+        if left == 0:
+            yield segs, board
+            return
+        for ally in allies:
+            for peg in _player(board, ally).pegs:
+                if peg.pos.zone is Zone.BASE:
+                    continue
+                for steps in range(1, left + 1):
+                    trial = copy_pegs(board)
+                    try:
+                        _move_forward(trial, _player(trial, ally).pegs[peg.number], steps, kill_passed=True)
+                    except IllegalMove:
+                        break  # past the end of home, or a blocker in the way: further fails too
+                    yield from walk(trial, add_seven_steps(segs, ally, peg.number, steps), left - steps)
+
+    yield from walk(players, (), left)
+
+
+def _own_parts_home(players: list[Player], color: str, max_used: int,
+                    ) -> Iterator[tuple[tuple[tuple[int, int], ...], list[Player]]]:
+    """Ways to bring all of ``color``'s pegs home with up to ``max_used`` steps of a 7 (none, if
+    they're home already): (parts, board after)."""
     pegs = _player(players, color).pegs
     if any(p.pos.zone is Zone.BASE for p in pegs):
         return  # can't get every peg home this turn
+    if all(p.pos.zone is Zone.HOME for p in pegs):
+        yield (), players
+        return
     in_play = [p.number for p in pegs]
-    partner_pegs = [p.number for p in _player(players, partner).pegs if p.pos.zone is not Zone.BASE]
-    for used in range(1, SPLIT_TOTAL):
+    for used in range(1, max_used + 1):
         for own_part in _split_candidates(in_play, used):
             trial = copy_pegs(players)
             try:
@@ -396,10 +436,16 @@ def _partner_seven_candidates(players: list[Player], color: str, partner: str) -
                     _move_forward(trial, _player(trial, color).pegs[num], steps, kill_passed=True)
             except IllegalMove:
                 continue
-            if not all(p.pos.zone is Zone.HOME for p in _player(trial, color).pegs):
-                continue
-            for rest in _split_candidates(partner_pegs, SPLIT_TOTAL - used):
-                yield Move(MoveKind.SPLIT, splits=own_part, partner=partner, partner_splits=rest)
+            if all(p.pos.zone is Zone.HOME for p in _player(trial, color).pegs):
+                yield own_part, trial
+
+
+def _partner_seven_candidates(players: list[Player], color: str, allies: tuple[str, ...]) -> Iterator[Move]:
+    """7s that move teammates' pegs: once all your pegs are home, before the 7 or with part of it."""
+    for own_part, trial in _own_parts_home(players, color, SPLIT_TOTAL - 1):
+        left = SPLIT_TOTAL - sum(s for _, s in own_part)
+        for rest, _board in _ally_splits(trial, allies, left):
+            yield Move(MoveKind.SPLIT, splits=own_part, partner_splits=rest)
 
 
 def _is_legal(players: list[Player], color: str, move: Move) -> bool:
@@ -442,31 +488,28 @@ def _candidates(players: list[Player], color: str, card: Card) -> list[Move]:
     return candidates
 
 
-def _all_candidates(players: list[Player], color: str, card: Card, partner) -> Iterator[Move]:
-    yield from _candidates(players, color, card)
-    if card.rank == SPLIT_RANK:
-        for ally in allies_of(partner):
-            yield from _partner_seven_candidates(players, color, ally)
+def _legal(players: list[Player], color: str, card: Card, partner) -> Iterator[Move]:
+    """The legal moves, lazily. Teammate 7s are found by playing them out (see _ally_splits),
+    so they're legal already and aren't checked again."""
+    for move in _candidates(players, color, card):
+        if _is_legal(players, color, move):
+            yield move
+    if card.rank == SPLIT_RANK and allies_of(partner):
+        yield from _partner_seven_candidates(players, color, allies_of(partner))
 
 
 def legal_moves(players: list[Player], color: str, card: Card, partner=None) -> list[Move]:
     """Legal moves with ``card`` for ``color``'s pegs.
 
-    ``partner``: the partner (or partners) whose pegs a 7 may finish on once all of
-    ``color``'s pegs are home.
+    ``partner``: the teammate (or teammates) whose pegs a 7 may move once all of ``color``'s
+    pegs are home.
     """
-    return [
-        m for m in _all_candidates(players, color, card, partner) if _is_legal(players, color, m)
-    ]
+    return list(_legal(players, color, card, partner))
 
 
 def has_legal_move(players: list[Player], color: str, cards: list[Card], partner=None) -> bool:
     """True if any of ``cards`` has a legal move. Stops at the first one found."""
-    return any(
-        _is_legal(players, color, m)
-        for card in cards
-        for m in _all_candidates(players, color, card, partner)
-    )
+    return any(True for card in cards for _ in _legal(players, color, card, partner))
 
 
 # --- Choosing a 7 one step at a time ---
@@ -526,24 +569,16 @@ def seven_move(color: str, partner, segments) -> Move:
     """Turn a finished 7 (list of parts) into a Move. Your own pegs' parts must come first."""
     segments = [tuple(s) for s in segments]
     own = tuple((n, s) for c, n, s in segments if c == color)
-    theirs = tuple((n, s) for c, n, s in segments if c != color)
+    theirs = tuple(s for s in segments if s[0] != color)
     if any(c == color for c, _, _ in segments[len(own):]):
         raise IllegalMove("Move your own pegs before your partner's")
-    helped = {c for c, _, _ in segments if c != color}
-    if theirs and (len(helped) > 1 or not helped <= set(allies_of(partner))):
+    if not {c for c, _, _ in theirs} <= set(allies_of(partner)):
         raise IllegalMove("A 7 can only move your own pegs")
-    return Move(MoveKind.SPLIT, splits=own, partner=helped.pop() if theirs else None,
-                partner_splits=theirs)
+    return Move(MoveKind.SPLIT, splits=own, partner_splits=theirs)
 
 
 def _partner_started(color: str, segments) -> bool:
     return any(c != color for c, _, _ in segments)
-
-
-def _narrow(color: str, partner, segments) -> tuple[str, ...]:
-    """The teammates the rest of a 7 may still go on: once it has moved one, only that one."""
-    helped = [c for c, _, _ in segments if c != color]
-    return (helped[0],) if helped else allies_of(partner)
 
 
 def _board_after(players, color, partner, segments) -> list[Player] | None:
@@ -558,28 +593,22 @@ def _board_after(players, color, partner, segments) -> list[Player] | None:
 
 def can_finish_seven(players, color: str, partner, left: int,
                      partner_only: bool = False) -> bool:
-    """Can ``left`` more steps of a 7 be used from this board?"""
+    """Can ``left`` more steps of a 7 be used from this board? ``partner_only``: the 7 has moved
+    on to teammates' pegs, so the rest goes on theirs."""
     if left == 0:
         return True
     own = _player(players, color).pegs
-    own_in_play = [p.number for p in own if p.pos.zone is not Zone.BASE]
     if not partner_only:
+        own_in_play = [p.number for p in own if p.pos.zone is not Zone.BASE]
         for split in _split_candidates(own_in_play, left):
             if _board_after(players, color, partner, [(color, n, s) for n, s in split]):
                 return True
-    if not allies_of(partner) or any(p.pos.zone is Zone.BASE for p in own):
+    allies = allies_of(partner)
+    if not allies:
         return False
-    for ally in allies_of(partner):
-        ally_in_play = [p.number for p in _player(players, ally).pegs if p.pos.zone is not Zone.BASE]
-        for used in range(1 if partner_only else left):
-            own_parts = [()] if used == 0 else _split_candidates(own_in_play, used)
-            for own_part in own_parts:
-                trial = _board_after(players, color, partner, [(color, n, s) for n, s in own_part])
-                if trial is None or not all(p.pos.zone is Zone.HOME for p in _player(trial, color).pegs):
-                    continue
-                for rest in _split_candidates(ally_in_play, left - used):
-                    if _board_after(trial, color, partner, [(ally, n, s) for n, s in rest]):
-                        return True
+    for own_part, trial in _own_parts_home(players, color, 0 if partner_only else left - 1):
+        if any(True for _ in _ally_splits(trial, allies, left - sum(s for _, s in own_part))):
+            return True
     return False
 
 
@@ -598,7 +627,7 @@ def seven_choices(players, color: str, partner, segments) -> list[SevenChoice]:
     """
     segments = tuple(tuple(s) for s in segments)
     now = seven_preview(players, color, partner, segments)
-    allies = _narrow(color, partner, segments)
+    allies = allies_of(partner)
     left = SPLIT_TOTAL - seven_used(segments)
     started = _partner_started(color, segments)
     choices: list[SevenChoice] = []
@@ -609,11 +638,9 @@ def seven_choices(players, color: str, partner, segments) -> list[SevenChoice]:
         movers += [p for ally in allies for p in _player(now, ally).pegs if p.pos.zone is not Zone.BASE]
     for peg in movers:
         partner_only = started or peg.color != color
-        # Once the 7 moves a teammate's peg, the rest of it stays with that teammate.
-        rest_on = (peg.color,) if peg.color != color else allies
         for steps in range(1, left + 1):
             trial = _board_after(now, color, partner, [(peg.color, peg.number, steps)])
-            if trial is None or not can_finish_seven(trial, color, rest_on, left - steps, partner_only):
+            if trial is None or not can_finish_seven(trial, color, allies, left - steps, partner_only):
                 continue
             sent = tuple(
                 (p.color, p.number)
@@ -635,8 +662,7 @@ def seven_choices(players, color: str, partner, segments) -> list[SevenChoice]:
             new = take_back_seven_steps(segments, c, n, steps)
             board = _board_after(players, color, partner, new)
             if board is None or not can_finish_seven(
-                board, color, _narrow(color, partner, new), SPLIT_TOTAL - seven_used(new),
-                _partner_started(color, new)
+                board, color, allies, SPLIT_TOTAL - seven_used(new), _partner_started(color, new)
             ):
                 continue
             choices.append(SevenChoice(c, n, -steps, new, _player(board, c).pegs[n].pos))
@@ -648,7 +674,7 @@ def is_legal_seven(players, color: str, partner, move: Move) -> bool:
     if move.kind is not MoveKind.SPLIT:
         return False
     color = move.color or color
-    if move.partner_splits and move.partner not in allies_of(partner):
+    if not {c for c, _, _ in move.partner_splits} <= set(allies_of(partner)):
         return False
     segments = move.segments(color)
     return seven_used(segments) == SPLIT_TOTAL and _board_after(players, color, partner, segments) is not None
