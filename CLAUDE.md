@@ -21,13 +21,16 @@ intentional and in use, so don't "fix" either one.
 uv run --with pytest pytest                 # all tests, in parallel (pytest-xdist; -n auto is set in pyproject.toml)
 uv run --with pytest pytest -n0 tests/test_rules.py -k seven   # -n0: one test, no workers to start
 AGGRAVATION_TEST_GAMES=20 uv run --with pytest pytest tests/test_state_checks.py   # longer random-game search
+uv run ruff check .                         # lint (add --fix for the safe fixes)
 uv run aggervation-web                      # website; admin key is printed in the log
 uv run python tools/extract_layout.py       # regenerate layout_data*.py after editing a board SVG
 docker compose up --build -d                # how the site is actually hosted
 ```
 
-Python 3.12 is managed by uv (`uv.lock` is committed). There's no linter config. The JavaScript has no
-build step and no tests.
+Python 3.12 is managed by uv (`uv.lock` is committed). Lint with `uv run ruff check .` (ruff's default rules,
+set up in `pyproject.toml`; `--fix` applies the safe fixes). Keep it clean. When a rule is wrong for one line, add
+`# noqa: CODE - why` rather than turning the rule off. ruff's formatter isn't used. The JavaScript has no build
+step and no tests.
 
 ## Architecture
 

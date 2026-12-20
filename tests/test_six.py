@@ -8,7 +8,7 @@ from aggervation import bot, hard_bot
 from aggervation.boards import BOARD_6
 from aggervation.cards import Card
 from aggervation.game import Game
-from aggervation.models import PegPos, Zone
+from aggervation.models import PegPos
 from aggervation.rules import IllegalMove, Move, MoveKind, home_entry_steps, position_after
 
 ORDER = ["RED", "GREEN", "ORANGE", "BLUE", "YELLOW", "PURPLE"]
@@ -364,7 +364,7 @@ def test_every_colour_comes_out_on_its_own_start():
     from aggervation.rules import apply_move, legal_moves
     for color in BOARD_6.order:
         game = Game(seats=6, team_size=1, rng=random.Random(1))
-        enter = [m for m in legal_moves(game.players, color, Card("A", "S")) if m.kind is MoveKind.ENTER][0]
+        enter = next(m for m in legal_moves(game.players, color, Card("A", "S")) if m.kind is MoveKind.ENTER)
         start = PegPos.track(BOARD_6.start_index(color))
         assert game._routes(color, enter) == [[((color, enter.peg), [start])]]  # the animation
         apply_move(game.players, color, enter)

@@ -206,7 +206,7 @@ async def watch(ws: WebSocket, code: str):
     await ws.accept()
     try:
         msg = await asyncio.wait_for(ws.receive_json(), AUTH_TIMEOUT)
-    except (asyncio.TimeoutError, WebSocketDisconnect, ValueError):
+    except (TimeoutError, WebSocketDisconnect, ValueError):
         await ws.close()
         return
     if not isinstance(msg, dict) or not key_ok(msg.get("key")):

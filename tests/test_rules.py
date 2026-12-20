@@ -738,7 +738,7 @@ def test_folded_players_are_tracked_until_next_hand():
 def test_last_moved_lists_pegs_that_moved():
     game = new_game()
     place(game, "RED", 0, 10)
-    green = place(game, "GREEN", 0, 86)  # hole 14
+    place(game, "GREEN", 0, 86)  # hole 14: in the way, so it moves too
     (c,) = give(game, "4")
     game.play_card(c, fwd(0, 4))
     assert game.last_moved == {("RED", 0), ("GREEN", 0)}

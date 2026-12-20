@@ -257,6 +257,12 @@ uv run aggervation
 uv run --with pytest pytest
 ```
 
+To check the code for mistakes and untidiness (ruff, set up in `pyproject.toml`):
+
+```
+uv run ruff check .
+```
+
 Tests run in parallel on every CPU (pytest-xdist, set up in `pyproject.toml`). To run one test or
 file on its own, add `-n0`, for example `uv run --with pytest pytest -n0 tests/test_rules.py`.
 

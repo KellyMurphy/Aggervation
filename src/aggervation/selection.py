@@ -1,8 +1,7 @@
 """Turning clicks into a play: pick a card, then the peg(s)."""
 
 from .game import Game, Peg, Player, Zone
-from .rules import SPLIT_RANK, SPLIT_TOTAL, SWAP_RANK, IllegalMove, Move, MoveKind, SevenChoice
-from .rules import seven_used
+from .rules import SPLIT_RANK, SPLIT_TOTAL, SWAP_RANK, IllegalMove, Move, MoveKind, SevenChoice, seven_used
 from .view import near, screen_pos
 
 PegKey = tuple[str, int]  # (color, peg number)

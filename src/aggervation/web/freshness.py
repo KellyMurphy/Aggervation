@@ -9,9 +9,8 @@ still come from its cache), and every update carries a version the page compares
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
-
 import re
+from pathlib import Path
 
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles

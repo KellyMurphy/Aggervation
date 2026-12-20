@@ -23,9 +23,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from aggervation import bot, hard_bot  # noqa: E402
-from aggervation.boards import board_for  # noqa: E402
-from aggervation.game import Game  # noqa: E402
+from aggervation import bot, hard_bot
+from aggervation.boards import board_for
+from aggervation.game import Game
 
 MAX_PLAYS = 5000  # a game that runs this long is stuck: count it as a draw
 

@@ -5,8 +5,8 @@ import random
 from aggervation.boards import BOARD_4
 from aggervation.cards import Card
 from aggervation.game import Game, PegPos, Zone
-from aggervation.selection import Selection
 from aggervation.rules import position_after
+from aggervation.selection import Selection
 
 
 def setup(*ranks: str) -> tuple[Game, Selection]:
@@ -45,14 +45,14 @@ def test_pick_card_then_peg_to_move():
 
 
 def test_card_that_cannot_move_is_not_selected():
-    game, sel = setup("5", "A")
+    _game, sel = setup("5", "A")
     sel.click_card(0)
     assert sel.card is None
     assert "can't move" in sel.message
 
 
 def test_card_laid_is_card_played():
-    game, sel = setup("A", "K")
+    _game, sel = setup("A", "K")
     sel.click_card(0)
     sel.click_card(0)
     assert sel.card_idx == 0  # clicking it again doesn't pick it back up

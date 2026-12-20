@@ -25,7 +25,7 @@ def place(game: Game, color: str, num: int, travelled: int):
 
 def test_bot_brings_a_peg_out():
     game = setup("A")
-    card, move, _ = choose_play(game)
+    _card, move, _ = choose_play(game)
     assert move.kind is MoveKind.ENTER
 
 
@@ -33,7 +33,7 @@ def test_bot_prefers_sending_an_opponent_back():
     game = setup("5", "4")
     place(game, "RED", 0, 10)
     place(game, "GREEN", 0, 86)  # hole 14, four ahead of Red
-    card, move, _ = choose_play(game)
+    card, _move, _ = choose_play(game)
     assert card.rank == "4"
 
 

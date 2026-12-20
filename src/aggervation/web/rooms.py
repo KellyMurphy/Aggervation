@@ -611,7 +611,7 @@ class Room(RoomViews):
         try:
             self.reports_waiting.append(self._report(
                 description[:4000], {"name": "Server", "seat": None, "host": False}, None))
-        except Exception:  # a game too broken to describe: the log still has the details
+        except Exception:  # noqa: BLE001, S110 - a game too broken to describe: the log still has the details
             pass
 
     def take_reports(self) -> list[dict]:
@@ -806,7 +806,7 @@ class Room(RoomViews):
         if self.hard:
             try:
                 game.play_card(*hard_bot.choose_play(game, self.rng, laid))
-            except Exception:
+            except Exception:  # noqa: BLE001 - any Hard Mode bug: the simple computer plays instead
                 print(f"Game {self.code}: Hard Mode failed; the simple computer plays this turn\n"
                       + traceback.format_exc(), flush=True)
                 game.play_card(*bot.choose_play(game, self.rng, laid))

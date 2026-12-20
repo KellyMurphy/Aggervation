@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 DESCRIPTION_MAX = 4000  # characters kept from what the player typed
@@ -40,7 +40,7 @@ def clean_client(info) -> dict | None:
 
 
 def new_report_id(code: str, now: datetime | None = None) -> str:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     return f"{now:%Y%m%d-%H%M%S}-{code}-{secrets.token_hex(3)}"
 
 

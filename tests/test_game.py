@@ -1,3 +1,4 @@
+import itertools
 import random
 
 import pytest
@@ -296,7 +297,7 @@ def test_peg_paths_follow_every_hole_passed():
             for k in game.last_moved:
                 mine = [l for l in legs if (l["color"], l["num"]) == k]
                 assert mine[0]["path"][0] == _hole(before[k][0]) and mine[-1]["path"][-1] == _hole(now[k])
-                for a, b in zip(mine, mine[1:]):  # each leg starts where the last one ended
+                for a, b in itertools.pairwise(mine):  # each leg starts where the last one ended
                     assert b["path"][0] == a["path"][-1]
             if move.kind is MoveKind.FORWARD:
                 mover = next(l for l in legs if l["step"] == 0)
@@ -308,7 +309,7 @@ def test_peg_paths_follow_every_hole_passed():
                 movers = [l for l in legs if (l["color"], l["num"], len(l["path"]) - 1) in
                           {(c, n, abs(s)) for c, n, s in parts}][: len(parts)]
                 assert [(l["color"], l["num"]) for l in movers] == [(c, n) for c, n, _ in parts]
-                assert [l["step"] for l in movers] == sorted(set(l["step"] for l in movers))
+                assert [l["step"] for l in movers] == sorted({l["step"] for l in movers})
                 sevens += len(move.splits) > 1
     assert MoveKind.FORWARD in kinds and MoveKind.ENTER in kinds and sevens > 0
 
