@@ -13,7 +13,11 @@ score knows more of what an experienced player weighs up (see docs/advanced-bot-
 - Blocking: a peg on its start, fresh out of base, blocks everyone. (Strategies 2 and 3.)
 - Parking for your partner: a peg sitting just before your partner's home entry can be
   swapped with a 10 to put their peg on the doorstep. (Strategy 1.)
-- Jacks: a jack also costs the next player (always an opponent) their turn.
+- Jacks: a jack also costs the next player their turn. That's worth more when they could hit
+  one of our pegs or bring a peg home with their next card, and counts against a jack when the
+  next player still holding cards is a teammate.
+- Skipped by a jack: lay the card whose loss costs the rest of the hand least (a jack first,
+  since it passes the skip on, unless that would skip a teammate).
 - The rest of the hand: what the cards left could still do next turn, so a play that wastes a
   good card, or leaves nothing playable, scores lower. This is how it sees two-card plans like
   knocking your own peg back and bringing it out again to block (strategy 2), or keeping a peg
@@ -27,7 +31,7 @@ from __future__ import annotations
 import random
 from math import comb
 
-from .bot import JOKER_COST, Play, card_options, skip_card
+from .bot import JOKER_COST, SKIP_PREFERENCE, Play, card_options
 from .cards import RANKS, Card
 from .game import JACK, Game
 from .models import HOME_LEN, PEGS_PER_PLAYER, PegPos, Player, Zone
@@ -63,6 +67,9 @@ DANGER_WEIGHT = 0.8  # how much of a peg's value counts as lost, times the chanc
 SHORTLIST = 40
 PARK_BONUS = 4  # a peg waiting just before the partner's home entry
 JACK_SKIP = 5  # a jack costs the next player (an opponent) their turn
+# ...plus this share of what their next card threatens: a hit on one of our pegs, or a peg home.
+# Only a share, because skipping them delays the threat a turn rather than ending it.
+JACK_THREAT = 0.5
 HAND_WEIGHT = 0.3  # how much the rest of the hand's best next plays count
 PARK_SPOTS = range(1, 5)  # "just before": this many spots before the partner's home entry
 
@@ -137,8 +144,11 @@ def player_value(player: Player) -> float:
     return total - HOME_SHORT * home_shortfall(player)
 
 
-def _hit_chance(players: list[Player], target, opponents: list[Player], odds: CardOdds) -> float:
-    """The chance some opponent can land on ``target`` (a peg on the track) with their next card."""
+def _hit_chance(players: list[Player], target, opponents: list[Player], odds: CardOdds,
+                held_by: str | None = None) -> float:
+    """The chance some opponent can land on ``target`` (a peg on the track) with their next card.
+    ``held_by``: whose hand the cards would come from, if not the pegs' owner (a finished
+    player moving a teammate's pegs)."""
     if target.blocking:
         return 0.0
     hole = target.pos.index
@@ -162,7 +172,7 @@ def _hit_chance(players: list[Player], target, opponents: list[Player], odds: Ca
         # Out of base onto their start, while it sits there.
         if hole == start and any(p.pos.zone is Zone.BASE for p in opp.pegs):
             ranks |= ENTER_RANKS
-        safe *= 1 - odds.any_of(opp.color, ranks)
+        safe *= 1 - odds.any_of(held_by or opp.color, ranks)
     return 1 - safe
 
 
@@ -267,6 +277,52 @@ def hand_potential(players: list[Player], color: str, mates: tuple[str, ...], te
 
 # --- Choosing a play ---
 
+def next_up(game: Game) -> Player | None:
+    """Who a jack laid now would skip: the next player still holding cards after this one.
+    None if this is the last card of the hand (a jack's skip ends with the hand)."""
+    n = len(game.players)
+    for k in range(1, n):
+        p = game.players[(game.current_idx + k) % n]
+        if p.hand:
+            return p
+    return None
+
+
+def _threat(game: Game, players: list[Player], skipped: Player, team: set[str], odds: CardOdds) -> float:
+    """What ``skipped``'s next card threatens on ``players``: hitting one of our pegs (by the
+    chance they hold a card that does it), or bringing one of their pegs home."""
+    movers = [p for p in players if p.color in game.controlled_colors(skipped)]
+    total = 0.0
+    for pl in players:
+        if pl.color not in team:
+            continue
+        out = [p for p in pl.pegs if p.pos.zone is not Zone.HOME]
+        entry = home_entry_steps(pl.color, pl.board)
+        for peg in pl.pegs:
+            if peg.pos.zone is Zone.TRACK:
+                chance = _hit_chance(players, peg, movers, odds, held_by=skipped.color)
+                total += DANGER_WEIGHT * chance * peg_value(peg, len(out) == 1, entry)
+    for mover in movers:
+        entry = home_entry_steps(mover.color, mover.board)
+        for peg in mover.pegs:
+            if peg.pos.zone is not Zone.TRACK or peg.travelled > entry:
+                continue
+            short = entry - peg.travelled  # steps to the home entry; home is the next HOME_LEN
+            ranks = set().union(*(FORWARD_HITS.get(d, set()) for d in range(short + 1, short + HOME_LEN + 1)))
+            total += OPPONENT_WEIGHT * HOME_BONUS * odds.any_of(skipped.color, ranks)
+    return total
+
+
+def jack_value(game: Game, players: list[Player], team: set[str], odds: CardOdds) -> float:
+    """What skipping the next player is worth to ``team``, on the board after the play."""
+    skipped = next_up(game)
+    if skipped is None:
+        return 0.0
+    if skipped.color in team:
+        return -JACK_SKIP
+    return JACK_SKIP + JACK_THREAT * _threat(game, players, skipped, team, odds)
+
+
 def score_play(game: Game, odds: CardOdds, card: Card, move: Move, as_rank: str | None = None) -> float:
     player = game.current_player
     team = {p.color for p in game.team(player)}
@@ -275,7 +331,7 @@ def score_play(game: Game, odds: CardOdds, card: Card, move: Move, as_rank: str 
     apply_move(trial, player.color, move)
     score = evaluate(trial, team, odds, partners=bool(mates))
     if (as_rank if card.is_joker else card.rank) == JACK:
-        score += JACK_SKIP
+        score += jack_value(game, trial, team, odds)
     if card.is_joker:
         score -= JOKER_COST
     rest = list(player.hand)
@@ -286,9 +342,32 @@ def score_play(game: Game, odds: CardOdds, card: Card, move: Move, as_rank: str 
     return score
 
 
-def choose_skip_card(player: Player) -> Card:
-    """Skipped by a jack: lay the card you'll miss least (a jack passes the skip on)."""
-    return skip_card(player)[0]
+def choose_skip_card(game: Game) -> Play:
+    """Skipped by a jack: the card to lay. A jack passes the skip on, so it goes first, unless
+    the next player holding cards is a teammate. Otherwise lay the card the rest of the hand
+    misses least; a joker only when nothing else is left, and then as a jack."""
+    player = game.current_player
+    team = {p.color for p in game.team(player)}
+    jacks = [c for c in player.hand if c.rank == JACK]
+    after = next_up(game)
+    if jacks and (after is None or after.color not in team):
+        return jacks[0], None, None
+    plain = [c for c in player.hand if not c.is_joker]
+    if jacks and len(jacks) < len(plain):  # here a jack would skip a teammate: keep it if we can
+        plain = [c for c in plain if c.rank != JACK]
+    if not plain:
+        return player.hand[0], None, "J"
+    mates = tuple(p.color for p in game.teammates(player))
+    base = evaluate(game.players, team, partners=bool(mates))
+
+    def kept(card: Card) -> tuple[float, int]:
+        rest = list(player.hand)
+        rest.remove(card)
+        left = hand_potential(game.players, player.color, mates, team, rest, base) if rest else 0.0
+        return left, -SKIP_PREFERENCE.index(card.rank)
+
+    by_rank = {c.rank: c for c in plain}
+    return max(by_rank.values(), key=kept), None, None
 
 
 def choose_play(game: Game, rng: random.Random | None = None, card: Card | None = None) -> Play:
@@ -302,7 +381,7 @@ def choose_play(game: Game, rng: random.Random | None = None, card: Card | None 
     if game.skip_pending:
         if card is not None:
             return card, None, "J" if card.is_joker else None
-        return skip_card(player)
+        return choose_skip_card(game)
 
     odds = CardOdds(game, player)
     best: list[Play] = []

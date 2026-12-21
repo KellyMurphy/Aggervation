@@ -125,8 +125,10 @@ Then open http://localhost:8500.
   The host can choose 4 or 6 players, pick the teams, put computers in seats, and start the game.
   Empty seats become computers.
 - **Hard Mode** (off by default) makes the computers play like experienced players: they keep out of reach,
-  stop opponents near home, keep their home row packed, and plan with the rest of their hand. The default
-  computer is the better match for new players. The host turns Hard Mode on in the waiting room.
+  stop opponents near home, keep their home row packed, play a jack when it hurts most, keep their best card
+  when jacked, and plan with the rest of their hand. The default computer is the better match for new
+  players. Like a person, it sometimes (1 time in 5) misses that it's been jacked and lays the card it meant
+  to play. The host turns Hard Mode on in the waiting room.
   The first person in a game with "kim" in their name (any case: Kim, kimmer, The Kim...) is seated in Green.
 - Each player sees the board with their own cards face up and everyone else's face down, on their side of the board.
   **Card laid is card played:** clicking a card lays it face up for everyone, and you must play it.

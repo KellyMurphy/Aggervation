@@ -25,6 +25,10 @@ JOKER_COST = 0.5  # use a joker only if it does better than every other card
 # for last, and then laid as a jack.
 SKIP_PREFERENCE = ["J", "Q", "9", "8", "5", "4", "3", "2", "6", "10", "7", "K", "A", "JOKER"]
 
+# Players often miss that they've been jacked and lay the card they meant to play, losing it. The
+# simple computer does the same this often, which makes it play more like a person. Hard Mode doesn't.
+MISS_JACK = 0.2
+
 Play = tuple[Card, Move | None, str | None]  # card, move, and what a joker is played as
 
 
@@ -74,13 +78,28 @@ def choose_play(game: Game, rng: random.Random | None = None, card: Card | None 
         return card, None, "J" if card.is_joker else None
 
     if game.skip_pending:
+        if rng.random() < MISS_JACK:
+            # Didn't notice the jack: lay the card it would have played. With no move to make
+            # it would have folded instead, so it lays its least useful card as usual.
+            missed = _best_play(game, rng, None, even_if_skipped=True)
+            if missed is not None:
+                return missed[0], None, "J" if missed[0].is_joker else None
         return skip_card(player)
 
+    best = _best_play(game, rng, card)
+    if best is None:
+        raise RuntimeError(f"{player.color} has no legal play (should have folded)")
+    return best
+
+
+def _best_play(game: Game, rng: random.Random, card: Card | None, even_if_skipped: bool = False) -> Play | None:
+    """The best-scoring play (ties broken at random), or None if there's no move."""
+    player = game.current_player
     team = {p.color for p in game.team(player)}
     best: list[Play] = []
     best_score = float("-inf")
     for option, as_rank in card_options(player.hand, card):
-        for move in game.legal_moves(option, as_rank):
+        for move in game.legal_moves(option, as_rank, even_if_skipped):
             trial = copy_pegs(game.players)
             apply_move(trial, player.color, move)
             score = evaluate(trial, team) - (JOKER_COST if option.is_joker else 0)
@@ -88,6 +107,4 @@ def choose_play(game: Game, rng: random.Random | None = None, card: Card | None 
                 best, best_score = [(option, move, as_rank)], score
             elif abs(score - best_score) <= 1e-9:
                 best.append((option, move, as_rank))
-    if not best:
-        raise RuntimeError(f"{player.color} has no legal play (should have folded)")
-    return rng.choice(best)
+    return rng.choice(best) if best else None

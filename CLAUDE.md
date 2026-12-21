@@ -65,10 +65,11 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   pause between hands.
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
   randomly among ties. It stays the default computer player, a good match for new players: don't
-  make it smarter.
+  make it smarter. Like a person, it sometimes misses that it's been jacked (1 time in 5, `MISS_JACK`)
+  and lays the card it meant to play.
 - `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). Same one-ply search with a richer score:
   danger from opponents' next card (by the odds they hold it), opponents near home, home-row packing,
-  blocking, parking for the partner, jacks, and what the rest of the hand could do. Ideas and what's
+  blocking, parking for the partner, when a jack hurts most, what to lay when jacked, and what the rest of the hand could do. Ideas and what's
   built are in `docs/advanced-bot-strategy.md`. `tools/bot_match.py` plays it against `bot.py`; run
   it after changing either one.
 - `web/rooms.py`, `web/manager.py`, `web/views.py`, `web/settings.py`: `RoomManager` (manager.py) →
