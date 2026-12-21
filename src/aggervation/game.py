@@ -255,10 +255,11 @@ class Game:
     def winner_names(self) -> str:
         return " & ".join(p.color for p in self.winners())
 
-    def legal_moves(self, card: Card, as_rank: str | None = None) -> list[Move]:
-        """Moves the current player could make with ``card`` (none while skipped by a jack).
+    def legal_moves(self, card: Card, as_rank: str | None = None, even_if_skipped: bool = False) -> list[Move]:
+        """Moves the current player could make with ``card`` (none while skipped by a jack,
+        unless ``even_if_skipped``: what they could do if they hadn't been).
         A joker needs ``as_rank``: the card it's played as."""
-        if self.skip_pending:
+        if self.skip_pending and not even_if_skipped:
             return []
         return self._moves_for(self.current_player, self.played_as(card, as_rank))
 

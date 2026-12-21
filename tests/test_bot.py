@@ -1,5 +1,6 @@
 import random
 
+from aggervation import bot
 from aggervation.boards import BOARD_4
 from aggervation.bot import choose_play
 from aggervation.cards import Card
@@ -37,11 +38,39 @@ def test_bot_prefers_sending_an_opponent_back():
     assert card.rank == "4"
 
 
-def test_bot_lays_a_jack_when_skipped():
+def test_bot_lays_a_jack_when_skipped(monkeypatch):
+    monkeypatch.setattr(bot, "MISS_JACK", 0)
     game = setup("A", "J", "7")
     game.skip_pending = True
     card, move, _ = choose_play(game)
     assert card.rank == "J" and move is None
+
+
+def test_bot_that_misses_the_jack_lays_the_card_it_meant_to_play(monkeypatch):
+    monkeypatch.setattr(bot, "MISS_JACK", 1)
+    game = setup("A", "J", "7")  # no pegs out: the A is its only move
+    game.skip_pending = True
+    card, move, as_rank = choose_play(game, random.Random(0))
+    assert card.rank == "A" and move is None and as_rank is None
+    game.play_card(card, move, as_rank)
+    assert card not in game.player("RED").hand and game.player("RED").pegs[0].pos.zone is Zone.BASE
+
+
+def test_bot_that_misses_the_jack_with_no_move_lays_its_least_useful_card(monkeypatch):
+    monkeypatch.setattr(bot, "MISS_JACK", 1)
+    game = setup("Q", "5")  # no pegs out and no A or K: it would have folded
+    game.skip_pending = True
+    card, move, _ = choose_play(game, random.Random(0))
+    assert card.rank == "Q" and move is None
+
+
+def test_bot_misses_the_jack_about_one_time_in_five():
+    missed = 0
+    for seed in range(2000):
+        game = setup("A", "J", "7")
+        game.skip_pending = True
+        missed += choose_play(game, random.Random(seed))[0].rank == "A"
+    assert 300 < missed < 500
 
 
 def test_bots_can_play_a_whole_game():

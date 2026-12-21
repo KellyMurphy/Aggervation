@@ -31,7 +31,23 @@ it on in the waiting room. It still looks one play ahead, but its score covers t
 | 6. Stop opponents near home | Steps past 60 count extra (more for a player's last peg), and opponents count 0.8, not 0.7 |
 | 7. Out of reach | Each peg that an opponent's next card could hit (1–13 in front, 6 behind, or on their start) loses part of its value. How much depends on the chance they hold that card, worked out from the cards not seen yet this deal |
 
-It also scores a jack's skip and, for every play, what the cards left in hand could do next turn.
+It also scores, for every play, what the cards left in hand could do next turn.
+
+**Jacks** (added 2026-12-21):
+
+- A jack is worth more when the player it skips could hit one of Hard Mode's pegs, or bring a peg
+  home, with their next card (half of what that threatens, since skipping only delays it a turn).
+  If the next player still holding cards is a teammate (the players between have folded), a jack
+  counts against the play.
+- When jacked, it lays the card the rest of its hand will miss least, instead of a fixed order. A
+  jack still goes first, since it passes the skip on, unless that would skip a teammate.
+- Against the default computer this made no clear difference (4 players: 76% both ways; every player
+  for themselves: 68% vs 67%; 6 players: 81% vs 79%; all within the margin). Jacks don't come up
+  often, so it mostly makes the plays look right.
+
+The default computer now misses that it's been jacked 1 time in 5 (`MISS_JACK` in `bot.py`) and lays
+the card it would have played, as people do. It's a mistake, not a strategy, so it fits "don't make it
+smarter". Hard Mode always notices.
 
 Not built yet: anything that needs looking more than one play ahead, such as guessing what the
 partner holds, or deciding when to open a block to let the partner through (strategy 2).

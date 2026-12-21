@@ -131,3 +131,58 @@ def test_a_hand_of_sevens_is_quick():
     card, _move, _ = choose_play(game, random.Random(0))
     assert time.perf_counter() - started < 3
     assert card.rank in ("7", "9")
+
+
+# --- Jacks ---
+
+def test_skipped_keeps_the_card_that_gets_a_peg_home():
+    # The simple bot's fixed order would lay the 9; here the 9 is what takes the peg into home.
+    game = setup("9", "2")
+    place(game, "RED", 0, 84)
+    game.skip_pending = True
+    card, move, _ = choose_play(game, random.Random(0))
+    assert card.rank == "2" and move is None
+    assert bot.skip_card(game.player("RED"))[0].rank == "9"
+
+
+def test_skipped_lays_a_jack_to_pass_the_skip_on():
+    game = setup("A", "J", "7")
+    game.skip_pending = True
+    card, move, _ = choose_play(game, random.Random(0))
+    assert card.rank == "J" and move is None
+
+
+def test_skipped_keeps_a_jack_that_would_skip_a_teammate():
+    game = setup("J", "5")
+    game.player("GREEN").hand = []  # Green has folded, so the next player up is partner Blue
+    game.skip_pending = True
+    assert hard_bot.next_up(game).color == "BLUE"
+    card, _move, _ = choose_play(game, random.Random(0))
+    assert card.rank == "5"
+
+
+def test_a_jack_is_worth_more_when_the_next_player_could_hit_us():
+    game = setup("J", others=("5", "9", "2"))
+    place(game, "RED", 0, 40)
+    odds = CardOdds(game, game.player("RED"))
+    team = {"RED", "BLUE"}
+    calm = hard_bot.jack_value(game, game.players, team, odds)
+    place(game, "GREEN", 0, 11)  # five behind Red's peg
+    assert calm == hard_bot.JACK_SKIP
+    assert hard_bot.jack_value(game, game.players, team, odds) > calm
+
+
+def test_a_jack_is_worth_more_when_the_next_player_could_get_home():
+    game = setup("J", others=("5", "9", "2"))
+    odds = CardOdds(game, game.player("RED"))
+    team = {"RED", "BLUE"}
+    calm = hard_bot.jack_value(game, game.players, team, odds)
+    place(game, "GREEN", 0, 87)  # 3 short of its home entry
+    assert hard_bot.jack_value(game, game.players, team, odds) > calm
+
+
+def test_a_jack_that_would_skip_a_teammate_counts_against_it():
+    game = setup("J")
+    game.player("GREEN").hand = []
+    odds = CardOdds(game, game.player("RED"))
+    assert hard_bot.jack_value(game, game.players, {"RED", "BLUE"}, odds) < 0
