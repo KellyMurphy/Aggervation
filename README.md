@@ -131,6 +131,8 @@ Then open http://localhost:8500.
   to play. The host turns Hard Mode on in the waiting room.
   The first person in a game with "kim" in their name (any case: Kim, kimmer, The Kim...) is seated in Green.
 - Each player sees the board with their own cards face up and everyone else's face down, on their side of the board.
+  Above the list of players, a line says how the teams are set up (for example "2 teams of 3: Red, Orange &
+  Yellow vs Green, Blue & Purple", or "Everyone for themselves").
   **Card laid is card played:** clicking a card lays it face up for everyone, and you must play it.
   Cards played this hand stay face up in front of each player, and after each hand there's a short pause
   so everyone can look them over; the next hand is dealt when it ends. When someone folds, everyone sees
