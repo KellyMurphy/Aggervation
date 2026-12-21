@@ -142,6 +142,7 @@ h2 { margin: 0; }
 .over #again.big { display: block; width: 100%; margin-top: 0.6em; padding: 0.8em 1em; font-size: 1.25em; }
 .over-buttons { display: flex; gap: 0.5em; margin-top: 0.5em; }
 .over-buttons button { flex: 1; }
+.teams-line { color: var(--muted); font-size: 0.9em; margin-bottom: 0.4em; }
 .players { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em; }
 .player {
   background: var(--panel); border-radius: 8px; padding: 0.45em 0.6em; font-size: 0.88em;
@@ -472,7 +473,7 @@ h2 { margin: 0; }
 [data-theme="lakeside"] .prompt {color:#e4c8a1}
 [data-theme="lakeside"] .player {background:#25424b}
 [data-theme="lakeside"] .player .pname {color:var(--seat-text)}
-[data-theme="lakeside"] .player .pstat, [data-theme="lakeside"] .log, [data-theme="lakeside"] .code-small {color:#b8c9ca}
+[data-theme="lakeside"] .player .pstat, [data-theme="lakeside"] .teams-line, [data-theme="lakeside"] .log, [data-theme="lakeside"] .code-small {color:#b8c9ca}
 [data-theme="lakeside"] .seat-label {color:var(--seat-text)!important}
 [data-theme="lakeside"] .seat-label .tag {color:#c0cece}
 [data-theme="lakeside"] .seat-area.current {border-color:#e7b875;background:#16373fe8}

@@ -75,6 +75,7 @@ function renderTable() {
   }
 
   // Players
+  $("teams-line").textContent = teamsText(g, s.team_size);
   const players = $("players");
   players.innerHTML = "";
   for (const color of COLORS) {
@@ -111,6 +112,21 @@ function renderTable() {
     li.textContent = line;
     log.appendChild(li);
   }
+}
+
+// The teams in play, in seat order, e.g. "2 teams of 3: Red, Orange & Yellow vs Green, Blue & Purple".
+function teamsText(g, size) {
+  if (!size || size < 2) return "Everyone for themselves";
+  const teams = [], placed = new Set();
+  for (const color of COLORS) {
+    if (placed.has(color)) continue;
+    const team = [color, ...(g.players[color].team || [])].sort((a, b) => COLORS.indexOf(a) - COLORS.indexOf(b));
+    team.forEach((c) => placed.add(c));
+    teams.push(team.map(title));
+  }
+  const joined = teams.map((t) => t.length > 2 ? `${t.slice(0, -1).join(", ")} & ${t.at(-1)}` : t.join(" & "));
+  const label = COLORS.length === 4 ? "Partners" : `${teams.length} teams of ${size}`;
+  return `${label}: ${joined.join(teams.length === 2 ? " vs " : ", ")}`;
 }
 
 // Whose pegs a player is moving: one teammate's, or (on a team of 3) either one's.
