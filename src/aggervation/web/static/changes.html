@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What's new - Aggravation</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- The player's own theme, as in index.html. -->
+  <script>{ const t = ["default", "gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "lakeside"; if (t !== "default") document.documentElement.dataset.theme = t; }</script>
+</head>
+<body>
+  <div id="lake-scene" aria-hidden="true"></div>
+  <header id="lake-header"><div><strong>Aggravation</strong><small>UP NORTH · LAKESIDE FIRE</small></div></header>
+  <main>
+    <section id="changes" class="card-panel">
+      <h1 class="title">What's new</h1>
+      <p class="intro">The latest changes to the game, newest first.</p>
+      <button class="primary" onclick="location.href = '/'">Back to the game</button>
+      <!-- To add an update, copy an <article> to the top. Write it for players: what they'll notice. -->
+      <article class="change">
+        <time datetime="2026-12-23">December 23, 2026</time>
+        <h2>Computers pack their home</h2>
+        <ul>
+          <li>Computer players now move their pegs up “high and tight” in home, so there's room for the rest to come in.</li>
+          <li>This page: see what's changed, any time, from the home page.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-12-22">December 22, 2026</time>
+        <h2>Cards that are easier to read</h2>
+        <ul>
+          <li>Cards show just their rank, and it's much bigger.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-12-20">December 20, 2026</time>
+        <h2>Teams and jacks</h2>
+        <ul>
+          <li>The waiting room shows how the teams are set up.</li>
+          <li>On a team of three, a 7 can be split across both teammates' pegs once yours are home.</li>
+          <li>The regular computer sometimes misses that it's been jacked, like people do. Hard Mode is smarter about when to play a jack.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-12-19">December 19, 2026</time>
+        <h2>Six players</h2>
+        <ul>
+          <li>Play on a bigger board with up to six people, two jokers, and teams of two or three.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-12-17">December 17, 2026</time>
+        <h2>Pick up where you left off</h2>
+        <ul>
+          <li>A game that times out partway through is saved for 7 days, and you can restore it.</li>
+          <li>If your connection drops, the page notices and reconnects.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-12-01">December 1, 2026</time>
+        <h2>Hard Mode and Up North</h2>
+        <ul>
+          <li>Hard Mode: computers that play like an experienced player.</li>
+          <li>The Up North theme, with a fire by the lake.</li>
+          <li>Show Rules opens the house rules in the waiting room and during a game.</li>
+          <li>Games carry on after the site is updated.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-11-29">November 29, 2026</time>
+        <h2>A livelier table</h2>
+        <ul>
+          <li>Pegs move hole by hole, and everyone's played cards show at the table.</li>
+          <li>Jacks and folds are announced, and gates show where a peg is blocking.</li>
+          <li>The Game Day theme.</li>
+          <li>Report a bug from the game when something looks wrong.</li>
+        </ul>
+      </article>
+      <article class="change">
+        <time datetime="2026-11-27">November 27, 2026</time>
+        <h2>Play online</h2>
+        <ul>
+          <li>Start a game, share the code, and play with friends from anywhere.</li>
+          <li>Computer players fill the empty seats, and you can play as partners.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

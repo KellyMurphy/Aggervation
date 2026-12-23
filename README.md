@@ -313,6 +313,7 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
 | `src/aggervation/web/static/` | The web page: HTML, CSS, and its scripts in `js/` |
+| `src/aggervation/web/static/changes.html` | The "What's new" page, opened from the home page. Add each update at the top |
 | `src/aggervation/game.py` | Dealing, turn order, folding, jack skips, winning |
 | `src/aggervation/rules.py` | What each card allows and carrying out moves |
 | `src/aggervation/models.py` | Pegs, positions, players |

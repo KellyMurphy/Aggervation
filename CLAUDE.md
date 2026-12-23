@@ -130,6 +130,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   the README "Rules" section, and the Show Rules dialog in `web/static/index.html`. `basics/rules.txt`
   holds the original house rules as printed on the board, so leave it alone.
 - Docs and user-facing text are plain, short, everyday English (see the README). Code comments explain why.
+- When players will notice a change, add it to the top of `web/static/changes.html` (the "What's new" page at
+  `/whats-new`), in a sentence or two written for players.
 - Update the README's "Project layout" table and settings list when you add modules or env vars.
 - Put design notes, strategy and plans under `docs/` and link them from the README. Don't keep them only in
   local memory.

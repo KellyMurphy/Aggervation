@@ -81,3 +81,6 @@ $("code-input").addEventListener("input", (e) => {
   const raw = e.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 8);
   e.target.value = raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
 });
+
+// The list of changes is its own page (changes.html).
+$("whats-new").onclick = () => { location.href = "/whats-new"; };
