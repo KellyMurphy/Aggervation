@@ -204,6 +204,9 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
   people), how many were played to the end or abandoned, how often people beat the computers, the average
   game length, partners on or off, wins by colour, and each player's games and wins (by the name they typed).
 
+While watching or replaying a game, **Find** picks out plays: choose a player, a card, or both, and the matching
+turns light up in the list. The arrows beside it step from one match to the next.
+
 Watching from the admin portal doesn't add you to the game. The admin port only listens on this computer
 (`ADMIN_HOST`, default `127.0.0.1`; `ADMIN_PORT`, default 8501). Docker Compose publishes it on `127.0.0.1` only,
 so to use it on a hosted server, reach it through an SSH tunnel rather than opening the port.

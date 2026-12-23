@@ -113,6 +113,15 @@
       <div id="step-text" class="step-text"></div>
 
       <div id="seats" class="seats"></div>
+
+      <!-- Find a play: matching turns light up in the list below -->
+      <div class="find">
+        <label>Find <select id="find-player" aria-label="Player"></select></label>
+        <label>playing <select id="find-card" aria-label="Card"></select></label>
+        <button id="find-prev" title="Previous match">&#x25C0;</button>
+        <button id="find-next" title="Next match">&#x25B6;</button>
+        <span id="find-count" class="hint" role="status"></span>
+      </div>
       <ol id="events" class="events"></ol>
     </aside>
   </section>
