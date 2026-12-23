@@ -64,7 +64,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
-  randomly among ties. It stays the default computer player, a good match for new players: don't
+  randomly among ties. It packs its home "high and tight" (`HOME_DEPTH`, for any card), which is basic
+  play. Beyond that, it stays the default computer player, a good match for new players: don't
   make it smarter. Like a person, it sometimes misses that it's been jacked (1 time in 5, `MISS_JACK`)
   and lays the card it meant to play.
 - `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). Same one-ply search with a richer score:

@@ -5,7 +5,7 @@ from aggervation.boards import BOARD_4
 from aggervation.bot import choose_play
 from aggervation.cards import Card
 from aggervation.game import Game, Zone
-from aggervation.rules import MoveKind, position_after, travelled_at
+from aggervation.rules import MoveKind, position_after
 
 
 def setup(*ranks: str) -> Game:
@@ -48,14 +48,47 @@ def test_bot_moves_pegs_up_its_home_with_a_seven():
     assert home.pos.zone is Zone.HOME
 
 
-def test_bot_with_a_seven_still_sends_an_opponent_back_first():
+def test_bot_with_a_seven_still_sends_an_opponent_well_along_back_first():
     game = setup("7")
     place(game, "RED", 0, 91)
-    place(game, "RED", 1, 20)
-    hole = position_after("RED", 27, BOARD_4).index  # seven ahead of Red's peg on the track
-    place(game, "GREEN", 0, travelled_at("GREEN", hole, BOARD_4))
+    place(game, "RED", 1, 7)
+    place(game, "GREEN", 0, 86)  # hole 14, seven ahead of Red's peg on the track
     _card, move, _ = choose_play(game, random.Random(1))
     assert move.splits == ((1, 7),)
+
+
+def test_bot_moves_a_peg_up_its_home_with_a_small_card():
+    game = setup("3", "8")
+    place(game, "RED", 0, 91)  # bottom hole of home, in the way of the rest
+    place(game, "RED", 1, 20)
+    card, move, _ = choose_play(game)
+    assert card.rank == "3" and move.peg == 0
+
+
+def test_bot_gets_a_peg_home_before_tightening_up():
+    game = setup("2", "5")
+    place(game, "RED", 0, 92)
+    place(game, "RED", 1, 86)  # a 5 brings it into the bottom hole
+    card, move, _ = choose_play(game)
+    assert card.rank == "5" and move.peg == 1
+
+
+def test_bot_sends_an_opponent_back_before_tightening_up():
+    game = setup("3", "4")
+    place(game, "RED", 0, 91)
+    place(game, "RED", 1, 10)
+    place(game, "GREEN", 0, 86)  # hole 14, four ahead of Red
+    card, _move, _ = choose_play(game)
+    assert card.rank == "4"
+
+
+def test_bot_does_not_favour_a_seven_because_pegs_are_already_home():
+    game = setup("7", "8")
+    place(game, "RED", 0, 94)
+    place(game, "RED", 1, 93)
+    place(game, "RED", 2, 20)
+    for seed in range(20):
+        assert choose_play(game, random.Random(seed))[0].rank == "8"
 
 
 def test_bot_lays_a_jack_when_skipped(monkeypatch):
