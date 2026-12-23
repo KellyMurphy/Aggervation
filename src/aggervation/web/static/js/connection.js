@@ -25,7 +25,7 @@ function leaveRoom(message) {
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const name = encodeURIComponent(localStorage.aggName || "");
-  const sock = new WebSocket(`${proto}://${location.host}/ws/${code}?token=${token}&name=${name}`);
+  const sock = new WebSocket(`${proto}://${location.host}/ws/${code}?token=${token}&name=${name}${lessonQuery()}`);
   ws = sock;
   sock.onopen = () => ping(sock);
   sock.onmessage = (ev) => {
@@ -164,6 +164,8 @@ function onState(s) {
   }
   // Show the play that just happened (not old ones, e.g. after a refresh or reconnect).
   const fresh = prevSeq !== null && seq === prevSeq + 1 && s.game;
+  // A different board altogether (the next lesson, say): drop a move still being shown on the old one.
+  if (prevSeq !== null && seq !== prevSeq && !fresh) stopMoveAnimation();
   const moveMs = fresh && s.game.paths && s.game.paths.length ? startMoveAnimation(s.game.paths) || 0 : 0;
   // The game was just won (not a refresh onto the end screen): celebrate once the last peg lands.
   if (prevPhase === "playing" && s.phase === "over" && s.game.winners.length) {

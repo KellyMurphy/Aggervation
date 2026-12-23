@@ -310,6 +310,7 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `src/aggervation/web/views.py` | What each player sees of a game, and the admin portal's views |
 | `src/aggervation/web/settings.py` | Timings and limits for online games |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
+| `src/aggervation/web/tutorial.py` | The How to play lessons: their boards, cards and words |
 | `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), saved games waiting to be restored, finished games, and stats |
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |

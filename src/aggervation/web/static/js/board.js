@@ -73,6 +73,7 @@ function drawPieces() {
     const k = key(p.color, p.num);
     if (moving && moving.keys.has(k)) continue; // drawn by the animation until it lands
     if (last.has(k)) svg("circle", { cx: x, cy: y, r: RING_R + 5, class: "ring-last", stroke: HEX[p.color] }, gPegs);
+    if (lessonPeg(p.color, p.num)) svg("circle", { cx: x, cy: y, r: RING_R + 4, class: "ring-lesson" }, gPegs);
     const peg = svg("circle", { cx: x, cy: y, r: PEG_R, fill: HEX[p.color], class: "peg" }, gPegs);
     if (p.blocking) {
       peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5);

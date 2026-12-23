@@ -19,10 +19,11 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from ..boards import BOARDS
-from . import reports, store
+from . import reports, settings, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 from .manager import RoomManager
 from .rooms import RoomError, clean_name
+from .tutorial import Tutorial
 
 STATIC = Path(__file__).parent / "static"
 TICK = 0.25  # how often to check for computer turns
@@ -244,6 +245,7 @@ class SavedRequest(BaseModel):
 
 @app.get("/")
 @app.get("/g/{code}")
+@app.get("/learn")
 async def index(code: str | None = None):
     return versioned_page(STATIC / "index.html", VERSION)
 
@@ -308,6 +310,51 @@ async def decline_saved(req: SavedRequest):
     manager.decline_saved(req.code, req.token)
     await save_games()
     return {"ok": True}
+
+
+@app.websocket("/ws/learn")  # before /ws/{code}, which would catch it
+async def learn(ws: WebSocket, lesson: int = 0):
+    """How to play: a private practice table, gone when the page is closed (see tutorial.py)."""
+    await ws.accept()
+    tutorial = Tutorial(lesson)
+
+    async def show() -> None:
+        await ws.send_json({**tutorial.view(), "version": VERSION})
+
+    # RuntimeError: the page closed while something was being sent to it.
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        await show()
+        while True:
+            msg = await ws.receive_json()
+            try:
+                kind = msg.get("type")
+                if kind == "ping":
+                    await ws.send_json({"type": "pong"})
+                    continue
+                if kind == "seven":
+                    await ws.send_json(tutorial.seven(int(msg["card"]), msg["segments"], int(msg["turn_seq"])))
+                    continue
+                if kind == "lesson":
+                    tutorial.go(int(msg["number"]))
+                elif kind == "lay":
+                    tutorial.lay(int(msg["card"]), int(msg["turn_seq"]))
+                elif kind == "play":
+                    move = msg.get("move")
+                    tutorial.play(int(msg["card"]), None if move is None else int(move), int(msg["turn_seq"]),
+                                  seven=msg.get("seven"))
+                else:
+                    raise RoomError("Not in a lesson")
+            except RoomError as e:
+                await ws.send_json({"type": "error", "message": str(e)})
+                continue
+            except (AttributeError, KeyError, TypeError, ValueError):
+                await ws.send_json({"type": "error", "message": "Bad request"})
+                continue
+            await show()
+            if tutorial.answer_due():  # they played a jack: let it land, then the next player lays a card
+                await asyncio.sleep(settings.LESSON_ANSWER_DELAY)
+                tutorial.answer()
+                await show()
 
 
 @app.websocket("/ws/{code}")

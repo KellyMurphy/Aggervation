@@ -3,7 +3,7 @@
 
 function myTurn() {
   const g = state.game;
-  return state.phase === "playing" && g && !g.review && !dealing && state.you.seat === g.current;
+  return state.phase === "playing" && g && !g.review && !dealing && !lessonDone() && state.you.seat === g.current;
 }
 
 // A player as named in messages: "You", a person's name, or their colour for a computer.
@@ -38,6 +38,7 @@ function renderTable() {
   }
   else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
   else if (myTurn()) turn = "Your turn";
+  else if (lessonDone() && g.current === s.you.seat) turn = "Well done!";
   else {
     const seat = s.seats[g.current];
     turn = `${seatName(g.current)}'s turn` + (seat.kind === "computer" ? " (computer)" : "") +
@@ -260,6 +261,7 @@ function renderMyHand(hand, upTo = Infinity) {
       const playable = g.skip_pending || g.playable[i];
       b.classList.add(playable ? "playable" : "dim");
       if (!playable) b.title = whyNot(i);
+      if (state.lesson && state.lesson.card === i) b.classList.add("lesson-card");
       b.onclick = () => clickCard(i);
     } else if (mine) {
       b.classList.add("dim", "locked");

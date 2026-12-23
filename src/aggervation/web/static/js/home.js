@@ -29,12 +29,12 @@ for (const control of themeControls) {
 }
 
 function showError(msg) {
-  const id = !code ? "home-error" : state?.phase === "lobby" ? "lobby-error" : "table-error";
+  const id = !code ? "home-error" : state?.lesson ? "lesson-error" : state?.phase === "lobby" ? "lobby-error" : "table-error";
   $(id).textContent = msg;
 }
 
 function clearErrors() {
-  for (const id of ["home-error", "lobby-error", "table-error"]) $(id).textContent = "";
+  for (const id of ["home-error", "lobby-error", "table-error", "lesson-error"]) $(id).textContent = "";
 }
 
 function getName() {

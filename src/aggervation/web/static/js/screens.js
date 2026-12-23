@@ -16,6 +16,7 @@ function render() {
   } else {
     showScreen("table");
     renderTable();
+    renderLesson();
   }
 }
 

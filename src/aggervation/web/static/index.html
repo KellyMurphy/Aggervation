@@ -84,6 +84,7 @@
         <button id="join">Join</button>
       </div>
       <p id="home-error" class="error" role="alert"></p>
+      <button id="how-to-play">How to play</button>
       <button id="whats-new">What's new</button>
     </section>
 
@@ -132,6 +133,18 @@
 
     <!-- The game -->
     <section id="table" class="screen hidden">
+      <!-- How to play (js/learn.js): what to do in this lesson. -->
+      <div id="lesson" class="lesson hidden">
+        <div class="lesson-head"><h2 id="lesson-title"></h2><span id="lesson-count" class="hint"></span></div>
+        <p id="lesson-text" aria-live="polite"></p>
+        <p id="lesson-error" class="error" role="alert"></p>
+        <div class="lesson-buttons">
+          <button id="lesson-back">Back</button>
+          <button id="lesson-again">Start again</button>
+          <button id="lesson-leave">Leave</button>
+          <button id="lesson-next">Next lesson</button>
+        </div>
+      </div>
       <!-- Each player's cards sit on their side of the board: face down in hand, face up once laid. -->
       <div id="board-area">
         <div id="seat-top" class="seat-area horiz"></div>
@@ -291,6 +304,7 @@
   <script defer src="/static/js/play.js"></script>
   <script defer src="/static/js/chat.js"></script>
   <script defer src="/static/js/awake.js"></script>
+  <script defer src="/static/js/learn.js"></script>
   <script defer src="/static/js/main.js"></script>
 </body>
 </html>

@@ -97,6 +97,9 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   minute), and the first error saves an automatic bug report (`Room.computer_failed`). If Hard Mode
   raises, the simple bot plays that turn instead. Don't remove the guard: without it, one error stops
   computers in every game. Games are played in memory, so run one process.
+- `web/tutorial.py`: the How to play lessons at `/learn` (`LESSONS`), played over `/ws/learn` on a `PracticeRoom` the
+  manager never sees, so nothing is saved, listed or counted. Moves come from the real rules; `LessonGame` changes
+  only the turn order. A lesson's text states rules, so check it when a rule changes.
 - `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
   saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `saved/<code>.json`
   holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json.gz`
@@ -125,13 +128,14 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   admin viewer uses too, so they must use nothing from the other files, `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
-  `chat`, `awake` (keeps a phone's screen on during a game). Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
+  `chat`, `awake` (keeps a phone's screen on during a game),
+  `learn` (the How to play lessons). Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
 
 - **Rules live in several places, so keep them in sync** when a rule changes: the `rules.py` docstring,
-  the README "Rules" section, and the Show Rules dialog in `web/static/index.html`. `basics/rules.txt`
+  the README "Rules" section, the Show Rules dialog in `web/static/index.html`, and the lessons in `web/tutorial.py`. `basics/rules.txt`
   holds the original house rules as printed on the board, so leave it alone.
 - Docs and user-facing text are plain, short, everyday English (see the README). Code comments explain why.
 - When players will notice a change, add it to the top of `web/static/changes.html` (the "What's new" page at

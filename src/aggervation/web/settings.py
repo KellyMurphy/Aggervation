@@ -15,6 +15,7 @@ BOT_DELAY = float(os.environ.get("AGGRAVATION_BOT_DELAY", "2.0"))
 # Seconds everyone gets to look over the cards laid in a hand before the next one starts.
 HAND_PAUSE = float(os.environ.get("AGGRAVATION_HAND_PAUSE", "5.0"))
 JACKED_DELAY = 2.0  # more time after a jacked player lays a card, for the "Jacked by" announcement
+LESSON_ANSWER_DELAY = 2.0  # in the lessons, before the player you jacked lays a card
 DEAL_DELAY = 2.5  # more time after a hand is dealt, for the cards to be shown going round
 # More time for each player who folded, for the "... folds" announcement. It's shown after the last
 # move has played out (which BOT_DELAY covers), so this is the announcement's full length.
