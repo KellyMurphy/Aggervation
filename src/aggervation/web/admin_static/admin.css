@@ -91,9 +91,9 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .events li.deal { background: #0003; color: var(--board); font-weight: 600; }
 .events li.now { background: #ffffff22; border-left-color: #fff; }
 .events li.after { opacity: 0.5; }
-.events li.match { background: #c49a6c55; border-left-color: var(--board); }
+.events li.match { background: #c49a6c33; border-left-color: var(--board); }
 .events li.match.after { opacity: 0.85; }
-.events li.match.now { background: #c49a6c99; border-left-color: #fff; }
+.events li.match.now { background: #c49a6c59; border-left-color: #fff; }
 .events .n { color: var(--muted); min-width: 2.6em; text-align: right; font-family: ui-monospace, Consolas, monospace; }
 
 /* Board (SVG) */

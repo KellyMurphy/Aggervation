@@ -603,13 +603,26 @@ $("review-comment").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) saveReview(); // Ctrl+Enter saves
 });
 
+// A line of the list, with each player's colour name in that colour ("RED K♠: ... sent GREEN back").
+const COLOR_WORDS = new RegExp(`\\b(${ALL_COLORS.flatMap((c) => [c, title(c)]).join("|")})\\b`);
+
+function coloredText(text) {
+  const span = el("span");
+  // Splitting on a captured word keeps the words, at the odd places.
+  text.split(COLOR_WORDS).forEach((part, i) => {
+    if (i % 2) span.appendChild(el("b", "", part)).style.color = lighten(HEX[part.toUpperCase()], 0.5);
+    else span.append(part);
+  });
+  return span;
+}
+
 function buildEventList() {
   const list = $("events");
   list.innerHTML = "";
   view.frames.forEach((f, i) => {
     const li = el("li", f.event.event === "deal" ? "deal" : "");
     li.appendChild(el("span", "n", String(i + 1)));
-    li.appendChild(el("span", "", f.text));
+    li.appendChild(coloredText(f.text));
     li.onclick = () => go(i);
     list.appendChild(li);
   });
