@@ -17,6 +17,7 @@ function leaveRoom(message) {
   $("confirm-dialog").close("dismiss"); // a question about this room no longer applies
   if (ws) ws.close();
   history.replaceState(null, "", "/");
+  updateAwake(); // out of the game: the screen may sleep again
   showScreen("home");
   if (message) showError(message);
 }
@@ -153,6 +154,7 @@ function onState(s) {
     else if (s.version !== pageVersion) { location.reload(); return; }
   }
   state = s;
+  stayAwake();
   useLayout(s.seat_count || 4);
   const seq = s.game ? s.game.turn_seq : null;
   if (seq !== lastSeq) {

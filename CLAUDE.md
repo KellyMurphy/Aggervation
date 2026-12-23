@@ -125,7 +125,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   admin viewer uses too, so they must use nothing from the other files, `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
-  `chat`. Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
+  `chat`, `awake` (keeps a phone's screen on during a game). Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
