@@ -5,7 +5,7 @@ from aggervation.boards import BOARD_4
 from aggervation.bot import choose_play
 from aggervation.cards import Card
 from aggervation.game import Game, Zone
-from aggervation.rules import MoveKind, position_after
+from aggervation.rules import MoveKind, position_after, travelled_at
 
 
 def setup(*ranks: str) -> Game:
@@ -36,6 +36,26 @@ def test_bot_prefers_sending_an_opponent_back():
     place(game, "GREEN", 0, 86)  # hole 14, four ahead of Red
     card, _move, _ = choose_play(game)
     assert card.rank == "4"
+
+
+def test_bot_moves_pegs_up_its_home_with_a_seven():
+    game = setup("7")
+    home = place(game, "RED", 0, 91)  # bottom hole of home
+    place(game, "RED", 1, 20)
+    _card, move, _ = choose_play(game, random.Random(1))
+    assert move.kind is MoveKind.SPLIT
+    assert (0, 3) in move.splits  # up to the top hole, the rest on the track
+    assert home.pos.zone is Zone.HOME
+
+
+def test_bot_with_a_seven_still_sends_an_opponent_back_first():
+    game = setup("7")
+    place(game, "RED", 0, 91)
+    place(game, "RED", 1, 20)
+    hole = position_after("RED", 27, BOARD_4).index  # seven ahead of Red's peg on the track
+    place(game, "GREEN", 0, travelled_at("GREEN", hole, BOARD_4))
+    _card, move, _ = choose_play(game, random.Random(1))
+    assert move.splits == ((1, 7),)
 
 
 def test_bot_lays_a_jack_when_skipped(monkeypatch):

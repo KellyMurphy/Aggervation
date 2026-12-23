@@ -2,7 +2,9 @@
 
 It tries every legal play, scores the board that would result, and picks the
 best. The score rewards getting your team's pegs (yours and your partner's)
-round and safely home, and setting opponents back.
+round and safely home, and setting opponents back. With a 7, every split moves seven steps,
+so a step inside home would score the same as one on the track: there it also gives a little
+for each hole a peg sits further up its home, so it packs home before wandering.
 """
 
 from __future__ import annotations
@@ -19,6 +21,9 @@ HOME_BONUS = 20  # extra value for a peg being safe in home
 OUT_OF_BASE = 10  # value of just being on the board
 BLOCKING_BONUS = 3  # a blocking peg on its start protects the way in
 JOKER_COST = 0.5  # use a joker only if it does better than every other card
+# With a 7, per hole a team peg sits up its home. Small on purpose: the most a 7 can add is 6 holes
+# (3 points), less than getting a peg home (HOME_BONUS) or sending any opponent back (at least ~5).
+SEVEN_HOME_DEPTH = 0.5
 
 # When skipped by a jack, lay the least useful card. Laying a jack passes the
 # skip on to the next player, so it's the best card to lay. A joker is kept
@@ -67,6 +72,11 @@ def evaluate(players: list[Player], team: set[str]) -> float:
     return ours - OPPONENT_WEIGHT * theirs
 
 
+def home_depth(players: list[Player], team: set[str]) -> int:
+    """How far up their homes the team's pegs sit, added up (the top hole counts 3)."""
+    return sum(p.pos.index for pl in players if pl.color in team for p in pl.pegs if p.pos.zone is Zone.HOME)
+
+
 def choose_play(game: Game, rng: random.Random | None = None, card: Card | None = None) -> Play:
     """The card, move, and (for a joker) the rank to play it as, for the current player.
 
@@ -103,6 +113,8 @@ def _best_play(game: Game, rng: random.Random, card: Card | None, even_if_skippe
             trial = copy_pegs(game.players)
             apply_move(trial, player.color, move)
             score = evaluate(trial, team) - (JOKER_COST if option.is_joker else 0)
+            if (as_rank or option.rank) == "7":
+                score += SEVEN_HOME_DEPTH * home_depth(trial, team)
             if score > best_score + 1e-9:
                 best, best_score = [(option, move, as_rank)], score
             elif abs(score - best_score) <= 1e-9:
