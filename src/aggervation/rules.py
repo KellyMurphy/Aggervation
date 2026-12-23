@@ -488,8 +488,8 @@ def _candidates(players: list[Player], color: str, card: Card) -> list[Move]:
     return candidates
 
 
-def _legal(players: list[Player], color: str, card: Card, partner) -> Iterator[Move]:
-    """The legal moves, lazily. Teammate 7s are found by playing them out (see _ally_splits),
+def each_legal_move(players: list[Player], color: str, card: Card, partner=None) -> Iterator[Move]:
+    """The legal moves, lazily (see legal_moves). Teammate 7s are found by playing them out (see _ally_splits),
     so they're legal already and aren't checked again."""
     for move in _candidates(players, color, card):
         if _is_legal(players, color, move):
@@ -504,12 +504,29 @@ def legal_moves(players: list[Player], color: str, card: Card, partner=None) -> 
     ``partner``: the teammate (or teammates) whose pegs a 7 may move once all of ``color``'s
     pegs are home.
     """
-    return list(_legal(players, color, card, partner))
+    return list(each_legal_move(players, color, card, partner))
+
+
+def outcomes(players: list[Player], color: str, card: Card) -> Iterator[tuple[Move, list[Player]]]:
+    """Each legal move with ``card`` and the board it leaves, for looking ahead quickly. A 7 is
+    only moved whole, by one peg: every way of splitting it would be far too many."""
+    if card.rank == SPLIT_RANK:
+        moves = [Move(MoveKind.SPLIT, splits=((p.number, SPLIT_TOTAL),))
+                 for p in _player(players, color).pegs if p.pos.zone is not Zone.BASE]
+    else:
+        moves = _candidates(players, color, card)
+    for move in moves:
+        trial = copy_pegs(players)
+        try:
+            apply_move(trial, color, move)
+        except IllegalMove:
+            continue
+        yield move, trial
 
 
 def has_legal_move(players: list[Player], color: str, cards: list[Card], partner=None) -> bool:
     """True if any of ``cards`` has a legal move. Stops at the first one found."""
-    return any(True for card in cards for _ in _legal(players, color, card, partner))
+    return any(True for card in cards for _ in each_legal_move(players, color, card, partner))
 
 
 # --- Choosing a 7 one step at a time ---

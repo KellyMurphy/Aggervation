@@ -1280,6 +1280,83 @@ def test_one_broken_game_does_not_stop_the_loop(monkeypatch, tmp_path):
     assert len(list(tmp_path.glob("*.json"))) == 1
 
 
+def run_loop_until(monkeypatch, rooms, done, during=lambda: None):
+    """Run the server's computer-turns loop on these rooms until ``done()`` (or 3 seconds)."""
+    import asyncio
+
+    from aggervation.web import server
+
+    monkeypatch.setattr(server, "TICK", 0.0)
+    monkeypatch.setattr(manager, "rooms", {r.code: r for r in rooms})
+    monkeypatch.setattr(manager, "cleanup", list)
+    for room in rooms:
+        room.last_change -= 1000
+
+    async def run():
+        task = asyncio.create_task(server.computer_turns())
+        for _ in range(300):
+            await asyncio.sleep(0.01)
+            during()
+            if done():
+                break
+        task.cancel()
+        for t in list(server.thinking.values()):
+            await t
+
+    asyncio.run(run())
+
+
+def test_other_games_carry_on_while_hard_mode_thinks(monkeypatch):
+    import threading
+
+    let_it_finish = threading.Event()
+    real = hard_bot.choose_play
+
+    def slow(*args, **kwargs):
+        assert let_it_finish.wait(3)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hard_bot, "choose_play", slow)
+    hard, easy = computer_turn_room(), computer_turn_room()
+    hard.code, easy.code, hard.hard = "HARD-GAME", "EASY-GAME", True
+    hard_seq, easy_seq = hard.turn_seq, easy.turn_seq
+    waited = []
+
+    def during():
+        if easy.turn_seq > easy_seq and not let_it_finish.is_set():
+            waited.append(hard.turn_seq == hard_seq)  # still thinking, and the other game has moved on
+            let_it_finish.set()
+
+    run_loop_until(monkeypatch, [hard, easy], lambda: hard.turn_seq > hard_seq, during)
+    assert waited == [True]
+    assert hard.turn_seq == hard_seq + 1 and hard.failures == 0
+
+
+def test_a_play_hard_mode_chose_too_late_is_dropped(monkeypatch):
+    room = computer_turn_room()
+    room.hard = True
+    real = hard_bot.choose_play
+    chosen = []
+
+    def meanwhile(game, rng, laid):
+        choice = real(game, rng, laid)
+        if not chosen:
+            room.play_computer_turn(bot_choice(room))  # say its player came back and played
+            seqs.append(room.turn_seq)
+            room.last_change += 10**6  # so no computer plays after that
+        chosen.append(choice)
+        return choice
+
+    def bot_choice(room):
+        from aggervation import bot
+        return bot.choose_play(room.game, random.Random(0))
+
+    seqs = []
+    monkeypatch.setattr(hard_bot, "choose_play", meanwhile)
+    run_loop_until(monkeypatch, [room], lambda: bool(chosen))
+    assert len(chosen) == 1 and room.turn_seq == seqs[0] and room.failures == 0
+
+
 def test_a_game_that_stops_adding_up_is_reported_once(capsys):
     room = started_room()
     play_first_legal(room)

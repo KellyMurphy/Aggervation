@@ -13,6 +13,7 @@ import asyncio
 import contextlib
 import os
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -163,8 +164,32 @@ async def room_tick(code: str, room) -> None:
     if room.host_changed():  # the host has been away a long while (or is back)
         await broadcast(code)
     if room.computer_should_play():
+        if room.hard:
+            if code not in thinking:
+                thinking[code] = asyncio.create_task(hard_turn(code, room))
+            return
         room.play_computer_turn()
         await broadcast(code)
+
+
+# Hard Mode can think for a second or so. It does that in these threads, so other games carry on meanwhile.
+hard_threads = ThreadPoolExecutor(max_workers=2, thread_name_prefix="hard-mode")
+thinking: dict[str, asyncio.Task] = {}  # code -> the game's turn being worked out
+
+
+async def hard_turn(code: str, room) -> None:
+    """Work out Hard Mode's play in another thread, then play it, if it's still that turn: a player
+    may have come back and played, or the game may have been removed."""
+    try:
+        turn = room.turn_key()
+        choice = await asyncio.get_running_loop().run_in_executor(hard_threads, room.hard_choice())
+        if manager.rooms.get(code) is room and room.turn_key() == turn and room.computer_should_play():
+            room.play_computer_turn(choice)
+            await broadcast(code)
+    except Exception:  # noqa: BLE001 - as in the loop: one game's error mustn't stop the others
+        await room_failed(code, room)
+    finally:
+        thinking.pop(code, None)
 
 
 async def save_reports(waiting: list[dict]) -> None:
@@ -223,9 +248,10 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(load_games)
     task = asyncio.create_task(computer_turns())
     yield
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
+    for t in (task, *thinking.values()):
+        t.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await t
     await save_games(everything=True)  # nothing is lost when the server is stopped or restarted
 
 

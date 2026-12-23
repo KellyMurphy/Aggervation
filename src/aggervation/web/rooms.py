@@ -10,11 +10,14 @@ import re
 import secrets
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import ClassVar
 
 from .. import bot, hard_bot
 from ..boards import ALL_COLORS, BOARDS, board_for
+from ..cards import Card
 from ..game import Game
 from ..models import PEGS_PER_PLAYER
 from ..rules import SPLIT_RANK, SPLIT_TOTAL, IllegalMove, seven_used
@@ -810,26 +813,42 @@ class Room(RoomViews):
             return now - max(holder.disconnected_at, self.last_change) >= settings.DISCONNECT_GRACE
         return False
 
-    def play_computer_turn(self) -> None:
-        """The computer plays the current turn (keeping to a card the player already laid).
+    def turn_key(self) -> tuple:
+        """Which turn this is. If it has changed, a play chosen for the old one is no use."""
+        return id(self.game), self.turn_seq, self.laid
 
-        If Hard Mode raises an error, the simple computer plays the turn instead, so a mistake in
-        hard_bot.py doesn't stop the game. Errors from the simple computer go to the server."""
+    def _laid_card(self) -> Card | None:
+        return self.game.current_player.hand[self.laid] if self.laid is not None else None
+
+    def hard_choice(self) -> Callable[[], bot.Play]:
+        """Hard Mode's choice for this turn, as a job to run in another thread while the server gets
+        on with other games. It works on its own copy, so this game can change meanwhile."""
+        game = Game.from_state(self.game.to_state())
+        return partial(_choose_hard, game, random.Random(self.rng.random()), self._laid_card(), self.code)
+
+    def play_computer_turn(self, choice: bot.Play | None = None) -> None:
+        """The computer plays the current turn (keeping to a card the player already laid).
+        ``choice``: the play, if it's been worked out already (see hard_choice)."""
         game = self.game
         assert game is not None
-        laid = game.current_player.hand[self.laid] if self.laid is not None else None
-        if self.hard:
-            try:
-                game.play_card(*hard_bot.choose_play(game, self.rng, laid))
-            except Exception:  # noqa: BLE001 - any Hard Mode bug: the simple computer plays instead
-                print(f"Game {self.code}: Hard Mode failed; the simple computer plays this turn\n"
-                      + traceback.format_exc(), flush=True)
-                game.play_card(*bot.choose_play(game, self.rng, laid))
-        else:
-            game.play_card(*bot.choose_play(game, self.rng, laid))
+        if choice is None:
+            choice = (_choose_hard(game, self.rng, self._laid_card(), self.code) if self.hard
+                      else bot.choose_play(game, self.rng, self._laid_card()))
+        game.play_card(*choice)
         self.failures = 0
         self.retry_at = 0.0
         self._after_play()
+
+
+def _choose_hard(game: Game, rng: random.Random, laid: Card | None, code: str) -> bot.Play:
+    """Hard Mode's play. If it raises an error, the simple computer chooses instead, so a mistake in
+    hard_bot.py doesn't stop the game. Errors from the simple computer go to the server."""
+    try:
+        return hard_bot.choose_play(game, rng, laid)
+    except Exception:  # noqa: BLE001 - any Hard Mode bug: the simple computer plays instead
+        print(f"Game {code}: Hard Mode failed; the simple computer plays this turn\n"
+              + traceback.format_exc(), flush=True)
+        return bot.choose_play(game, rng, laid)
 
 
 def _saved_chat(lines) -> list[dict]:

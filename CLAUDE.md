@@ -71,7 +71,9 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   play. Beyond that, it stays the default computer player, a good match for new players: don't
   make it smarter. Like a person, it sometimes misses that it's been jacked (1 time in 5, `MISS_JACK`)
   and lays the card it meant to play.
-- `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). Same one-ply search with a richer score:
+- `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). It scores every play with a richer score, then plays the best few
+  out to the end of the hand against random deals of the unseen cards (`look_ahead`), which is where most of its strength
+  comes from. It has time limits (`THINK_SECONDS` and others), since players are waiting and all games share one process. The score:
   danger from opponents' next card (by the odds they hold it), opponents near home, home-row packing,
   blocking, parking for the partner, when a jack hurts most, what to lay when jacked, and what the rest of the hand could do. Ideas and what's
   built are in `docs/advanced-bot-strategy.md`. `tools/bot_match.py` plays it against `bot.py`; run
@@ -95,7 +97,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
   Each game's tick is guarded: an error is logged, that game waits longer before each retry (up to a
   minute), and the first error saves an automatic bug report (`Room.computer_failed`). If Hard Mode
-  raises, the simple bot plays that turn instead. Don't remove the guard: without it, one error stops
+  raises, the simple bot plays that turn instead. Hard Mode thinks in another thread, on a copy of the game
+  (`hard_turn()`, `Room.hard_choice()`), so other games carry on; its play is dropped if the turn has changed by then. Don't remove the guard: without it, one error stops
   computers in every game. Games are played in memory, so run one process.
 - `web/tutorial.py`: the How to play lessons at `/learn` (`LESSONS`), played over `/ws/learn` on a `PracticeRoom` the
   manager never sees, so nothing is saved, listed or counted. Moves come from the real rules; `LessonGame` changes

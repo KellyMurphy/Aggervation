@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import random
 from collections import Counter
+from collections.abc import Iterator
 from typing import ClassVar
 
 from .boards import Board, board_for
@@ -28,9 +29,9 @@ from .rules import (
     SevenChoice,
     apply_move,
     board_problems,
+    each_legal_move,
     has_legal_move,
     is_legal_seven,
-    legal_moves,
     position_after,
     seven_choices,
     seven_move,
@@ -200,17 +201,18 @@ class Game:
 
     def _moves_for(self, player: Player, card: Card) -> list[Move]:
         """Every legal move with ``card`` (already a plain card, not a joker) for ``player``."""
+        return list(self._each_move(player, card))
+
+    def _each_move(self, player: Player, card: Card) -> Iterator[Move]:
+        """The same, one at a time: a 7 over two teammates' pegs can go thousands of ways."""
         finish_on = self.finish_on(player)
         if card.rank == SPLIT_RANK:
             # A 7 is always played as yourself: its parts say whose pegs they move.
-            return legal_moves(self.players, player.color, card, finish_on)
-        moves = []
+            yield from each_legal_move(self.players, player.color, card, finish_on)
+            return
         for control in self.controlled_colors(player):
-            found = legal_moves(self.players, control, card, finish_on)
-            if control != player.color:
-                found = [dataclasses.replace(m, color=control) for m in found]
-            moves += found
-        return moves
+            for move in each_legal_move(self.players, control, card, finish_on):
+                yield move if control == player.color else dataclasses.replace(move, color=control)
 
     def _has_move(self, player: Player, cards: list[Card]) -> bool:
         plain = [c for c in cards if not c.is_joker]
@@ -262,6 +264,11 @@ class Game:
         if self.skip_pending and not even_if_skipped:
             return []
         return self._moves_for(self.current_player, self.played_as(card, as_rank))
+
+    def each_legal_move(self, card: Card, as_rank: str | None = None) -> Iterator[Move]:
+        """The current player's legal moves, one at a time, for a caller that may stop early."""
+        if not self.skip_pending:
+            yield from self._each_move(self.current_player, self.played_as(card, as_rank))
 
     def can_play(self, card: Card) -> bool:
         """Can the current player move with ``card``? (Cheaper than listing every move.)"""
