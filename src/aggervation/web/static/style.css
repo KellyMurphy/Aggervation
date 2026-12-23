@@ -112,7 +112,7 @@ h2 { margin: 0; }
 .vert .hand .playing-card + .playing-card, .vert .played .playing-card + .playing-card { margin-top: -30px; }
 .played-empty { color: #fff4; font-size: 0.7em; align-self: center; padding: 0 0.3em; }
 .playing-card.small {
-  width: 38px; height: 54px; font-size: 1em; border-radius: 5px; cursor: default;
+  width: 38px; height: 54px; font-size: 1.4em; border-radius: 5px; cursor: default;
   align-items: flex-start; justify-content: flex-start; padding: 2px 3px;
 }
 .playing-card.small:disabled { opacity: 1; }
@@ -121,12 +121,11 @@ h2 { margin: 0; }
 .playing-card.locked { cursor: default; }
 .playing-card {
   width: 58px; height: 84px; border-radius: 8px; background: var(--card); color: var(--ink);
-  border: 1px solid var(--ink); font: 700 1.6em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
+  border: 1px solid var(--ink); font: 700 2.3em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
   display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 0.08s;
 }
-.playing-card.red-suit { color: #c8141e; }
-.playing-card.joker { font-size: 0.85em; letter-spacing: -0.02em; }
-.playing-card.small.joker { font-size: 0.6em; }
+.playing-card.joker { font-size: 0.6em; letter-spacing: -0.02em; }
+.playing-card.small.joker { font-size: 0.43em; }
 /* Picking what a joker plays as. */
 .joker-choice { display: flex; flex-wrap: wrap; gap: 0.3em; align-items: center; }
 .joker-choice span { margin-right: 0.3em; }
@@ -202,7 +201,7 @@ h2 { margin: 0; }
   }
   #seat-left .played, #seat-top .played, #seat-right .played { min-height: 48px; padding: 2px; }
   #seat-left .playing-card.small, #seat-top .playing-card.small, #seat-right .playing-card.small {
-    width: 32px; height: 46px; font-size: 0.85em; margin-top: 0 !important;
+    width: 32px; height: 46px; font-size: 1.2em; margin-top: 0 !important;
   }
   /* Overlap the cards sideways; each card's rank is in its top-left corner, so it still shows.
      Five cards are at most 32 + 4 x 18 = 104px wide, which fits a third of a 375px phone. */
@@ -224,7 +223,7 @@ h2 { margin: 0; }
     flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0; min-height: 0; min-width: 0;
   }
   .six .seat-area:not(#seat-bottom) .played { min-height: 48px; padding: 2px; }
-  .six .seat-area:not(#seat-bottom) .playing-card.small { width: 32px; height: 46px; font-size: 0.85em; margin-top: 0 !important; }
+  .six .seat-area:not(#seat-bottom) .playing-card.small { width: 32px; height: 46px; font-size: 1.2em; margin-top: 0 !important; }
   .six .seat-area:not(#seat-bottom) .playing-card + .playing-card { margin-left: -14px; }
   .six .seat-area:not(#seat-bottom) .hand .playing-card + .playing-card { margin-left: -20px; }
 }
@@ -247,10 +246,9 @@ h2 { margin: 0; }
 .fly-card {
   width: 130px; height: 186px; border-radius: 14px; background: var(--card); color: var(--ink);
   border: 2px solid var(--ink); box-shadow: 0 10px 40px #000a;
-  font: 700 3.4em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
+  font: 700 5em "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
   display: flex; align-items: center; justify-content: center;
 }
-.fly-card.red-suit { color: #c8141e; }
 .fly-card.card-back {
   background: repeating-linear-gradient(45deg, #783030, #783030 12px, #8a3a3a 12px, #8a3a3a 24px);
   border: 6px solid #f4efe4;

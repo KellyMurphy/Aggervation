@@ -7,7 +7,6 @@ from dataclasses import dataclass
 
 RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 SUITS = ["S", "H", "D", "C"]  # spades, hearts, diamonds, clubs
-SUIT_SYMBOLS = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
 # The 6-player deck adds two jokers, which are wild: played as any rank.
 # They are written "JOKERR" (red) and "JOKERB" (black).
 JOKER = "JOKER"
@@ -35,10 +34,11 @@ class Card:
 
     @property
     def label(self) -> str:
-        """Display form with a suit symbol, e.g. '10♥', or 'Joker'."""
+        """Display form: just the rank, e.g. '10', or 'Joker'. Suits play no part in the game,
+        and leaving them off lets the rank be drawn bigger on a phone."""
         if self.is_joker:
             return "Joker"
-        return f"{self.rank}{SUIT_SYMBOLS[self.suit]}"
+        return self.rank
 
 
 def parse_card(text) -> Card:

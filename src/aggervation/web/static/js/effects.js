@@ -129,7 +129,6 @@ function stopDeal() {
 // ---------- Announcements ("Jacked by ...", "... folds"): a card zooms out from a seat, then back ----------
 
 const FLY_GROW_MS = 550, FLY_HOLD_MS = 1500, FLY_BACK_MS = 550;
-const SUITS = { S: "\u2660", H: "\u2665", D: "\u2666", C: "\u2663" };
 let flyQueue = [];
 
 // Lay the flyout over the board, so what it shows is centred on the board rather than the window
@@ -161,12 +160,10 @@ function nextFlyout() {
 function showJacked(j) {
   if (!j.by || !j.jack) return;
   const by = j.by === state.you.seat ? "you" : whoIs(j.by);
-  const suit = j.jack.slice(-1);
   announce({
     from: j.by,
     text: state.you.seat === j.color ? `Jacked by ${by}` : `${whoIs(j.color)} jacked by ${by}`,
-    card: `J${SUITS[suit] || ""}`,
-    red: "HD".includes(suit),
+    card: "J",
   });
 }
 
@@ -188,7 +185,7 @@ function showFlyout(f) {
   }
   box.innerHTML = "";
   const card = document.createElement("div");
-  card.className = "fly-card" + (f.red ? " red-suit" : "") + (f.card ? "" : " card-back");
+  card.className = "fly-card" + (f.card ? "" : " card-back");
   card.textContent = f.card || "";
   const msg = document.createElement("div");
   msg.className = "fly-msg";

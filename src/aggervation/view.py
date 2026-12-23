@@ -50,7 +50,6 @@ BOARD_RADIUS = int(min(VIEWBOX) / 2 * SCALE)
 
 CARD_W, CARD_H, CARD_GAP = 50, 72, 8
 CARD_FACE = (250, 248, 240)
-SUIT_RED = (200, 20, 30)
 SUIT_BLACK = (20, 20, 20)
 
 
@@ -158,8 +157,7 @@ def blit_centered(screen, font, text, color, y):
 def draw_card(screen, font, card, rect, border=COLOR_TEXT, width=1):
     pygame.draw.rect(screen, CARD_FACE, rect, border_radius=6)
     pygame.draw.rect(screen, border, rect, width, border_radius=6)
-    ink = SUIT_RED if card.suit in ("H", "D") else SUIT_BLACK
-    label = font.render(card.label, True, ink)
+    label = font.render(card.label, True, SUIT_BLACK)
     screen.blit(label, label.get_rect(center=rect.center))
 
 
