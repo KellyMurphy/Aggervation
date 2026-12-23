@@ -31,6 +31,7 @@ for (const control of themeControls) {
 function showError(msg) {
   const id = !code ? "home-error" : state?.lesson ? "lesson-error" : state?.phase === "lobby" ? "lobby-error" : "table-error";
   $(id).textContent = msg;
+  if (id === "lesson-error") readAloud(msg); // only if they asked for the lessons to be read out
 }
 
 function clearErrors() {

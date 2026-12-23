@@ -638,6 +638,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 .lesson.done { border-left-color: var(--green); }
 .lesson-buttons { display: flex; flex-wrap: wrap; gap: 0.5em; }
 #lesson-next { margin-left: auto; }
+#lesson-speak[aria-pressed="true"] { outline: 2px solid #ffd400; }
 .lesson-card { animation: lesson-glow 1.2s ease-in-out infinite alternate; }
 @keyframes lesson-glow { from { box-shadow: 0 0 0 2px #ffd400; } to { box-shadow: 0 0 14px 5px #ffd400; } }
 .ring-lesson { fill: none; stroke: #ffd400; stroke-width: 4; pointer-events: none; animation: lesson-ring 0.8s ease-in-out infinite alternate; }

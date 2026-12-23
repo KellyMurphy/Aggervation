@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from aggervation.rules import apply_move, board_problems, copy_pegs
 from aggervation.web import server, settings
 from aggervation.web.rooms import RoomError
-from aggervation.web.tutorial import LESSONS, YOU, Tutorial
+from aggervation.web.tutorial import LESSONS, YOU, Tutorial, lines_to_read
 
 
 def moves_for(tutorial, card):
@@ -47,7 +47,7 @@ def test_every_lesson_can_be_finished(number):
             tutorial.play(index, None, seq, seven=[list(s) for s in move.segments(YOU)])
         else:
             tutorial.play(index, tutorial.game.legal_moves(card).index(move), seq)
-        if tutorial.answer_due():
+        while tutorial.answer_due():
             tutorial.answer()
         assert tutorial.game.current_player.color == YOU
         assert not tutorial.game.deal_pending
@@ -99,9 +99,62 @@ def test_lessons_over_the_page_connection(monkeypatch):
             assert ws.receive_json()["type"] == "error"
             ws.send_json({"type": "play", "card": 0, "move": 0, "turn_seq": view["game"]["turn_seq"]})
             played = ws.receive_json()
-            assert played["game"]["current"] == "GREEN" and played["lesson"]["done"]
+            assert played["game"]["current"] == "GREEN" and not played["lesson"]["done"]
             answered = ws.receive_json()
             assert answered["game"]["jacked"]["color"] == "GREEN" and answered["game"]["current"] == YOU
+            # The second time, Green lays a jack too, so Blue has to answer it.
+            ws.send_json({"type": "play", "card": 0, "move": 0, "turn_seq": answered["game"]["turn_seq"]})
+            played = ws.receive_json()
+            assert played["game"]["current"] == "GREEN" and played["lesson"]["done"]
+            assert ws.receive_json()["game"]["current"] == "BLUE"
+            answered = ws.receive_json()
+            assert answered["game"]["jacked"]["color"] == "BLUE" and answered["game"]["current"] == YOU
             ws.send_json({"type": "lesson", "number": 99})
             assert ws.receive_json()["lesson"]["number"] == len(LESSONS) - 1
         assert server.manager.rooms == {}  # never a real game
+
+
+def test_every_line_has_a_recording():
+    """If this fails after changing a lesson's words, run tools/record_lessons.py."""
+    with TestClient(server.app) as client:
+        recordings = client.get("/static/voice/lines.json").json()
+        assert set(recordings) == set(lines_to_read())
+        for name in recordings.values():
+            assert client.get(f"/static/voice/{name}").headers["content-type"] == "audio/mpeg"
+
+
+def test_what_a_lesson_says_is_what_was_recorded():
+    lines = set(lines_to_read())
+    for number in range(len(LESSONS)):
+        tutorial = Tutorial(number)
+        while tutorial.step:
+            assert {tutorial.view()["lesson"]["text"], LESSONS[number].title} <= lines
+            for i, card in enumerate(tutorial.game.current_player.hand):  # the wrong cards
+                if tutorial.step.card not in (None, card.rank):
+                    with pytest.raises(RoomError) as wrong:
+                        tutorial.lay(i, tutorial.room.turn_seq)
+                    assert str(wrong.value) in lines
+            i, move = right_plays(tutorial)[0]
+            tutorial.game.play_card(tutorial.game.current_player.hand[i], move)
+            tutorial.at += 1
+            while tutorial.answer_due():
+                tutorial.answer()
+        assert tutorial.view()["lesson"]["text"] in lines
+
+
+def test_a_jacked_player_with_a_jack_passes_it_on():
+    tutorial = Tutorial([lesson.title for lesson in LESSONS].index("Playing a jack"))
+    others = lambda: [(p.color, peg.pos) for p in tutorial.game.players if p.color != YOU for peg in p.pegs]
+    before = others()
+    laid = []
+    while tutorial.step:
+        i, move = right_plays(tutorial)[0]
+        tutorial.game.play_card(tutorial.game.current_player.hand[i], move)
+        tutorial.at += 1
+        while tutorial.answer_due():
+            who = tutorial.game.current_player.color
+            tutorial.answer()
+            laid.append((who, tutorial.game.played[who][-1].rank))
+    assert laid == [("GREEN", "2"), ("GREEN", "J"), ("BLUE", "9")]
+    assert others() == before  # none of those cards moved a peg
+    assert tutorial.game.current_player.color == YOU

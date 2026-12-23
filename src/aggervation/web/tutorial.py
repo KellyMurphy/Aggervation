@@ -55,6 +55,8 @@ class Lesson:
     # Pegs out of base: colour -> {peg number: steps from its start}. 0 is a blocking peg on its start.
     pegs: dict[str, dict[int, int]] = field(default_factory=dict)
     jacked_by: str | None = None  # this player has just jacked you
+    # What the others lay when they're jacked, in order (everyone else holds a couple of cards for show).
+    answers: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 LESSONS = (
@@ -113,7 +115,10 @@ LESSONS = (
                  "can't go past the end. The 8 fits. Take it home.",
                  "8", (_at(YOU, 0, 94),), "Click your peg on the track.", ((YOU, 0),)),
         ),
-        done="A 10 is also the only card that can move someone's blocking peg off its start, like Blue's here.",
+        done="A 10 is also the only card that can move someone's blocking peg off its start, like Blue's here. "
+             "With partners, if you each have a peg on your start, swapping them puts you both halfway round "
+             "the board. But early in a hand, give your partner a turn first: they may have a 6, to back up "
+             "and take the shortcut home.",
     ),
     Lesson(
         title="Splitting a 7",
@@ -127,18 +132,24 @@ LESSONS = (
                  ((YOU, 0), (YOU, 1), ("YELLOW", 0))),
         ),
         done="You have to use all 7 steps, and passing your own peg sends it back too. A 7 can't bring a peg "
-             "out of base.",
+             "out of base. In a six-player game with two teams, once all your own pegs are home, you can split a "
+             "7 between both your teammates' pegs.",
     ),
     Lesson(
         title="Playing a jack",
-        hand=("J", "5"),
-        pegs={YOU: {0: 10}, "GREEN": {0: 6}},
+        hand=("J", "J", "5"),
+        pegs={YOU: {0: 10}, "GREEN": {0: 6}, "BLUE": {0: 8}},
+        answers={"GREEN": ("2", "J", "9"), "BLUE": ("9", "2")},
         steps=(
             Step("A Jack moves 11, and the next player loses their turn. Green plays after you. Jack them!",
                  "J", (_at(YOU, 0, 21),), "Click your peg on the board.", ((YOU, 0),)),
+            Step("Green has to lay a card, but their peg stays put: the card is wasted. Now play your other jack, and "
+                 "see what happens when Green has one too.",
+                 "J", (_at(YOU, 0, 32),), "Click your peg on the board.", ((YOU, 0),)),
         ),
-        done="Green has to lay a card without moving. A jack is great when the next player is about to get home, or to "
-             "send you back.",
+        done="Watch: Green lays a jack of their own. It doesn't move their peg, but it passes the skip on, so now "
+             "Blue has to lay a card without moving. A jack is great when the next player is about to get "
+             "home, or to send you back.",
     ),
     Lesson(
         title="Getting jacked",
@@ -169,6 +180,24 @@ LESSONS = (
 )
 
 
+ALREADY_DONE = "This lesson is done: go on to the next one"
+
+
+def wrong_card(rank: str) -> str:
+    return f"Good thinking, but this time play the {Card(rank, 'H').label}"
+
+
+def lines_to_read() -> list[str]:
+    """Everything a lesson can say. Each line has a recording, for people who want the lessons read
+    aloud: run tools/record_lessons.py after changing the words."""
+    lines = [ALREADY_DONE]
+    for lesson in LESSONS:
+        lines += [lesson.title, lesson.done]
+        for step in lesson.steps:
+            lines += [step.text, step.hint, wrong_card(step.card) if step.card else ""]
+    return [line for line in dict.fromkeys(lines) if line]
+
+
 class LessonGame(Game):
     """The real game, except that the turn comes straight back to the player, and nobody folds."""
 
@@ -181,8 +210,8 @@ class LessonGame(Game):
 
     def _next_player(self) -> None:
         you = self.players.index(self.player(YOU))
-        # A jack still skips the next player, who has to lay a card.
-        self.current_idx = self._left_of(you) if self.skip_pending and self.current_idx == you else you
+        # A jack still skips the next player, who has to lay a card (and may pass it on with a jack).
+        self.current_idx = self._left_of(self.current_idx) if self.skip_pending else you
 
     def _fold_stuck_players(self) -> None:
         pass
@@ -197,7 +226,10 @@ class LessonGame(Game):
                 peg.pos = (position_after(player.color, peg.travelled, self.board) if peg.number in out
                            else PegPos.base(peg.number))
             # The others hold a few cards for show (Green needs one to lay when it's jacked).
-            player.hand = [Card(r, "H") for r in lesson.hand] if player.color == YOU else [Card("2", "S"), Card("9", "C")]
+            if player.color == YOU:  # two of a kind need different suits
+                player.hand = [Card(r, "HD"[lesson.hand[:i].count(r)]) for i, r in enumerate(lesson.hand)]
+            else:
+                player.hand = [Card(r, "S") for r in lesson.answers.get(player.color, ("2", "9"))]
         self.current_idx = self.players.index(self.player(YOU))
         self.played = {p.color: [] for p in self.players}
         self.skip_pending = lesson.jacked_by is not None
@@ -247,9 +279,9 @@ class Tutorial:
     def _right_card(self, card: Card) -> Step:
         step = self.step
         if step is None:
-            raise IllegalMove("This lesson is done: go on to the next one")
+            raise IllegalMove(ALREADY_DONE)
         if step.card is not None and card.rank != step.card:
-            raise IllegalMove(f"Good thinking, but this time play the {Card(step.card, 'H').label}")
+            raise IllegalMove(wrong_card(step.card))
         return step
 
     def _allow(self, card: Card, move: Move | None) -> None:

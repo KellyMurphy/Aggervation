@@ -351,7 +351,7 @@ async def learn(ws: WebSocket, lesson: int = 0):
                 await ws.send_json({"type": "error", "message": "Bad request"})
                 continue
             await show()
-            if tutorial.answer_due():  # they played a jack: let it land, then the next player lays a card
+            while tutorial.answer_due():  # they played a jack: let it land, then the next player lays a card
                 await asyncio.sleep(settings.LESSON_ANSWER_DELAY)
                 tutorial.answer()
                 await show()

@@ -311,6 +311,8 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `src/aggervation/web/settings.py` | Timings and limits for online games |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
 | `src/aggervation/web/tutorial.py` | The How to play lessons: their boards, cards and words |
+| `src/aggervation/web/static/voice/` | The lessons read aloud: one recording per line |
+| `tools/record_lessons.py` | Makes those recordings (free, on your own computer). Run it after changing a lesson's words |
 | `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), saved games waiting to be restored, finished games, and stats |
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
