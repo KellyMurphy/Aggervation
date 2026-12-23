@@ -112,6 +112,7 @@ function renderLesson() {
 
 function leaveLessons() {
   delete sessionStorage.aggLesson; // next time, start from the beginning
+  if (window.opener) window.close(); // opened from a game: back to that tab
   location.href = "/";
 }
 
@@ -123,3 +124,5 @@ $("lesson-next").onclick = () => {
 };
 $("lesson-leave").onclick = leaveLessons;
 $("how-to-play").onclick = () => { delete sessionStorage.aggLesson; location.href = "/learn"; };
+// At the table: in a new tab, so the game stays open in this one. (The new tab gets a copy of sessionStorage.)
+$("table-how-to-play").onclick = () => { delete sessionStorage.aggLesson; window.open("/learn", "_blank"); };

@@ -645,7 +645,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 @keyframes lesson-glow { from { box-shadow: 0 0 0 2px #ffd400; } to { box-shadow: 0 0 14px 5px #ffd400; } }
 .ring-lesson { fill: none; stroke: #ffd400; stroke-width: 4; pointer-events: none; animation: lesson-ring 0.8s ease-in-out infinite alternate; }
 @keyframes lesson-ring { from { opacity: 1; } to { opacity: 0.25; } }
-.learning #chat, .learning #players, .learning #teams-line, .learning .code-small, .learning .report-bug { display: none; }
+.learning #chat, .learning #players, .learning #teams-line, .learning .code-small, .learning .report-bug, .learning #table-how-to-play { display: none; }
 :root[data-theme="gameday"] .lesson { background: #fffaf0; color: #3b3127; border-color: #0002; border-left-color: #f08a24; }
 [data-theme="lakeside"] .lesson { background: #132e36f2; border-color: #b7a27a70; border-left-color: #e5b675; }
 :root[data-theme="gameday"] .lesson.done, [data-theme="lakeside"] .lesson.done { border-left-color: #3fae6b; }
