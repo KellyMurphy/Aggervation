@@ -16,6 +16,9 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 NO_CACHE = {"Cache-Control": "no-cache"}
+# The lessons' recordings are named after their words (tools/record_lessons.py), so a file never changes
+# and can be kept for a year without checking.
+KEEP = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 
 def build_version(*folders: Path) -> str:
@@ -30,11 +33,11 @@ def build_version(*folders: Path) -> str:
 
 
 class FreshStaticFiles(StaticFiles):
-    """Static files the browser re-checks on every load."""
+    """Static files the browser re-checks on every load (except recordings, which never change)."""
 
-    def file_response(self, *args, **kwargs):
-        response = super().file_response(*args, **kwargs)
-        response.headers.update(NO_CACHE)
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        response.headers.update(KEEP if str(full_path).endswith(".mp3") else NO_CACHE)
         return response
 
 

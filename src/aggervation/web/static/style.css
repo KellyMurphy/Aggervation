@@ -159,7 +159,7 @@ h2 { margin: 0; }
 .peg { stroke: #0007; stroke-width: 2; }
 .peg.clickable, .marker { cursor: pointer; }
 .ring-select { fill: none; stroke: #fff; stroke-width: 5; pointer-events: none; }
-/* "Aggervation" across the middle of the board, as if burned into the wood */
+/* "Aggravation" across the middle of the board, as if burned into the wood */
 .board-title {
   font-family: "Special Elite", Georgia, serif; font-size: 72px; /* ~460 wide: fits inside the track */
   text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none;
@@ -619,6 +619,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 .change h2 { margin: 0.1em 0 0.4em; font-size: 1.25em; }
 .change ul { margin: 0; padding-left: 1.2em; line-height: 1.5; }
 .change li { margin: 0.25em 0; }
+.change a { color: inherit; font-weight: bold; }
 :root[data-theme="gameday"] .change { background: #ffffffa8; border-left-color: #f08a24; }
 :root[data-theme="gameday"] #changes .intro, :root[data-theme="gameday"] .change time { color: #6b5d4d; }
 [data-theme="lakeside"] #changes .title { font-family: Georgia, serif; font-weight: normal; letter-spacing: 0.03em; color: #ffecd0; }

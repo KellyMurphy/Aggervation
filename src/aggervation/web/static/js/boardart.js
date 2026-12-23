@@ -114,7 +114,7 @@ function drawBoardArt(root, layout, lakeside) {
   svg("image", { href: woodImage(w, h, lakeside), x: 0, y: 0, width: w, height: h }, root);
   // The game's name across the middle of the board (the open space inside the track).
   const boardTitle = svg("text", { x: w / 2, y: h / 2, class: "board-title" }, root);
-  boardTitle.textContent = "Aggervation";
+  boardTitle.textContent = "Aggravation";
   const pts = layout.track.map(([x, y]) => `${x},${y}`).join(" ");
   svg("polygon", { points: pts, class: "track-line" }, root);
   const starts = {};

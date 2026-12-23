@@ -1262,3 +1262,11 @@ def test_a_game_that_stops_adding_up_is_reported_once(capsys):
     assert "doesn't add up" in capsys.readouterr().out
     play_first_legal(room)
     assert room.take_reports() == []  # once is enough
+
+
+def test_the_games_name_is_spelled_right():
+    """The package is "aggervation", but players should only ever see "Aggravation"."""
+    from aggervation.web import server
+    pages = [p for p in server.STATIC.rglob("*") if p.suffix in (".html", ".js", ".css")]
+    assert pages
+    assert [p.name for p in pages if "aggerv" in p.read_text(encoding="utf-8").lower()] == []

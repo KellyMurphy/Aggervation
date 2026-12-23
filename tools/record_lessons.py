@@ -45,7 +45,8 @@ def file_name(line: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("models", type=Path, help="folder with kokoro-v1.0.int8.onnx and voices-v1.0.bin")
-    ap.add_argument("--all", action="store_true", help="record every line again")
+    ap.add_argument("--all", action="store_true", help="record every line again (browsers keep the old ones for a year: to change "
+                    "how lines sound, change VOICE or file_name too)")
     args = ap.parse_args()
 
     import numpy as np

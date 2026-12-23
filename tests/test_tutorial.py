@@ -117,10 +117,14 @@ def test_lessons_over_the_page_connection(monkeypatch):
 def test_every_line_has_a_recording():
     """If this fails after changing a lesson's words, run tools/record_lessons.py."""
     with TestClient(server.app) as client:
-        recordings = client.get("/static/voice/lines.json").json()
+        listing = client.get("/static/voice/lines.json")
+        assert listing.headers["cache-control"] == "no-cache"  # says which file is which, so always checked
+        recordings = listing.json()
         assert set(recordings) == set(lines_to_read())
         for name in recordings.values():
-            assert client.get(f"/static/voice/{name}").headers["content-type"] == "audio/mpeg"
+            sound = client.get(f"/static/voice/{name}")
+            assert sound.headers["content-type"] == "audio/mpeg"
+            assert "immutable" in sound.headers["cache-control"]  # a changed line gets a new name
 
 
 def test_what_a_lesson_says_is_what_was_recorded():
