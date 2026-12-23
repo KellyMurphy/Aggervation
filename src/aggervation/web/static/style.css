@@ -457,7 +457,9 @@ h2 { margin: 0; }
 [data-theme="lakeside"] .code {font-size:26px;color:#f4d19d}
 [data-theme="lakeside"] .seat {background:#28434b99;padding:11px;border-left-width:5px}
 [data-theme="lakeside"] .seat.mine {outline:1px solid #f0d5a0}
-[data-theme="lakeside"] button {background:#e9ddc5;color:#19323a;border:1px solid #edd5ac;border-radius:7px;font-size:13px}
+[data-theme="lakeside"] button {background:#e9ddc5;color:#19323a;border:1px solid #edd5ac;border-radius:7px}
+/* Not on the cards: they size their own rank. :where() keeps this from outranking later button rules. */
+[data-theme="lakeside"] button:where(:not(.playing-card)) {font-size:13px}
 [data-theme="lakeside"] button.primary {background:#e5b675;color:#152e35;padding:13px;font-size:16px}
 [data-theme="lakeside"] .hint {font-size:12px;line-height:1.5;margin:3px 0}
 [data-theme="lakeside"] .tools {opacity:.8;margin-top:4px}
