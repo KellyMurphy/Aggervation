@@ -6,6 +6,7 @@
 (async function init() {
   for (const n of [4, 6]) layouts[n] = await (await fetch(`/api/layout?seats=${n}`)).json();
   useLayout(4);
+  if (location.pathname === "/learn") return enterLessons();
   const m = location.pathname.match(/^\/g\/([^/]+)/);
   const linked = m ? normalizeCode(decodeURIComponent(m[1])) : null;
   if (linked) {

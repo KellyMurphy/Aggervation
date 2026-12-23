@@ -79,8 +79,8 @@ class RoomManager:
 
     @staticmethod
     def _suspendable(room: Room) -> bool:
-        """Worth saving: a game being played that a person has a seat in."""
-        return (room.phase == PLAYING and room.game is not None and not room.archived
+        """Worth saving: a game with cards played that a person has a seat in."""
+        return (room.phase == PLAYING and room.game is not None and not room.archived and room.worth_keeping()
                 and any(m.seat for m in room.members.values()))
 
     def suspend(self, room: Room, why: str, wall: float) -> None:

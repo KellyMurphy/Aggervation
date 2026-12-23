@@ -63,12 +63,17 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   game, used for saving rooms, suspended games and bug reports. `history` records every deal, play and fold, and
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
+- `replay.py`: `turn_paths()` rebuilds each recorded turn's peg routes from `history` (the same as
+  `Game.last_paths`), so the admin viewer can animate any game, old ones included. It reads `Move.describe()`'s
+  text, so keep the two in step (`tests/test_replay.py` checks).
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
   randomly among ties. It packs its home "high and tight" (`HOME_DEPTH`, for any card), which is basic
   play. Beyond that, it stays the default computer player, a good match for new players: don't
   make it smarter. Like a person, it sometimes misses that it's been jacked (1 time in 5, `MISS_JACK`)
   and lays the card it meant to play.
-- `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). Same one-ply search with a richer score:
+- `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). It scores every play with a richer score, then plays the best few
+  out to the end of the hand against random deals of the unseen cards (`look_ahead`), which is where most of its strength
+  comes from. It has time limits (`THINK_SECONDS` and others), since players are waiting and all games share one process. The score:
   danger from opponents' next card (by the odds they hold it), opponents near home, home-row packing,
   blocking, parking for the partner, when a jack hurts most, what to lay when jacked, and what the rest of the hand could do. Ideas and what's
   built are in `docs/advanced-bot-strategy.md`. `tools/bot_match.py` plays it against `bot.py`; run
@@ -92,14 +97,21 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
   Each game's tick is guarded: an error is logged, that game waits longer before each retry (up to a
   minute), and the first error saves an automatic bug report (`Room.computer_failed`). If Hard Mode
-  raises, the simple bot plays that turn instead. Don't remove the guard: without it, one error stops
+  raises, the simple bot plays that turn instead. Hard Mode thinks in another thread, on a copy of the game
+  (`hard_turn()`, `Room.hard_choice()`), so other games carry on; its play is dropped if the turn has changed by then. Don't remove the guard: without it, one error stops
   computers in every game. Games are played in memory, so run one process.
+- `web/tutorial.py`: the How to play lessons at `/learn` (`LESSONS`), played over `/ws/learn` on a `PracticeRoom` the
+  manager never sees, so nothing is saved, listed or counted. Moves come from the real rules; `LessonGame` changes
+  only the turn order. A lesson's text states rules, so check it when a rule changes.
+  Every line it can say (`lines_to_read()`) has a recording in `static/voice/` for the Read aloud checkbox: after
+  changing the words, run `tools/record_lessons.py` (its docstring says how). A test fails if one is missing.
 - `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
   saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `saved/<code>.json`
   holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json.gz`
   (plain `.json` in older games; both are read) holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
   from the index, so there's no separate counter. A room makes its finished record in `_finish()`, which runs
-  when a game is won or abandoned ("replaced" only appears in records from before the host's restore was removed). The server collects records with
+  when a game is won or abandoned ("replaced" only appears in records from before the host's restore was removed). A game nobody
+  played a card in isn't kept or counted, unless there's a bug report about it (`worth_keeping()`). The server collects records with
   `manager.take_finished()`. Rooms don't do file I/O themselves. Writes are temp-file-plus-rename with no
   fsync, run in a worker thread.
 - `web/admin.py`: a second FastAPI app that watches the same `manager`. Every route needs the
@@ -118,16 +130,18 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   order with `defer`. They share their top-level names: a file may use anything from the files before it at
   load time, and any function once the page has loaded. `common.js` (shared state and helpers) comes first and
   `main.js` (start-up) last. A new file must be added to `index.html` (a test checks this). The files:
-  `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
+  `boardart` (the empty board: wood, holes, engraving) and `peganim` (pegs travelling hole by hole), which the
+  admin viewer uses too, so they must use nothing from the other files, `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
-  `chat`. Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
+  `chat`, `awake` (keeps a phone's screen on during a game),
+  `learn` (the How to play lessons). Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
 
 - **Rules live in several places, so keep them in sync** when a rule changes: the `rules.py` docstring,
-  the README "Rules" section, and the Show Rules dialog in `web/static/index.html`. `basics/rules.txt`
+  the README "Rules" section, the Show Rules dialog in `web/static/index.html`, and the lessons in `web/tutorial.py`. `basics/rules.txt`
   holds the original house rules as printed on the board, so leave it alone.
 - Docs and user-facing text are plain, short, everyday English (see the README). Code comments explain why.
 - When players will notice a change, add it to the top of `web/static/changes.html` (the "What's new" page at

@@ -16,6 +16,7 @@ function render() {
   } else {
     showScreen("table");
     renderTable();
+    renderLesson();
   }
 }
 
@@ -200,11 +201,28 @@ $("copy-link").onclick = async () => {
 
 // ---------- House rules (anyone, any time) ----------
 
-const rulesDialog = $("rules-dialog");
+const rulesDialog = $("rules-dialog"), newsDialog = $("news-dialog");
 for (const b of document.querySelectorAll(".show-rules")) b.onclick = () => rulesDialog.showModal();
-rulesDialog.querySelector(".rules-close").onclick = () => rulesDialog.close();
-// Clicking the dimmed backdrop (outside the dialog box) closes it too.
-rulesDialog.onclick = (e) => { if (e.target === rulesDialog) rulesDialog.close(); };
+for (const dialog of [rulesDialog, newsDialog]) {
+  dialog.querySelector(".rules-close").onclick = () => dialog.close();
+  // Clicking the dimmed backdrop (outside the dialog box) closes it too.
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+}
+
+// What's new, from its own page (changes.html), shown here so nobody has to leave their game.
+async function showNews() {
+  const body = $("news-body");
+  newsDialog.showModal();
+  if (body.querySelector(".change")) return; // already loaded
+  body.textContent = "Loading...";
+  try {
+    const page = new DOMParser().parseFromString(await (await fetch("/whats-new")).text(), "text/html");
+    const changes = page.querySelectorAll(".change");
+    if (!changes.length) throw new Error("nothing there");
+    body.replaceChildren(...changes);
+  } catch { body.textContent = "Couldn't load what's new. Try again in a moment."; }
+}
+for (const b of document.querySelectorAll(".show-news")) b.onclick = showNews;
 
 // ---------- Reporting a problem (anyone) ----------
 

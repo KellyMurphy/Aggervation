@@ -126,7 +126,7 @@ Then open http://localhost:8500.
   Empty seats become computers.
 - **Hard Mode** (off by default) makes the computers play like experienced players: they keep out of reach,
   stop opponents near home, keep their home row packed, play a jack when it hurts most, keep their best card
-  when jacked, and plan with the rest of their hand. The default computer is the better match for new
+  when jacked, and think ahead to how the rest of the hand could go. The default computer is the better match for new
   players. Like a person, it sometimes (1 time in 5) misses that it's been jacked and lays the card it meant
   to play. The host turns Hard Mode on in the waiting room.
   The first person in a game with "kim" in their name (any case: Kim, kimmer, The Kim...) is seated in Green.
@@ -205,7 +205,8 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
   game length, partners on or off, wins by colour, and each player's games and wins (by the name they typed).
 
 While watching or replaying a game, **Find** picks out plays: choose a player, a card, or both, and the matching
-turns light up in the list. The arrows beside it step from one match to the next.
+turns light up in the list. The arrows beside it step from one match to the next. Going to a turn shows the board
+as it was, then moves the pegs as in the game. Untick **Animate moves** to go straight to where they ended up.
 
 Watching from the admin portal doesn't add you to the game. The admin port only listens on this computer
 (`ADMIN_HOST`, default `127.0.0.1`; `ADMIN_PORT`, default 8501). Docker Compose publishes it on `127.0.0.1` only,
@@ -309,12 +310,16 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `src/aggervation/web/views.py` | What each player sees of a game, and the admin portal's views |
 | `src/aggervation/web/settings.py` | Timings and limits for online games |
 | `src/aggervation/web/reports.py` | Saving players' bug reports |
+| `src/aggervation/web/tutorial.py` | The How to play lessons: their boards, cards and words |
+| `src/aggervation/web/static/voice/` | The lessons read aloud: one recording per line |
+| `tools/record_lessons.py` | Makes those recordings (free, on your own computer). Run it after changing a lesson's words |
 | `src/aggervation/web/store.py` | Saving games to disk (kept across restarts), saved games waiting to be restored, finished games, and stats |
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
 | `src/aggervation/web/static/` | The web page: HTML, CSS, and its scripts in `js/` |
 | `src/aggervation/web/static/changes.html` | The "What's new" page, opened from the home page. Add each update at the top |
 | `src/aggervation/game.py` | Dealing, turn order, folding, jack skips, winning |
+| `src/aggervation/replay.py` | How the pegs moved in each turn of a recorded game, for the replay viewer |
 | `src/aggervation/rules.py` | What each card allows and carrying out moves |
 | `src/aggervation/models.py` | Pegs, positions, players |
 | `src/aggervation/boards.py` | The 4- and 6-player boards: seats, deal and team sizes |

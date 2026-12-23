@@ -19,7 +19,7 @@ Decided 2026-12-01: the advanced bot is an option, not a replacement.
   against each other.
 
 **Built (first version):** [src/aggervation/hard_bot.py](../src/aggervation/hard_bot.py). The host turns
-it on in the waiting room. It still looks one play ahead, but its score covers these strategies:
+it on in the waiting room. Its score covers these strategies:
 
 | Strategy | How the score covers it |
 | --- | --- |
@@ -49,8 +49,36 @@ The default computer now misses that it's been jacked 1 time in 5 (`MISS_JACK` i
 the card it would have played, as people do. It's a mistake, not a strategy, so it fits "don't make it
 smarter". Hard Mode always notices.
 
-Not built yet: anything that needs looking more than one play ahead, such as guessing what the
-partner holds, or deciding when to open a block to let the partner through (strategy 2).
+**Looking ahead, and playing fair** (added 2026-12-23):
+
+- **Looking ahead:** for its best 6 plays, Hard Mode deals the cards nobody has seen out at random, up to
+  16 times, and plays out the rest of the hand with everyone making simple plays. Where that leads, on
+  average, counts 4 times as much as how the play looks now.
+- **High and tight:** each hole a peg sits up its home counts, whatever the card, like the default computer.
+- **10s:** a peg that's well along loses value when an opponent could swap it away.
+- **Blocks:** worth more for each opponent's peg stuck behind them, and less for each teammate's.
+- **No peeking:** it used to count folded cards as seen, though nobody is shown them. Now it only counts
+  cards laid face up.
+- **A watchdog:** after about a second it goes with the best play found so far, at random if several tie.
+
+Each version against the Hard Mode before it (4 players, partners; 50% means no difference):
+
+| Version | Won | Games |
+| --- | --- | --- |
+| No peeking alone | 49.0% ± 3.5 | 800 |
+| No peeking, 10s | 49.6% ± 3.5 | 800 |
+| No peeking, blocks | 48.1% ± 3.5 | 800 |
+| No peeking, looking ahead a little (4 plays, 6 deals, counting once) | 51.7% ± 4.9 | 400 |
+| All of it, looking ahead a little | 53.0% ± 4.9 | 400 |
+| **All of it, looking ahead more (as built)** | **63.5% ± 4.7** | 400 |
+
+Against the default computer, as built: 83.5% ± 5.1 of 200 games with 4 players, and 91.7% ± 7.0 of 60 with 6
+(partners on). It takes about 0.1 s a play with 4 players and 0.2 s with 6. The slowest seen was 1.2 s.
+
+So looking ahead is what makes it stronger. The other changes made no difference that could be measured
+on their own. To go further, try more deals or smarter plays inside the look-ahead before adding rules.
+
+Not built yet: working out what the partner holds from how they play.
 
 **Testing it:** `uv run python tools/bot_match.py -n 200` plays Hard Mode against the default bot.
 The two teams swap seats every game. `--easy-vs-easy` checks the match itself, and should come out
@@ -104,6 +132,15 @@ this shortcut.
 - A peg on start plus a 6 in hand is a strong combination.
 - That's another reason not to hurry a peg off its start spot, on top of its blocking value
   (strategy 2).
+
+## Swap start spots with your partner, but not too soon
+
+When you and your partner each have a peg on your own start spots, a 10 that swaps them puts both
+pegs halfway round the board (from Kelly, 2026-12-23).
+
+- **Wait a turn if the hand has just been dealt:** your partner may hold a 6, and backing up 6 from
+  their start is the shortcut home (strategy 3), which is worth more than half a lap.
+- If they've had a turn and didn't back up, they probably don't have a 6, so swap.
 
 ## Ideas from watching people play
 

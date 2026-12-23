@@ -1,5 +1,6 @@
 """Online play: room codes, the waiting room, turns, and the live connection."""
 
+import json
 import random
 import re
 
@@ -456,6 +457,7 @@ def test_game_nobody_plays_in_for_an_hour_is_removed_even_with_pages_open():
     room.join("host", "Kelly")
     room.join("a", "Ann")
     room.start("host")
+    room.play_computer_turn()  # someone has laid a card, so it's worth keeping
     started = room.last_human
     assert settings.IDLE_AFTER == 60 * 60
     room.leave("a")
@@ -472,6 +474,7 @@ def test_playing_keeps_the_game():
     room = mgr.create("host", "Kelly")
     room.join("host", "Kelly")
     room.computers.update(c for c in PLAYER_ORDER if c != room.members["host"].seat)
+    room.rng = random.Random(1)  # a deal where nobody jacks the host first (or they'd have no move to make)
     room.start("host")
     room.end_review(now=10**12)
     room.last_human -= settings.IDLE_AFTER - 5  # nearly an hour since anyone did anything
@@ -543,6 +546,31 @@ def test_timed_out_game_is_saved_not_recorded():
     assert room.code not in {new_code(set(mgr.rooms) | set(mgr.ended) | set(mgr.saved)) for _ in range(50)}
 
 
+def test_a_game_nobody_played_a_card_in_is_not_kept():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.start("host")
+    room.leave("host")
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER) == [room.code]
+    assert not mgr.saved and mgr.take_finished() == []
+    assert "ended" in mgr.why_ended(room.code)
+
+
+def test_a_game_with_a_bug_report_is_kept_even_with_no_plays():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.start("host")
+    room.bug_report("host", "Everyone folded")
+    room = mgr.rooms[room.code] = Room.from_state(json.loads(json.dumps(room.to_state())))  # a restart remembers it
+    assert mgr.cleanup(now=10**9) == [room.code]
+    assert room.code in mgr.saved
+    mgr.expire_saved(wall=10**12)
+    [record] = mgr.take_finished()
+    assert record["plays"] == 0 and record["code"] == room.code
+
+
 def test_restoring_brings_back_the_same_game_for_everyone():
     mgr, room = timed_out()
     before = room.game.to_state()
@@ -592,6 +620,7 @@ def test_waiting_room_and_computer_only_games_are_not_saved():
     bots.computers.update(PLAYER_ORDER)
     bots.members["host"].seat = None
     bots.start("host")
+    bots.play_computer_turn()
     bots.leave("host")
     mgr.cleanup(now=bots.nobody_since + settings.ABANDON_AFTER)
     assert not mgr.saved and [r["outcome"] for r in mgr.take_finished()] == ["abandoned"]
@@ -645,6 +674,7 @@ def test_restoring_a_saved_game_over_the_wire(client):
         ws.send_json({"type": "start"})
         assert ws.receive_json()["phase"] == "playing"
     room = manager.rooms[code]
+    room.play_computer_turn()
     manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     with client.websocket_connect(f"/ws/{code}?token=host") as ws:
         msg = ws.receive_json()
@@ -665,6 +695,7 @@ def test_declining_a_saved_game_over_the_wire(client):
     room = manager.rooms[code]
     room.join("host", "Kelly")
     room.start("host")
+    room.play_computer_turn()
     room.leave("host")
     manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     assert client.post("/api/saved/decline", json={"token": "host", "code": code}).json() == {"ok": True}
@@ -962,6 +993,7 @@ def test_whats_new_page_opens_from_the_home_page(client):
     from aggervation.web import server
 
     assert 'id="whats-new"' in client.get("/").text
+    assert client.get("/").text.count('class="show-news"') == 2  # in the waiting room and at the table
     page = client.get("/whats-new")
     assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
     assert f'href="/static/style.css?v={server.VERSION}"' in page.text
@@ -1248,6 +1280,83 @@ def test_one_broken_game_does_not_stop_the_loop(monkeypatch, tmp_path):
     assert len(list(tmp_path.glob("*.json"))) == 1
 
 
+def run_loop_until(monkeypatch, rooms, done, during=lambda: None):
+    """Run the server's computer-turns loop on these rooms until ``done()`` (or 3 seconds)."""
+    import asyncio
+
+    from aggervation.web import server
+
+    monkeypatch.setattr(server, "TICK", 0.0)
+    monkeypatch.setattr(manager, "rooms", {r.code: r for r in rooms})
+    monkeypatch.setattr(manager, "cleanup", list)
+    for room in rooms:
+        room.last_change -= 1000
+
+    async def run():
+        task = asyncio.create_task(server.computer_turns())
+        for _ in range(300):
+            await asyncio.sleep(0.01)
+            during()
+            if done():
+                break
+        task.cancel()
+        for t in list(server.thinking.values()):
+            await t
+
+    asyncio.run(run())
+
+
+def test_other_games_carry_on_while_hard_mode_thinks(monkeypatch):
+    import threading
+
+    let_it_finish = threading.Event()
+    real = hard_bot.choose_play
+
+    def slow(*args, **kwargs):
+        assert let_it_finish.wait(3)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hard_bot, "choose_play", slow)
+    hard, easy = computer_turn_room(), computer_turn_room()
+    hard.code, easy.code, hard.hard = "HARD-GAME", "EASY-GAME", True
+    hard_seq, easy_seq = hard.turn_seq, easy.turn_seq
+    waited = []
+
+    def during():
+        if easy.turn_seq > easy_seq and not let_it_finish.is_set():
+            waited.append(hard.turn_seq == hard_seq)  # still thinking, and the other game has moved on
+            let_it_finish.set()
+
+    run_loop_until(monkeypatch, [hard, easy], lambda: hard.turn_seq > hard_seq, during)
+    assert waited == [True]
+    assert hard.turn_seq == hard_seq + 1 and hard.failures == 0
+
+
+def test_a_play_hard_mode_chose_too_late_is_dropped(monkeypatch):
+    room = computer_turn_room()
+    room.hard = True
+    real = hard_bot.choose_play
+    chosen = []
+
+    def meanwhile(game, rng, laid):
+        choice = real(game, rng, laid)
+        if not chosen:
+            room.play_computer_turn(bot_choice(room))  # say its player came back and played
+            seqs.append(room.turn_seq)
+            room.last_change += 10**6  # so no computer plays after that
+        chosen.append(choice)
+        return choice
+
+    def bot_choice(room):
+        from aggervation import bot
+        return bot.choose_play(room.game, random.Random(0))
+
+    seqs = []
+    monkeypatch.setattr(hard_bot, "choose_play", meanwhile)
+    run_loop_until(monkeypatch, [room], lambda: bool(chosen))
+    assert len(chosen) == 1 and room.turn_seq == seqs[0] and room.failures == 0
+
+
 def test_a_game_that_stops_adding_up_is_reported_once(capsys):
     room = started_room()
     play_first_legal(room)
@@ -1261,3 +1370,11 @@ def test_a_game_that_stops_adding_up_is_reported_once(capsys):
     assert "doesn't add up" in capsys.readouterr().out
     play_first_legal(room)
     assert room.take_reports() == []  # once is enough
+
+
+def test_the_games_name_is_spelled_right():
+    """The package is "aggervation", but players should only ever see "Aggravation"."""
+    from aggervation.web import server
+    pages = [p for p in server.STATIC.rglob("*") if p.suffix in (".html", ".js", ".css")]
+    assert pages
+    assert [p.name for p in pages if "aggerv" in p.read_text(encoding="utf-8").lower()] == []

@@ -10,11 +10,14 @@ import re
 import secrets
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import ClassVar
 
 from .. import bot, hard_bot
 from ..boards import ALL_COLORS, BOARDS, board_for
+from ..cards import Card
 from ..game import Game
 from ..models import PEGS_PER_PLAYER
 from ..rules import SPLIT_RANK, SPLIT_TOTAL, IllegalMove, seven_used
@@ -80,6 +83,7 @@ class Room(RoomViews):
     review_until: float | None = None  # end of the pause after a hand, while everyone sees its cards
     just_dealt: bool = False  # the last change was a new hand being dealt (pages show it going round)
     reports_sent: int = 0
+    reported: bool = False  # someone (or the server) has sent a bug report about this room
     # A computer's turn that raised an error (see computer_failed). Not saved: a restart tries afresh.
     failures: int = 0
     retry_at: float = 0.0
@@ -103,6 +107,7 @@ class Room(RoomViews):
     archived: bool = False  # its record has been made (it's over, or was replaced)
     finished: list[dict] = field(default_factory=list)  # records waiting to be saved to disk
     dirty: bool = True  # changed since it was last saved to disk
+    replay_paths: tuple = (None, [])  # (game, how its pegs moved each turn), for the admin viewer; not saved
     chat: list[dict] = field(default_factory=list)  # the last settings.CHAT_KEEP messages (see say)
     chat_times: dict[str, list[float]] = field(default_factory=dict)  # recent send times per person
 
@@ -416,6 +421,7 @@ class Room(RoomViews):
             "turn_seq": self.turn_seq,
             "laid": self.laid,
             "reports_sent": self.reports_sent,
+            "reported": self.reported,
             "favourites_given": sorted(self.favourites_given),
             "game_id": self.game_id,
             "started_at": self.started_at,
@@ -462,6 +468,7 @@ class Room(RoomViews):
         room.phase = data["phase"]
         room.turn_seq = int(data["turn_seq"])
         room.reports_sent = int(data.get("reports_sent", 0))
+        room.reported = bool(data.get("reported", room.reports_sent))
         room.favourites_given = {str(x) for x in data.get("favourites_given", [])}
         room.game_id = data.get("game_id")
         room.started_at = data.get("started_at")
@@ -495,6 +502,14 @@ class Room(RoomViews):
         self.restored = False
         self.archived = False
 
+    def plays(self) -> int:
+        """Cards played so far, by anyone."""
+        return sum(1 for e in self.game.history if e["event"] in ("play", "skipped")) if self.game else 0
+
+    def worth_keeping(self) -> bool:
+        """A game nobody played a card in isn't kept or counted, unless there's a bug report about it."""
+        return self.plays() > 0 or self.reported
+
     def _finish(self, outcome: str) -> None:
         """The game is over ("won"), everyone left ("abandoned"), or the host loaded another
         ("replaced"): make its record, to be saved in the history folder."""
@@ -502,6 +517,9 @@ class Room(RoomViews):
         if game is None or self.archived or self.game_id is None:
             return
         self.archived = True
+        self.dirty = True
+        if not self.worth_keeping():
+            return
         now = time.time()
         seats = {c: {"kind": s["kind"], "name": s["name"]} for c, s in self.seats_info().items()}
         humans = sum(1 for s in seats.values() if s["kind"] == "human")
@@ -522,12 +540,11 @@ class Room(RoomViews):
             "mode": store.mode_of(humans),
             "winners": winners,
             "humans_won": any(seats[c]["kind"] == "human" for c in winners),
-            "plays": sum(1 for e in game.history if e["event"] in ("play", "skipped")),
+            "plays": self.plays(),
             "deals": game.deal_number,
             "restored": self.restored,
             "game": game.to_state(),
         })
-        self.dirty = True
 
     # --- Who's in each seat (for records, reports and the admin portal) ---
 
@@ -558,6 +575,7 @@ class Room(RoomViews):
         return self._report(description, reporter, reports.clean_client(client))
 
     def _report(self, description: str, reporter: dict, client: dict | None) -> dict:
+        self.reported = True
         game = self.game
         return {
             "id": reports.new_report_id(self.code),
@@ -795,26 +813,42 @@ class Room(RoomViews):
             return now - max(holder.disconnected_at, self.last_change) >= settings.DISCONNECT_GRACE
         return False
 
-    def play_computer_turn(self) -> None:
-        """The computer plays the current turn (keeping to a card the player already laid).
+    def turn_key(self) -> tuple:
+        """Which turn this is. If it has changed, a play chosen for the old one is no use."""
+        return id(self.game), self.turn_seq, self.laid
 
-        If Hard Mode raises an error, the simple computer plays the turn instead, so a mistake in
-        hard_bot.py doesn't stop the game. Errors from the simple computer go to the server."""
+    def _laid_card(self) -> Card | None:
+        return self.game.current_player.hand[self.laid] if self.laid is not None else None
+
+    def hard_choice(self) -> Callable[[], bot.Play]:
+        """Hard Mode's choice for this turn, as a job to run in another thread while the server gets
+        on with other games. It works on its own copy, so this game can change meanwhile."""
+        game = Game.from_state(self.game.to_state())
+        return partial(_choose_hard, game, random.Random(self.rng.random()), self._laid_card(), self.code)
+
+    def play_computer_turn(self, choice: bot.Play | None = None) -> None:
+        """The computer plays the current turn (keeping to a card the player already laid).
+        ``choice``: the play, if it's been worked out already (see hard_choice)."""
         game = self.game
         assert game is not None
-        laid = game.current_player.hand[self.laid] if self.laid is not None else None
-        if self.hard:
-            try:
-                game.play_card(*hard_bot.choose_play(game, self.rng, laid))
-            except Exception:  # noqa: BLE001 - any Hard Mode bug: the simple computer plays instead
-                print(f"Game {self.code}: Hard Mode failed; the simple computer plays this turn\n"
-                      + traceback.format_exc(), flush=True)
-                game.play_card(*bot.choose_play(game, self.rng, laid))
-        else:
-            game.play_card(*bot.choose_play(game, self.rng, laid))
+        if choice is None:
+            choice = (_choose_hard(game, self.rng, self._laid_card(), self.code) if self.hard
+                      else bot.choose_play(game, self.rng, self._laid_card()))
+        game.play_card(*choice)
         self.failures = 0
         self.retry_at = 0.0
         self._after_play()
+
+
+def _choose_hard(game: Game, rng: random.Random, laid: Card | None, code: str) -> bot.Play:
+    """Hard Mode's play. If it raises an error, the simple computer chooses instead, so a mistake in
+    hard_bot.py doesn't stop the game. Errors from the simple computer go to the server."""
+    try:
+        return hard_bot.choose_play(game, rng, laid)
+    except Exception:  # noqa: BLE001 - any Hard Mode bug: the simple computer plays instead
+        print(f"Game {code}: Hard Mode failed; the simple computer plays this turn\n"
+              + traceback.format_exc(), flush=True)
+        return bot.choose_play(game, rng, laid)
 
 
 def _saved_chat(lines) -> list[dict]:

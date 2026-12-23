@@ -2,14 +2,14 @@
 // report's game from the first deal. Both use the same viewer: the game's history (every hand
 // dealt, every card played, every fold, with a snapshot of the pegs) is turned into "frames".
 
+// The board, colours and drawing helpers (HEX, lighten, svg, drawBoardArt...) come from the game's own
+// js/boardart.js, and the moving pegs (animateLegs) from js/peganim.js. admin.html loads both first.
+
 // Every colour on either board, and the seats of the game being viewed (set by useBoard).
 const ALL_COLORS = ["RED", "GREEN", "ORANGE", "BLUE", "YELLOW", "PURPLE"];
 let COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
-const HEX = { RED: "#ed1c24", GREEN: "#009d48", ORANGE: "#f7941d", BLUE: "#034ea2", YELLOW: "#ffd400", PURPLE: "#7f3f98" };
 const SUIT = { S: "♠", H: "♥", D: "♦", C: "♣" };
 const ZONE = { b: "base", t: "track", h: "home" };
-const SVGNS = "http://www.w3.org/2000/svg";
-const HOLE_R = 15, PEG_R = 12, RING_R = 21;
 const REFRESH_MS = 5000;
 const VERSION_CHECK_MS = 30000;
 
@@ -18,12 +18,6 @@ const title = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : "");
 const key = (color, num) => `${color}:${num}`;
 const label = (card) => card.slice(0, -1) + (SUIT[card.slice(-1)] || "?");
 const isRed = (card) => "HD".includes(card.slice(-1));
-
-function lighten(hex, amount = 0.4) {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * amount));
-  return `rgb(${ch.join(",")})`;
-}
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -244,9 +238,16 @@ function duration(seconds) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+// "6 players, 2 teams of 3". Games from before six players don't say: they were 4 players, in pairs or not.
+function teamsText(g) {
+  const players = g.players || 4;
+  const size = g.team_size || (g.partners ? 2 : 1);
+  return `${players} players, ${size > 1 ? `${players / size} teams of ${size}` : "no teams"}`;
+}
+
 function outcomeText(g) {
   const won = g.winners.length ? ` - ${g.winners.map(title).join(" & ")} won` : "";
-  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}${g.partners ? ", partners" : ""}${g.hard ? ", Hard Mode" : ""}` +
+  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}, ${teamsText(g)}${g.hard ? ", Hard Mode" : ""}` +
     `${g.restored ? ", restored" : ""}`;
 }
 
@@ -421,6 +422,7 @@ const view = {
   mode: null,       // "live" or "report"
   code: null,
   frames: [],
+  paths: [],        // for each frame, the way its pegs went
   idx: 0,
   seats: null,      // {color: {kind, name, connected}}
   laid: null,       // live: card the current player has laid but not yet played
@@ -430,6 +432,7 @@ const view = {
 };
 
 function closeViewer() {
+  stopMove();
   if (view.ws) { const ws = view.ws; view.ws = null; ws.close(); }
   view.mode = null;
 }
@@ -454,7 +457,8 @@ function startViewer(mode) {
   buildBoard();
 }
 
-function setGame(game, keepPlace) {
+// ``paths``: for each step of the history, the way its pegs went (replay.py on the server).
+function setGame(game, keepPlace, paths = []) {
   view.game = game;
   if (game) {
     useBoard(game.seats || 4); // saved before 6 players: always 4
@@ -464,7 +468,9 @@ function setGame(game, keepPlace) {
   const atEnd = view.idx >= view.frames.length - 1;
   const { frames, anySnapshot } = game ? buildFrames(game) : { frames: [], anySnapshot: true };
   const grew = frames.length !== view.frames.length;
+  const had = view.frames.length, was = view.idx;
   view.frames = frames;
+  view.paths = paths;
   if (!keepPlace) view.idx = frames.length - 1;
   else if (view.mode === "live" && $("follow").checked && (atEnd || grew)) view.idx = frames.length - 1;
   view.idx = Math.max(0, Math.min(view.idx, frames.length - 1));
@@ -475,6 +481,10 @@ function setGame(game, keepPlace) {
     note.classList.remove("hidden");
   }
   if (grew || !keepPlace) buildEventList();
+  // Watching live: show the play that just came in moving (a fold or new hand may follow it).
+  const fresh = frames.map((f, i) => i).slice(had).filter((i) => paths[i] && paths[i].length);
+  if (view.idx !== was) stopMove();
+  if (keepPlace && had && view.idx !== was && fresh.length === 1) playMove(fresh[0]);
   renderFrame();
 }
 
@@ -500,8 +510,8 @@ function openLive(code) {
     const status = s.phase === "lobby" ? "In the waiting room"
       : s.phase === "over" ? `Game over - ${s.winners.map(title).join(" & ")} won`
       : `Live - deal ${s.deal}, hand ${s.hand}${msg.reviewing ? " (looking over the last hand)" : ""}`;
-    $("view-sub").textContent = `${status} · ${s.people} connected · partners ${s.partners ? "on" : "off"}`;
-    setGame(msg.game, !first);
+    $("view-sub").textContent = `${status} · ${s.people} connected · ${teamsText(s)}`;
+    setGame(msg.game, !first, msg.paths);
     first = false;
   };
   ws.onclose = () => {
@@ -534,7 +544,7 @@ async function openReport(id) {
   view.laid = r.room && r.room.laid !== null && r.room.laid !== undefined && r.game
     ? { color: r.game.players[r.game.current_idx].color, card: r.game.players[r.game.current_idx].hand[r.room.laid] }
     : null;
-  setGame(r.game, false); // starts at the moment they reported it
+  setGame(r.game, false, r.paths); // starts at the moment they reported it
 }
 
 // A finished game, from the first deal to the end.
@@ -554,7 +564,7 @@ async function openFinished(id) {
     `${when(g.started)} to ${when(g.ended)} (${duration(g.seconds)}) · ${g.plays} plays · ${g.id}`,
   ].join("\n");
   view.laid = null;
-  setGame(g.game, false);
+  setGame(g.game, false, g.paths);
 }
 
 // ---------- Reviewing a report: status and comment ----------
@@ -681,10 +691,44 @@ $("find-player").onchange = $("find-card").onchange = pickChanged;
 $("find-prev").onclick = () => go(matchIndexes().findLast((i) => i < view.idx) ?? view.idx);
 $("find-next").onclick = () => go(matchIndexes().find((i) => i > view.idx) ?? view.idx);
 
-function go(i) {
+// ---------- Showing a turn's move: the board as it was before, then the pegs travel ----------
+
+const MOVE_PAUSE_MS = 350; // how long the board before the move shows, before the pegs set off
+let move = null; // {timer, anim}: the move being shown
+
+function stopMove() {
+  if (!move) return;
+  clearTimeout(move.timer);
+  if (move.anim) move.anim.stop();
+  move = null;
+}
+
+function playMove(i) {
+  stopMove();
+  const legs = view.paths[i], before = view.frames[i - 1];
+  if (!$("animate").checked || !legs || !legs.length || !before) return;
+  drawPegs(before.pegs, new Set());
+  move = { anim: null, timer: setTimeout(() => {
+    move.anim = animateLegs(legs, gAnim, holeXY, () => { move = null; renderFrame(); });
+    drawPegs(before.pegs.filter((p) => !move.anim.keys.has(key(p.color, p.num))), new Set());
+  }, MOVE_PAUSE_MS) };
+}
+
+// On unless this browser asks for less motion; the choice is remembered.
+$("animate").checked = localStorage.aggAdminAnimate !== undefined ? localStorage.aggAdminAnimate === "1"
+  : !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+$("animate").onchange = (e) => {
+  localStorage.aggAdminAnimate = e.target.checked ? "1" : "0";
+  if (!e.target.checked && move) { stopMove(); renderFrame(); }
+};
+
+// Go to a step and show its move (``animate`` false: just the board after it).
+function go(i, animate = true) {
   if (!view.frames.length) return;
+  stopMove();
   view.idx = Math.max(0, Math.min(i, view.frames.length - 1));
   if (view.mode === "live") $("follow").checked = view.idx === view.frames.length - 1;
+  if (animate) playMove(view.idx);
   renderFrame();
 }
 
@@ -698,13 +742,13 @@ $("prev").onclick = () => go(view.idx - 1);
 $("next").onclick = () => go(view.idx + 1);
 $("prev-deal").onclick = () => go([...dealIndexes()].reverse().find((i) => i < view.idx) ?? 0);
 $("next-deal").onclick = () => go(dealIndexes().find((i) => i > view.idx) ?? view.frames.length - 1);
-$("scrub").oninput = (e) => go(+e.target.value);
+$("scrub").oninput = (e) => go(+e.target.value, false); // sliding past turns: too quick to animate
 $("follow").onchange = (e) => { if (e.target.checked) go(view.frames.length - 1); };
 
 document.addEventListener("keydown", (e) => {
   // Typing a comment or picking a status shouldn't step through the game.
   if (!view.mode || ["TEXTAREA", "SELECT"].includes(e.target.tagName)
-      || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
+      || (e.target.tagName === "INPUT" && !["range", "checkbox"].includes(e.target.type))) return;
   const moves = { ArrowLeft: -1, ArrowRight: 1 };
   if (e.key in moves) { go(view.idx + moves[e.key]); e.preventDefault(); }
   else if (e.key === "Home") { go(0); e.preventDefault(); }
@@ -787,39 +831,22 @@ function renderFrame() {
   if (cur) cur.scrollIntoView({ block: "nearest" });
   showMatches();
 
-  drawPegs(f.pegs, new Set(f.moved));
+  if (!move) drawPegs(f.pegs, new Set(f.moved)); // otherwise the pegs are on their way there
 }
 
 // ---------- Board ----------
 
 const board = $("board");
-let gPegs = null;
-
-function svg(tag, attrs, parent) {
-  const e = document.createElementNS(SVGNS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  if (parent) parent.appendChild(e);
-  return e;
-}
+let gPegs = null, gAnim = null;
 
 function buildBoard() {
   if (gPegs) return;
   const [w, h] = layout.viewbox;
   board.setAttribute("viewBox", `0 0 ${w} ${h}`);
   board.innerHTML = "";
-  svg("circle", { cx: w / 2, cy: h / 2, r: Math.min(w, h) / 2, fill: "#c49a6c" }, board);
-  svg("polygon", { points: layout.track.map(([x, y]) => `${x},${y}`).join(" "), class: "track-line" }, board);
-  const starts = {};
-  for (const c of COLORS) starts[layout.players[c].start_index] = c;
-  layout.track.forEach(([x, y], i) => {
-    if (starts[i]) svg("circle", { cx: x, cy: y, r: HOLE_R + 3, fill: HEX[starts[i]], stroke: "#fff", "stroke-width": 2 }, board);
-    else svg("circle", { cx: x, cy: y, r: HOLE_R, class: "hole" }, board);
-  });
-  for (const c of COLORS) {
-    for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 2 }, board);
-    for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "none", stroke: HEX[c], "stroke-width": 3 }, board);
-  }
+  drawBoardArt(board, layout, true); // the Up North look, the game's default
   gPegs = svg("g", {}, board);
+  gAnim = svg("g", { "pointer-events": "none" }, board);
 }
 
 function holeXY(color, zone, index) {

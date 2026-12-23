@@ -1,9 +1,9 @@
 :root {
-  --bg: #1f2124;
-  --panel: #2b2e33;
-  --board: #c49a6c;
+  --bg: #102b37;
+  --panel: #132e36ed;
+  --board: #e5b675;
   --ink: #231f20;
-  --muted: #a9aeb5;
+  --muted: #b8c9ca;
   --card: #faf8f0;
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
   color: #eee;
@@ -11,6 +11,11 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; }
+/* The game's Up North picture (admin.py serves it), darkened so the lists stay easy to read. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(#06182173, #06182173), url("game/images/lakeside-fire.png") center / cover;
+}
 .hidden { display: none !important; }
 h1 { margin: 0; font-size: 1.3em; color: var(--board); letter-spacing: 0.04em; }
 h2 { margin: 0 0 0.5em; font-size: 1.05em; }
@@ -52,7 +57,8 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 }
 #board-wrap { width: 100%; max-width: calc(100vh - 1.6em); margin: 0 auto; position: sticky; top: 0.8em; }
 #board { width: 100%; height: auto; display: block; }
-.side { display: flex; flex-direction: column; gap: 0.6em; }
+.side { display: flex; flex-direction: column; gap: 0.6em; background: var(--panel); border: 1px solid #b7a27a60; border-radius: 12px; padding: 0.9em; }
+#lists .panel, #login { border: 1px solid #b7a27a60; }
 .side .bar { justify-content: flex-start; }
 .side h2 { margin: 0; }
 .sub { color: var(--muted); font-size: 0.9em; white-space: pre-wrap; }
@@ -64,7 +70,7 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .step-text { font-weight: 700; min-height: 1.4em; }
 
 .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em; }
-.seat { background: var(--panel); border-radius: 8px; padding: 0.45em 0.55em; border-left: 6px solid var(--seat); font-size: 0.88em; }
+.seat { background: #25424b; border-radius: 8px; padding: 0.45em 0.55em; border-left: 6px solid var(--seat); font-size: 0.88em; }
 .seat.next { outline: 2px solid #fff; }
 .seat .name { font-weight: 700; color: var(--seat-text); }
 .seat .tags { color: var(--muted); }
@@ -84,7 +90,7 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .find button { padding: 0.2em 0.6em; }
 .events {
   margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow-y: auto;
-  background: var(--panel); border-radius: 8px; font-size: 0.85em;
+  background: #0b222b; border-radius: 8px; font-size: 0.85em;
 }
 .events li { padding: 0.25em 0.6em; cursor: pointer; border-left: 4px solid transparent; display: flex; gap: 0.5em; }
 .events li:hover { background: #fff1; }
@@ -97,8 +103,13 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .events .n { color: var(--muted); min-width: 2.6em; text-align: right; font-family: ui-monospace, Consolas, monospace; }
 
 /* Board (SVG) */
-.hole { fill: none; stroke: #3c3228; stroke-width: 2.5; }
-.track-line { fill: none; stroke: #96785566; stroke-width: 3; }
+/* The look comes from the game's js/boardart.js; these match its Up North theme in style.css. */
+#board-wrap { filter: drop-shadow(0 15px 20px #0007); }
+.track-line { fill: none; stroke: #71543b55; stroke-width: 3; }
+.board-title {
+  text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none;
+  fill-opacity: 0.85; stroke-width: 1.5; paint-order: stroke;
+}
 .peg { stroke: #0007; stroke-width: 2; }
 .ring-last { fill: none; stroke-width: 3; }
 
@@ -115,7 +126,7 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .status.s-bug { background: #5a1f1f; color: #ff9a8f; }
 .status.s-closed { background: #263a2b; color: #8fd6a0; }
 .list .comment { color: var(--muted); font-size: 0.85em; margin-top: 0.2em; }
-.review { background: var(--panel); border-radius: 8px; padding: 0.6em; display: flex; flex-direction: column; gap: 0.5em; }
+.review { background: #25424b; border-radius: 8px; padding: 0.6em; display: flex; flex-direction: column; gap: 0.5em; }
 .review-row { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; }
 .review textarea { font: inherit; width: 100%; padding: 0.45em 0.6em; border-radius: 6px; border: 1px solid #0006; resize: vertical; }
 .review-history { margin: 0.3em 0 0; padding-left: 1.2em; font-size: 0.85em; color: var(--muted); }

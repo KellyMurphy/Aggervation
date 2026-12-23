@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from ..replay import turn_paths
 from ..rules import SPLIT_RANK
 from . import settings
 from .settings import PLAYING
@@ -167,7 +168,20 @@ class RoomViews:
             "laid": laid,
             "reviewing": self.reviewing(),
             "game": game.to_state() if game else None,
+            "paths": self._turn_paths(),
         }
+
+    def _turn_paths(self) -> list[list[dict]]:
+        """How the pegs moved in each turn so far. Kept between updates, so each one only works out
+        the turns since the last."""
+        if self.game is None:
+            return []
+        game, paths = self.replay_paths
+        if game is not self.game:
+            game, paths = self.game, []
+        paths = paths + turn_paths(game.history, len(game.players), start=len(paths))
+        self.replay_paths = game, paths
+        return paths
 
 
 def card_json(card) -> dict:

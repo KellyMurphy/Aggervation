@@ -84,6 +84,7 @@
         <button id="join">Join</button>
       </div>
       <p id="home-error" class="error" role="alert"></p>
+      <button id="how-to-play">How to play</button>
       <button id="whats-new">What's new</button>
     </section>
 
@@ -124,6 +125,7 @@
       <p id="watchers" class="hint"></p>
       <div class="tools">
         <button class="show-rules">Show Rules</button>
+        <button class="show-news">What's new</button>
         <button class="report-bug">Report a problem</button>
         <div class="hint report-note"></div>
       </div>
@@ -132,6 +134,20 @@
 
     <!-- The game -->
     <section id="table" class="screen hidden">
+      <!-- How to play (js/learn.js): what to do in this lesson. -->
+      <div id="lesson" class="lesson hidden">
+        <div class="lesson-top"><span id="lesson-count" class="hint"></span>
+          <label id="lesson-speak" class="hidden"><input type="checkbox" id="read-aloud"> Read aloud</label></div>
+        <h2 id="lesson-title"></h2>
+        <p id="lesson-text" aria-live="polite"></p>
+        <p id="lesson-error" class="error" role="alert"></p>
+        <div class="lesson-buttons">
+          <button id="lesson-back">Back</button>
+          <button id="lesson-again">Start again</button>
+          <button id="lesson-leave">Leave</button>
+          <button id="lesson-next">Next lesson</button>
+        </div>
+      </div>
       <!-- Each player's cards sit on their side of the board: face down in hand, face up once laid. -->
       <div id="board-area">
         <div id="seat-top" class="seat-area horiz"></div>
@@ -179,6 +195,7 @@
           </label>
           <div id="game-theme-note" class="hint">Only changes your view.</div>
           <div class="hint report-note"></div>
+          <button class="show-news">What's new</button>
         </div>
       </aside>
     </section>
@@ -203,8 +220,13 @@
       <p id="chat-error" class="error" role="alert"></p>
     </div>
   </div>
+  <!-- What's new, without leaving the game: filled from the /whats-new page when it's opened. -->
+  <dialog id="news-dialog" class="reading-dialog" aria-labelledby="news-title">
+    <div class="rules-head"><h2 id="news-title">What's new</h2><button class="rules-close" aria-label="Close">&times;</button></div>
+    <div id="news-body" class="rules-body"></div>
+  </dialog>
   <!-- The house rules, opened from "Show Rules" in the waiting room and at the table. -->
-  <dialog id="rules-dialog" aria-labelledby="rules-title">
+  <dialog id="rules-dialog" class="reading-dialog" aria-labelledby="rules-title">
     <div class="rules-head">
       <h2 id="rules-title">House Rules</h2>
       <button class="rules-close" aria-label="Close rules">&times;</button>
@@ -279,6 +301,8 @@
     </form>
   </dialog>
   <script defer src="/static/js/common.js"></script>
+  <script defer src="/static/js/boardart.js"></script>
+  <script defer src="/static/js/peganim.js"></script>
   <script defer src="/static/js/home.js"></script>
   <script defer src="/static/js/connection.js"></script>
   <script defer src="/static/js/screens.js"></script>
@@ -288,6 +312,8 @@
   <script defer src="/static/js/effects.js"></script>
   <script defer src="/static/js/play.js"></script>
   <script defer src="/static/js/chat.js"></script>
+  <script defer src="/static/js/awake.js"></script>
+  <script defer src="/static/js/learn.js"></script>
   <script defer src="/static/js/main.js"></script>
 </body>
 </html>

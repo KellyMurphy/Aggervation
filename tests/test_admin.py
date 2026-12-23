@@ -198,3 +198,36 @@ def test_admin_version_needs_no_key_and_matches_the_page(admin):
     version = admin.get("/api/version").json()["version"]
     assert version == admin_mod.VERSION
     assert f'src="/static/admin.js?v={version}"' in admin.get("/").text
+
+
+def test_viewer_draws_its_board_with_the_games_own_file(admin):
+    link = f"/static/game/boardart.js?v={admin_mod.VERSION}"
+    assert f'src="{link}"' in admin.get("/").text
+    script = admin.get(link)
+    assert script.status_code == 200 and "function drawBoardArt" in script.text
+
+
+def test_viewer_is_sent_how_the_pegs_moved(admin):
+    room = started_room()
+    view = room.admin_view()
+    assert len(view["paths"]) == len(view["game"]["history"])
+    moved = [i for i, e in enumerate(view["game"]["history"]) if e.get("moved")]
+    assert moved and all(view["paths"][i] for i in moved)
+    # The next update adds the new turns, and a new game starts again.
+    while room.phase == PLAYING and len(room.game.history) < len(view["paths"]) + 5:
+        computer_turn(room)
+    later = room.admin_view()["paths"]
+    assert len(later) == len(room.game.history) and later[:len(view["paths"])] == view["paths"]
+    room.game = Game()
+    assert len(room.admin_view()["paths"]) == len(room.game.history)
+
+
+def test_report_with_a_broken_game_still_opens():
+    record = {"id": "x", "game": {"seats": 5, "history": ["nonsense"]}}
+    assert "paths" not in admin_mod.add_paths(record)
+
+
+def test_admin_page_can_load_the_games_picture(admin):
+    css = admin.get("/static/admin.css").text
+    assert 'url("game/images/lakeside-fire.png")' in css
+    assert admin.get("/static/game/images/lakeside-fire.png").headers["content-type"] == "image/png"

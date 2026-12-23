@@ -7,20 +7,11 @@
 
 // The seats in turn order: set from the board being played (4 or 6 players, see useLayout).
 let COLORS = ["RED", "GREEN", "BLUE", "YELLOW"];
-const HEX = { RED: "#ed1c24", GREEN: "#009d48", ORANGE: "#f7941d", BLUE: "#034ea2", YELLOW: "#ffd400", PURPLE: "#7f3f98" };
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
-const SVGNS = "http://www.w3.org/2000/svg";
-const HOLE_R = 15, PEG_R = 12, RING_R = 21;
 
 const $ = (id) => document.getElementById(id);
 const title = (s) => s.charAt(0) + s.slice(1).toLowerCase();
 const key = (color, num) => `${color}:${num}`;
-
-function lighten(hex, amount = 0.4) {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * amount));
-  return `rgb(${ch.join(",")})`;
-}
 
 // Player colours as ink on the paper score pads (yellow on cream needs a lot more depth).
 function darken(hex, amount = 0.3) {

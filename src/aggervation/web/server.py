@@ -13,16 +13,18 @@ import asyncio
 import contextlib
 import os
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from ..boards import BOARDS
-from . import reports, store
+from . import reports, settings, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 from .manager import RoomManager
 from .rooms import RoomError, clean_name
+from .tutorial import Tutorial
 
 STATIC = Path(__file__).parent / "static"
 TICK = 0.25  # how often to check for computer turns
@@ -162,8 +164,32 @@ async def room_tick(code: str, room) -> None:
     if room.host_changed():  # the host has been away a long while (or is back)
         await broadcast(code)
     if room.computer_should_play():
+        if room.hard:
+            if code not in thinking:
+                thinking[code] = asyncio.create_task(hard_turn(code, room))
+            return
         room.play_computer_turn()
         await broadcast(code)
+
+
+# Hard Mode can think for a second or so. It does that in these threads, so other games carry on meanwhile.
+hard_threads = ThreadPoolExecutor(max_workers=2, thread_name_prefix="hard-mode")
+thinking: dict[str, asyncio.Task] = {}  # code -> the game's turn being worked out
+
+
+async def hard_turn(code: str, room) -> None:
+    """Work out Hard Mode's play in another thread, then play it, if it's still that turn: a player
+    may have come back and played, or the game may have been removed."""
+    try:
+        turn = room.turn_key()
+        choice = await asyncio.get_running_loop().run_in_executor(hard_threads, room.hard_choice())
+        if manager.rooms.get(code) is room and room.turn_key() == turn and room.computer_should_play():
+            room.play_computer_turn(choice)
+            await broadcast(code)
+    except Exception:  # noqa: BLE001 - as in the loop: one game's error mustn't stop the others
+        await room_failed(code, room)
+    finally:
+        thinking.pop(code, None)
 
 
 async def save_reports(waiting: list[dict]) -> None:
@@ -222,9 +248,10 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(load_games)
     task = asyncio.create_task(computer_turns())
     yield
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
+    for t in (task, *thinking.values()):
+        t.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await t
     await save_games(everything=True)  # nothing is lost when the server is stopped or restarted
 
 
@@ -244,6 +271,7 @@ class SavedRequest(BaseModel):
 
 @app.get("/")
 @app.get("/g/{code}")
+@app.get("/learn")
 async def index(code: str | None = None):
     return versioned_page(STATIC / "index.html", VERSION)
 
@@ -308,6 +336,51 @@ async def decline_saved(req: SavedRequest):
     manager.decline_saved(req.code, req.token)
     await save_games()
     return {"ok": True}
+
+
+@app.websocket("/ws/learn")  # before /ws/{code}, which would catch it
+async def learn(ws: WebSocket, lesson: int = 0):
+    """How to play: a private practice table, gone when the page is closed (see tutorial.py)."""
+    await ws.accept()
+    tutorial = Tutorial(lesson)
+
+    async def show() -> None:
+        await ws.send_json({**tutorial.view(), "version": VERSION})
+
+    # RuntimeError: the page closed while something was being sent to it.
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        await show()
+        while True:
+            msg = await ws.receive_json()
+            try:
+                kind = msg.get("type")
+                if kind == "ping":
+                    await ws.send_json({"type": "pong"})
+                    continue
+                if kind == "seven":
+                    await ws.send_json(tutorial.seven(int(msg["card"]), msg["segments"], int(msg["turn_seq"])))
+                    continue
+                if kind == "lesson":
+                    tutorial.go(int(msg["number"]))
+                elif kind == "lay":
+                    tutorial.lay(int(msg["card"]), int(msg["turn_seq"]))
+                elif kind == "play":
+                    move = msg.get("move")
+                    tutorial.play(int(msg["card"]), None if move is None else int(move), int(msg["turn_seq"]),
+                                  seven=msg.get("seven"))
+                else:
+                    raise RoomError("Not in a lesson")
+            except RoomError as e:
+                await ws.send_json({"type": "error", "message": str(e)})
+                continue
+            except (AttributeError, KeyError, TypeError, ValueError):
+                await ws.send_json({"type": "error", "message": "Bad request"})
+                continue
+            await show()
+            while tutorial.answer_due():  # they played a jack: let it land, then the next player lays a card
+                await asyncio.sleep(settings.LESSON_ANSWER_DELAY)
+                tutorial.answer()
+                await show()
 
 
 @app.websocket("/ws/{code}")
