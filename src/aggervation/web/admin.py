@@ -21,15 +21,17 @@ from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocke
 from pydantic import BaseModel
 
 from ..boards import BOARDS
+from ..replay import turn_paths
 from . import reports, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 
 STATIC = Path(__file__).parent / "admin_static"
+GAME_JS = Path(__file__).parent / "static" / "js"  # the viewer draws its board and moves with the game's files
 REPORT_ID_RE = re.compile(r"^\d{8}-\d{6}-[A-Z0-9]{4}-[A-Z0-9]{4}-[0-9a-f]{6}$")
 REPORTS_LISTED = 300  # newest first
 HISTORY_LISTED = 300  # finished games listed, newest first
 AUTH_TIMEOUT = 10.0  # seconds a watching socket has to send the key
-VERSION = build_version(STATIC)
+VERSION = build_version(STATIC, GAME_JS)
 
 _generated_key: str | None = None
 _review_lock = asyncio.Lock()  # one review written at a time
@@ -62,6 +64,7 @@ def require_key(x_admin_key: str | None = Header(default=None)) -> None:
 
 
 admin_app = FastAPI(title="Aggravation admin")
+admin_app.mount("/static/game", FreshStaticFiles(directory=GAME_JS), name="game-js")  # before /static, which would catch it
 admin_app.mount("/static", FreshStaticFiles(directory=STATIC), name="admin-static")
 
 
@@ -131,6 +134,18 @@ async def list_reports():
     return {"reports": await asyncio.to_thread(_report_summaries)}
 
 
+def add_paths(record: dict) -> dict:
+    """Add how the pegs moved in each turn, so the viewer can show them moving. Not in the file."""
+    game = record.get("game")
+    if game:
+        try:
+            # Games saved before 6 players don't say how many seats: always 4.
+            record["paths"] = turn_paths(game.get("history") or [], game.get("seats") or 4)
+        except Exception as e:  # noqa: BLE001 - a report may hold a broken game: still show it, without the moves
+            print(f"Couldn't work out the moves of {record.get('id')}: {e!r}", flush=True)
+    return record
+
+
 def _report_path(report_id: str) -> Path:
     path = reports.reports_dir() / f"{report_id}.json"
     if not REPORT_ID_RE.match(report_id) or not path.is_file():  # only plain report names, never a path
@@ -146,7 +161,7 @@ async def get_report(report_id: str):
     except (OSError, ValueError):
         raise HTTPException(404, "No such report") from None
     data["review"] = reports.review_of(data)
-    return data
+    return await asyncio.to_thread(add_paths, data)
 
 
 class ReviewRequest(BaseModel):
@@ -186,7 +201,7 @@ async def get_finished(game_id: str):
     game = await asyncio.to_thread(store.read_finished, game_id)
     if game is None:
         raise HTTPException(404, "No such game")
-    return game
+    return await asyncio.to_thread(add_paths, game)
 
 
 @admin_app.get("/api/stats", dependencies=[Depends(require_key)])

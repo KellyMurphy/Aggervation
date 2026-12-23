@@ -63,6 +63,9 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   game, used for saving rooms, suspended games and bug reports. `history` records every deal, play and fold, and
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
+- `replay.py`: `turn_paths()` rebuilds each recorded turn's peg routes from `history` (the same as
+  `Game.last_paths`), so the admin viewer can animate any game, old ones included. It reads `Move.describe()`'s
+  text, so keep the two in step (`tests/test_replay.py` checks).
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
   randomly among ties. It packs its home "high and tight" (`HOME_DEPTH`, for any card), which is basic
   play. Beyond that, it stays the default computer player, a good match for new players: don't
@@ -118,7 +121,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   order with `defer`. They share their top-level names: a file may use anything from the files before it at
   load time, and any function once the page has loaded. `common.js` (shared state and helpers) comes first and
   `main.js` (start-up) last. A new file must be added to `index.html` (a test checks this). The files:
-  `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
+  `boardart` (the empty board: wood, holes, engraving) and `peganim` (pegs travelling hole by hole), which the
+  admin viewer uses too, so they must use nothing from the other files, `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
   `chat`. Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game

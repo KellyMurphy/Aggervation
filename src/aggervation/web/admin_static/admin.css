@@ -97,8 +97,13 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 .events .n { color: var(--muted); min-width: 2.6em; text-align: right; font-family: ui-monospace, Consolas, monospace; }
 
 /* Board (SVG) */
-.hole { fill: none; stroke: #3c3228; stroke-width: 2.5; }
-.track-line { fill: none; stroke: #96785566; stroke-width: 3; }
+/* The look comes from the game's js/boardart.js; these match its Up North theme in style.css. */
+#board-wrap { filter: drop-shadow(0 15px 20px #0007); }
+.track-line { fill: none; stroke: #71543b55; stroke-width: 3; }
+.board-title {
+  text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none;
+  fill-opacity: 0.85; stroke-width: 1.5; paint-order: stroke;
+}
 .peg { stroke: #0007; stroke-width: 2; }
 .ring-last { fill: none; stroke-width: 3; }
 

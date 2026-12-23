@@ -106,6 +106,7 @@
         <button id="next" title="Forward one (&rarr;)">&#x25B6;</button>
         <button id="next-deal" title="Next hand dealt (Page Down)">&#x23E9;</button>
         <button id="last" title="Latest (End)">&#x23ED;</button>
+        <label class="check"><input type="checkbox" id="animate"> Animate moves</label>
         <label id="follow-row" class="check hidden"><input type="checkbox" id="follow" checked> Follow live</label>
       </div>
       <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Point in the game">
@@ -125,6 +126,8 @@
       <ol id="events" class="events"></ol>
     </aside>
   </section>
+  <script src="/static/game/boardart.js"></script>
+  <script src="/static/game/peganim.js"></script>
   <script type="module" src="/static/admin.js"></script>
 </body>
 </html>

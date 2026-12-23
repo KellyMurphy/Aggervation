@@ -103,6 +103,7 @@ class Room(RoomViews):
     archived: bool = False  # its record has been made (it's over, or was replaced)
     finished: list[dict] = field(default_factory=list)  # records waiting to be saved to disk
     dirty: bool = True  # changed since it was last saved to disk
+    replay_paths: tuple = (None, [])  # (game, how its pegs moved each turn), for the admin viewer; not saved
     chat: list[dict] = field(default_factory=list)  # the last settings.CHAT_KEEP messages (see say)
     chat_times: dict[str, list[float]] = field(default_factory=dict)  # recent send times per person
 
