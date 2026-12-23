@@ -238,9 +238,16 @@ function duration(seconds) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+// "6 players, 2 teams of 3". Games from before six players don't say: they were 4 players, in pairs or not.
+function teamsText(g) {
+  const players = g.players || 4;
+  const size = g.team_size || (g.partners ? 2 : 1);
+  return `${players} players, ${size > 1 ? `${players / size} teams of ${size}` : "no teams"}`;
+}
+
 function outcomeText(g) {
   const won = g.winners.length ? ` - ${g.winners.map(title).join(" & ")} won` : "";
-  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}${g.partners ? ", partners" : ""}${g.hard ? ", Hard Mode" : ""}` +
+  return `${OUTCOME[g.outcome] || g.outcome}${won}\n${MODE[g.mode] || ""}, ${teamsText(g)}${g.hard ? ", Hard Mode" : ""}` +
     `${g.restored ? ", restored" : ""}`;
 }
 
@@ -503,7 +510,7 @@ function openLive(code) {
     const status = s.phase === "lobby" ? "In the waiting room"
       : s.phase === "over" ? `Game over - ${s.winners.map(title).join(" & ")} won`
       : `Live - deal ${s.deal}, hand ${s.hand}${msg.reviewing ? " (looking over the last hand)" : ""}`;
-    $("view-sub").textContent = `${status} · ${s.people} connected · partners ${s.partners ? "on" : "off"}`;
+    $("view-sub").textContent = `${status} · ${s.people} connected · ${teamsText(s)}`;
     setGame(msg.game, !first, msg.paths);
     first = false;
   };

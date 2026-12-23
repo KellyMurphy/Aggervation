@@ -1,5 +1,6 @@
 """Online play: room codes, the waiting room, turns, and the live connection."""
 
+import json
 import random
 import re
 
@@ -456,6 +457,7 @@ def test_game_nobody_plays_in_for_an_hour_is_removed_even_with_pages_open():
     room.join("host", "Kelly")
     room.join("a", "Ann")
     room.start("host")
+    room.play_computer_turn()  # someone has laid a card, so it's worth keeping
     started = room.last_human
     assert settings.IDLE_AFTER == 60 * 60
     room.leave("a")
@@ -472,6 +474,7 @@ def test_playing_keeps_the_game():
     room = mgr.create("host", "Kelly")
     room.join("host", "Kelly")
     room.computers.update(c for c in PLAYER_ORDER if c != room.members["host"].seat)
+    room.rng = random.Random(1)  # a deal where nobody jacks the host first (or they'd have no move to make)
     room.start("host")
     room.end_review(now=10**12)
     room.last_human -= settings.IDLE_AFTER - 5  # nearly an hour since anyone did anything
@@ -543,6 +546,31 @@ def test_timed_out_game_is_saved_not_recorded():
     assert room.code not in {new_code(set(mgr.rooms) | set(mgr.ended) | set(mgr.saved)) for _ in range(50)}
 
 
+def test_a_game_nobody_played_a_card_in_is_not_kept():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.start("host")
+    room.leave("host")
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER) == [room.code]
+    assert not mgr.saved and mgr.take_finished() == []
+    assert "ended" in mgr.why_ended(room.code)
+
+
+def test_a_game_with_a_bug_report_is_kept_even_with_no_plays():
+    mgr = RoomManager()
+    room = mgr.create("host", "Kelly")
+    room.join("host", "Kelly")
+    room.start("host")
+    room.bug_report("host", "Everyone folded")
+    room = mgr.rooms[room.code] = Room.from_state(json.loads(json.dumps(room.to_state())))  # a restart remembers it
+    assert mgr.cleanup(now=10**9) == [room.code]
+    assert room.code in mgr.saved
+    mgr.expire_saved(wall=10**12)
+    [record] = mgr.take_finished()
+    assert record["plays"] == 0 and record["code"] == room.code
+
+
 def test_restoring_brings_back_the_same_game_for_everyone():
     mgr, room = timed_out()
     before = room.game.to_state()
@@ -592,6 +620,7 @@ def test_waiting_room_and_computer_only_games_are_not_saved():
     bots.computers.update(PLAYER_ORDER)
     bots.members["host"].seat = None
     bots.start("host")
+    bots.play_computer_turn()
     bots.leave("host")
     mgr.cleanup(now=bots.nobody_since + settings.ABANDON_AFTER)
     assert not mgr.saved and [r["outcome"] for r in mgr.take_finished()] == ["abandoned"]
@@ -645,6 +674,7 @@ def test_restoring_a_saved_game_over_the_wire(client):
         ws.send_json({"type": "start"})
         assert ws.receive_json()["phase"] == "playing"
     room = manager.rooms[code]
+    room.play_computer_turn()
     manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     with client.websocket_connect(f"/ws/{code}?token=host") as ws:
         msg = ws.receive_json()
@@ -665,6 +695,7 @@ def test_declining_a_saved_game_over_the_wire(client):
     room = manager.rooms[code]
     room.join("host", "Kelly")
     room.start("host")
+    room.play_computer_turn()
     room.leave("host")
     manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
     assert client.post("/api/saved/decline", json={"token": "host", "code": code}).json() == {"ok": True}

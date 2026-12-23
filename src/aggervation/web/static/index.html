@@ -136,13 +136,14 @@
     <section id="table" class="screen hidden">
       <!-- How to play (js/learn.js): what to do in this lesson. -->
       <div id="lesson" class="lesson hidden">
-        <div class="lesson-head"><h2 id="lesson-title"></h2><span id="lesson-count" class="hint"></span></div>
+        <div class="lesson-top"><span id="lesson-count" class="hint"></span>
+          <label id="lesson-speak" class="hidden"><input type="checkbox" id="read-aloud"> Read aloud</label></div>
+        <h2 id="lesson-title"></h2>
         <p id="lesson-text" aria-live="polite"></p>
         <p id="lesson-error" class="error" role="alert"></p>
         <div class="lesson-buttons">
           <button id="lesson-back">Back</button>
           <button id="lesson-again">Start again</button>
-          <button id="lesson-speak" class="hidden" aria-pressed="false">Read aloud</button>
           <button id="lesson-leave">Leave</button>
           <button id="lesson-next">Next lesson</button>
         </div>

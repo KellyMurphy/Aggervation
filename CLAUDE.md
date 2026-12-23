@@ -100,14 +100,15 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 - `web/tutorial.py`: the How to play lessons at `/learn` (`LESSONS`), played over `/ws/learn` on a `PracticeRoom` the
   manager never sees, so nothing is saved, listed or counted. Moves come from the real rules; `LessonGame` changes
   only the turn order. A lesson's text states rules, so check it when a rule changes.
-  Every line it can say (`lines_to_read()`) has a recording in `static/voice/` for the Read aloud button: after
+  Every line it can say (`lines_to_read()`) has a recording in `static/voice/` for the Read aloud checkbox: after
   changing the words, run `tools/record_lessons.py` (its docstring says how). A test fails if one is missing.
 - `web/store.py`: JSON files in `AGGRAVATION_GAMES_DIR` (default `games/`). `active/<code>.json` holds rooms
   saved for restarts (`Room.to_state()`/`from_state()`; `dirty` is set by `_touch()`). `saved/<code>.json`
   holds suspended games waiting to be restored (`manager.take_saved_changes()` says what to write or delete). `history/<id>.json.gz`
   (plain `.json` in older games; both are read) holds finished games in full, and `history/index.jsonl` holds one summary line each. Stats are computed
   from the index, so there's no separate counter. A room makes its finished record in `_finish()`, which runs
-  when a game is won or abandoned ("replaced" only appears in records from before the host's restore was removed). The server collects records with
+  when a game is won or abandoned ("replaced" only appears in records from before the host's restore was removed). A game nobody
+  played a card in isn't kept or counted, unless there's a bug report about it (`worth_keeping()`). The server collects records with
   `manager.take_finished()`. Rooms don't do file I/O themselves. Writes are temp-file-plus-rename with no
   fsync, run in a worker thread.
 - `web/admin.py`: a second FastAPI app that watches the same `manager`. Every route needs the

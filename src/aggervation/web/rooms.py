@@ -80,6 +80,7 @@ class Room(RoomViews):
     review_until: float | None = None  # end of the pause after a hand, while everyone sees its cards
     just_dealt: bool = False  # the last change was a new hand being dealt (pages show it going round)
     reports_sent: int = 0
+    reported: bool = False  # someone (or the server) has sent a bug report about this room
     # A computer's turn that raised an error (see computer_failed). Not saved: a restart tries afresh.
     failures: int = 0
     retry_at: float = 0.0
@@ -417,6 +418,7 @@ class Room(RoomViews):
             "turn_seq": self.turn_seq,
             "laid": self.laid,
             "reports_sent": self.reports_sent,
+            "reported": self.reported,
             "favourites_given": sorted(self.favourites_given),
             "game_id": self.game_id,
             "started_at": self.started_at,
@@ -463,6 +465,7 @@ class Room(RoomViews):
         room.phase = data["phase"]
         room.turn_seq = int(data["turn_seq"])
         room.reports_sent = int(data.get("reports_sent", 0))
+        room.reported = bool(data.get("reported", room.reports_sent))
         room.favourites_given = {str(x) for x in data.get("favourites_given", [])}
         room.game_id = data.get("game_id")
         room.started_at = data.get("started_at")
@@ -496,6 +499,14 @@ class Room(RoomViews):
         self.restored = False
         self.archived = False
 
+    def plays(self) -> int:
+        """Cards played so far, by anyone."""
+        return sum(1 for e in self.game.history if e["event"] in ("play", "skipped")) if self.game else 0
+
+    def worth_keeping(self) -> bool:
+        """A game nobody played a card in isn't kept or counted, unless there's a bug report about it."""
+        return self.plays() > 0 or self.reported
+
     def _finish(self, outcome: str) -> None:
         """The game is over ("won"), everyone left ("abandoned"), or the host loaded another
         ("replaced"): make its record, to be saved in the history folder."""
@@ -503,6 +514,9 @@ class Room(RoomViews):
         if game is None or self.archived or self.game_id is None:
             return
         self.archived = True
+        self.dirty = True
+        if not self.worth_keeping():
+            return
         now = time.time()
         seats = {c: {"kind": s["kind"], "name": s["name"]} for c, s in self.seats_info().items()}
         humans = sum(1 for s in seats.values() if s["kind"] == "human")
@@ -523,12 +537,11 @@ class Room(RoomViews):
             "mode": store.mode_of(humans),
             "winners": winners,
             "humans_won": any(seats[c]["kind"] == "human" for c in winners),
-            "plays": sum(1 for e in game.history if e["event"] in ("play", "skipped")),
+            "plays": self.plays(),
             "deals": game.deal_number,
             "restored": self.restored,
             "game": game.to_state(),
         })
-        self.dirty = True
 
     # --- Who's in each seat (for records, reports and the admin portal) ---
 
@@ -559,6 +572,7 @@ class Room(RoomViews):
         return self._report(description, reporter, reports.clean_client(client))
 
     def _report(self, description: str, reporter: dict, client: dict | None) -> dict:
+        self.reported = True
         game = self.game
         return {
             "id": reports.new_report_id(self.code),

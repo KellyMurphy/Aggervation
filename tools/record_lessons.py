@@ -1,4 +1,4 @@
-"""Record the How to play lessons, for the Read aloud button.
+"""Record the How to play lessons, for the Read aloud checkbox.
 
 Makes one recording for each line the lessons can say, in web/static/voice/, using Kokoro (a free
 text-to-speech model that runs on this computer). Run it after changing a lesson's words: it records

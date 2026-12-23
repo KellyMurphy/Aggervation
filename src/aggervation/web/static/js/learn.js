@@ -31,7 +31,7 @@ let recordings = null; // line -> file, once loaded
 let waiting = []; // files still to play after this one
 let spokenStep = null; // the step last read out, so a redraw doesn't start it again
 
-const readsAloud = () => localStorage.aggReadAloud === "1";
+const readsAloud = () => localStorage.aggReadAloud !== "0"; // on unless they've turned it off
 
 async function loadRecordings() {
   try {
@@ -45,7 +45,11 @@ function playNext() {
   const file = waiting.shift();
   if (!file) return;
   voicePlayer.src = VOICE + file;
-  voicePlayer.play().catch(() => {}); // stopped by the next line, or not allowed yet
+  voicePlayer.play().catch((e) => {
+    // Browsers may stay silent until the page has been clicked: then the first click starts it (below).
+    // (Any other error just means the next line cut this one short.)
+    if (e.name === "NotAllowedError") { stopReading(); spokenStep = null; }
+  });
 }
 voicePlayer.onended = playNext;
 
@@ -64,8 +68,6 @@ function readAloud(...lines) {
 function readLesson() {
   const l = state && state.lesson;
   if (!l || !recordings || !readsAloud()) return;
-  // Browsers stay silent until the page has been clicked; the first click tries again, below.
-  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   const step = `${l.number}: ${l.text}`;
   if (step === spokenStep) return;
   const newLesson = !spokenStep || !spokenStep.startsWith(`${l.number}:`);
@@ -76,17 +78,19 @@ function readLesson() {
 
 function showReadAloud() {
   $("lesson-speak").classList.toggle("hidden", !recordings);
-  $("lesson-speak").setAttribute("aria-pressed", readsAloud());
+  $("read-aloud").checked = readsAloud();
 }
 
-$("lesson-speak").onclick = () => {
-  localStorage.aggReadAloud = readsAloud() ? "0" : "1";
+$("read-aloud").onchange = () => {
+  localStorage.aggReadAloud = $("read-aloud").checked ? "1" : "0";
   spokenStep = null;
-  if (!readsAloud()) stopReading();
-  showReadAloud();
-  readLesson();
+  if (readsAloud()) readLesson();
+  else stopReading();
 };
-document.addEventListener("click", readLesson, { once: true });
+// The first click anywhere, if the browser wouldn't play before it. (Not on the checkbox: that sees to itself.)
+document.addEventListener("click", (e) => {
+  if (!spokenStep && !$("lesson-speak").contains(e.target)) readLesson();
+});
 
 function renderLesson() {
   const l = state && state.lesson;
