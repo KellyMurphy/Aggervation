@@ -165,8 +165,7 @@ function showSeatAreas() {
 
 function cardEl(card, cls = "") {
   const b = document.createElement("button");
-  b.className = `playing-card ${cls}` + (card && (card.suit === "H" || card.suit === "D" || card.suit === "R") ? " red-suit" : "")
-    + (card && card.rank === "JOKER" ? " joker" : "");
+  b.className = `playing-card ${cls}` + (card && card.rank === "JOKER" ? " joker" : "");
   if (card) b.textContent = card.label;
   else b.classList.add("card-back");
   if (cls.includes("small")) b.disabled = true; // other players' and played cards are just for looking at
