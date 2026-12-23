@@ -125,6 +125,7 @@
       <p id="watchers" class="hint"></p>
       <div class="tools">
         <button class="show-rules">Show Rules</button>
+        <button class="show-news">What's new</button>
         <button class="report-bug">Report a problem</button>
         <div class="hint report-note"></div>
       </div>
@@ -192,6 +193,7 @@
           </label>
           <div id="game-theme-note" class="hint">Only changes your view.</div>
           <div class="hint report-note"></div>
+          <button class="show-news">What's new</button>
         </div>
       </aside>
     </section>
@@ -216,8 +218,13 @@
       <p id="chat-error" class="error" role="alert"></p>
     </div>
   </div>
+  <!-- What's new, without leaving the game: filled from the /whats-new page when it's opened. -->
+  <dialog id="news-dialog" class="reading-dialog" aria-labelledby="news-title">
+    <div class="rules-head"><h2 id="news-title">What's new</h2><button class="rules-close" aria-label="Close">&times;</button></div>
+    <div id="news-body" class="rules-body"></div>
+  </dialog>
   <!-- The house rules, opened from "Show Rules" in the waiting room and at the table. -->
-  <dialog id="rules-dialog" aria-labelledby="rules-title">
+  <dialog id="rules-dialog" class="reading-dialog" aria-labelledby="rules-title">
     <div class="rules-head">
       <h2 id="rules-title">House Rules</h2>
       <button class="rules-close" aria-label="Close rules">&times;</button>

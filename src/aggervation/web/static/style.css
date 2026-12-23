@@ -506,14 +506,14 @@ h2 { margin: 0; }
 #game-theme {min-width:0;max-width:100%;width:100%}
 #game-theme-note {font-size:.8em;margin:0}
 
-/* House rules dialog ("Show Rules") */
-#rules-dialog {
+/* Something to read during a game: the house rules ("Show Rules") and "What's new" */
+.reading-dialog {
   width: min(640px, calc(100vw - 2em)); max-height: min(85vh, 900px); padding: 0;
   border: 1px solid #fff3; border-radius: 14px; background: var(--panel); color: #eee;
   box-shadow: 0 20px 60px #000a;
 }
-#rules-dialog[open] { display: flex; flex-direction: column; }
-#rules-dialog::backdrop { background: #000a; }
+.reading-dialog[open] { display: flex; flex-direction: column; }
+.reading-dialog::backdrop { background: #000a; }
 .rules-head { display: flex; align-items: center; justify-content: space-between; padding: 0.8em 1.2em; border-bottom: 1px solid #fff2; }
 .rules-head h2 { margin: 0; }
 .rules-close { font-size: 1.4em; line-height: 1; padding: 0.1em 0.45em; }
@@ -524,11 +524,12 @@ h2 { margin: 0; }
 .rules-cards { border-collapse: collapse; width: 100%; }
 .rules-cards th, .rules-cards td { padding: 0.35em 0.5em; border-bottom: 1px solid #fff1; vertical-align: top; text-align: left; }
 .rules-cards th { white-space: nowrap; width: 4.5em; font-size: 1.05em; }
-:root[data-theme="gameday"] #rules-dialog { background: #fffdf6; color: #3a3026; border-color: #0002; }
+:root[data-theme="gameday"] .reading-dialog { background: #fffdf6; color: #3a3026; border-color: #0002; }
 :root[data-theme="gameday"] .rules-head, :root[data-theme="gameday"] .rules-cards th, :root[data-theme="gameday"] .rules-cards td { border-color: #0001; }
 :root[data-theme="gameday"] .rules-body h3 { color: #b5532b; }
-[data-theme="lakeside"] #rules-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
+[data-theme="lakeside"] .reading-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
 [data-theme="lakeside"] .rules-body h3 { color: #e5b675; font-family: Georgia, serif; }
+#news-body { display: flex; flex-direction: column; gap: 0.8em; padding-top: 1em; }
 
 /* Yes/no question (askConfirm in js/screens.js), e.g. the host closing the game. */
 #confirm-dialog {

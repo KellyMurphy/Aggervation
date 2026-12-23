@@ -962,6 +962,7 @@ def test_whats_new_page_opens_from_the_home_page(client):
     from aggervation.web import server
 
     assert 'id="whats-new"' in client.get("/").text
+    assert client.get("/").text.count('class="show-news"') == 2  # in the waiting room and at the table
     page = client.get("/whats-new")
     assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
     assert f'href="/static/style.css?v={server.VERSION}"' in page.text

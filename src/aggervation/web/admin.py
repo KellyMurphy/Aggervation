@@ -64,6 +64,7 @@ def require_key(x_admin_key: str | None = Header(default=None)) -> None:
 
 
 admin_app = FastAPI(title="Aggravation admin")
+admin_app.mount("/static/game/images", FreshStaticFiles(directory=GAME_JS.parent / "images"), name="game-images")
 admin_app.mount("/static/game", FreshStaticFiles(directory=GAME_JS), name="game-js")  # before /static, which would catch it
 admin_app.mount("/static", FreshStaticFiles(directory=STATIC), name="admin-static")
 

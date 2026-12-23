@@ -225,3 +225,9 @@ def test_viewer_is_sent_how_the_pegs_moved(admin):
 def test_report_with_a_broken_game_still_opens():
     record = {"id": "x", "game": {"seats": 5, "history": ["nonsense"]}}
     assert "paths" not in admin_mod.add_paths(record)
+
+
+def test_admin_page_can_load_the_games_picture(admin):
+    css = admin.get("/static/admin.css").text
+    assert 'url("game/images/lakeside-fire.png")' in css
+    assert admin.get("/static/game/images/lakeside-fire.png").headers["content-type"] == "image/png"
