@@ -64,7 +64,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   `last_paths` drives the move animation on the page. `hold_deal`/`deal_pending` let the website
   pause between hands.
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
-  randomly among ties. It stays the default computer player, a good match for new players: don't
+  randomly among ties. It packs its home "high and tight" (`HOME_DEPTH`, for any card), which is basic
+  play. Beyond that, it stays the default computer player, a good match for new players: don't
   make it smarter. Like a person, it sometimes misses that it's been jacked (1 time in 5, `MISS_JACK`)
   and lays the card it meant to play.
 - `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). Same one-ply search with a richer score:
@@ -129,6 +130,9 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   the README "Rules" section, and the Show Rules dialog in `web/static/index.html`. `basics/rules.txt`
   holds the original house rules as printed on the board, so leave it alone.
 - Docs and user-facing text are plain, short, everyday English (see the README). Code comments explain why.
+- When players will notice a change, add it to the top of `web/static/changes.html` (the "What's new" page at
+  `/whats-new`), in a sentence or two written for players. **Only player-facing changes go there**: nothing
+  about the admin portal, tests, tools or code clean-up.
 - Update the README's "Project layout" table and settings list when you add modules or env vars.
 - Put design notes, strategy and plans under `docs/` and link them from the README. Don't keep them only in
   local memory.

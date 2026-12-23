@@ -444,6 +444,7 @@ function startViewer(mode) {
   view.idx = 0;
   view.laid = null;
   $("events").innerHTML = "";
+  $("find-player").value = $("find-card").value = ""; // a new game starts with nothing picked
   $("view-note").classList.add("hidden");
   $("follow-row").classList.toggle("hidden", mode !== "live");
   $("review").classList.add("hidden");
@@ -458,6 +459,7 @@ function setGame(game, keepPlace) {
   if (game) {
     useBoard(game.seats || 4); // saved before 6 players: always 4
     buildBoard();
+    fillFindPlayers();
   }
   const atEnd = view.idx >= view.frames.length - 1;
   const { frames, anySnapshot } = game ? buildFrames(game) : { frames: [], anySnapshot: true };
@@ -601,17 +603,83 @@ $("review-comment").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) saveReview(); // Ctrl+Enter saves
 });
 
+// A line of the list, with each player's colour name in that colour ("RED K♠: ... sent GREEN back").
+const COLOR_WORDS = new RegExp(`\\b(${ALL_COLORS.flatMap((c) => [c, title(c)]).join("|")})\\b`);
+
+function coloredText(text) {
+  const span = el("span");
+  // Splitting on a captured word keeps the words, at the odd places.
+  text.split(COLOR_WORDS).forEach((part, i) => {
+    if (i % 2) span.appendChild(el("b", "", part)).style.color = lighten(HEX[part.toUpperCase()], 0.5);
+    else span.append(part);
+  });
+  return span;
+}
+
 function buildEventList() {
   const list = $("events");
   list.innerHTML = "";
   view.frames.forEach((f, i) => {
     const li = el("li", f.event.event === "deal" ? "deal" : "");
     li.appendChild(el("span", "n", String(i + 1)));
-    li.appendChild(el("span", "", f.text));
+    li.appendChild(coloredText(f.text));
     li.onclick = () => go(i);
     list.appendChild(li);
   });
+  showMatches();
 }
+
+// ---------- Finding a play: pick a player and a card, and the matching turns light up ----------
+
+const CARD_RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "JOKER"];
+
+function fillFindPlayers() {
+  const pick = $("find-player"), was = pick.value;
+  const options = [new Option("anyone", ""), ...COLORS.map((c) => {
+    const s = view.seats && view.seats[c];
+    const name = s ? (s.kind === "computer" ? "Computer" : s.name) : "";
+    return new Option(name ? `${title(c)} (${name})` : title(c), c);
+  })];
+  // A live game calls this on every play: leave an unchanged list alone, as it may be open.
+  if (options.map((o) => o.text).join() === [...pick.options].map((o) => o.text).join()) return;
+  pick.replaceChildren(...options);
+  pick.value = COLORS.includes(was) ? was : "";
+}
+$("find-card").append(new Option("any card", ""), ...CARD_RANKS.map((r) => new Option(r === "JOKER" ? "Joker" : r, r)));
+
+// Steps where the picked player played (or laid, when jacked) the picked card. A joker counts as
+// itself and as the card it was played as.
+function matchIndexes() {
+  const who = $("find-player").value, rank = $("find-card").value;
+  if (!who && !rank) return [];
+  return view.frames.flatMap(({ event: e }, i) => {
+    if (e.event !== "play" && e.event !== "skipped") return [];
+    if (who && e.color !== who) return [];
+    return !rank || e.card.slice(0, -1) === rank || e.as === rank ? [i] : [];
+  });
+}
+
+function showMatches() {
+  const found = matchIndexes(), items = $("events").children;
+  for (const li of items) li.classList.remove("match");
+  for (const i of found) items[i].classList.add("match");
+  const at = found.indexOf(view.idx);
+  $("find-count").textContent = !$("find-player").value && !$("find-card").value ? ""
+    : !found.length ? "No matching turns"
+    : at >= 0 ? `${at + 1} of ${found.length}` : `${found.length} found`;
+  $("find-prev").disabled = !found.some((i) => i < view.idx);
+  $("find-next").disabled = !found.some((i) => i > view.idx);
+}
+
+// Picking jumps to the first match, unless a match is already showing.
+function pickChanged() {
+  const found = matchIndexes();
+  if (found.length && !found.includes(view.idx)) go(found[0]);
+  else showMatches();
+}
+$("find-player").onchange = $("find-card").onchange = pickChanged;
+$("find-prev").onclick = () => go(matchIndexes().findLast((i) => i < view.idx) ?? view.idx);
+$("find-next").onclick = () => go(matchIndexes().find((i) => i > view.idx) ?? view.idx);
 
 function go(i) {
   if (!view.frames.length) return;
@@ -717,6 +785,7 @@ function renderFrame() {
   }
   const cur = items[view.idx];
   if (cur) cur.scrollIntoView({ block: "nearest" });
+  showMatches();
 
   drawPegs(f.pegs, new Set(f.moved));
 }

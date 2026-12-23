@@ -204,6 +204,9 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
   people), how many were played to the end or abandoned, how often people beat the computers, the average
   game length, partners on or off, wins by colour, and each player's games and wins (by the name they typed).
 
+While watching or replaying a game, **Find** picks out plays: choose a player, a card, or both, and the matching
+turns light up in the list. The arrows beside it step from one match to the next.
+
 Watching from the admin portal doesn't add you to the game. The admin port only listens on this computer
 (`ADMIN_HOST`, default `127.0.0.1`; `ADMIN_PORT`, default 8501). Docker Compose publishes it on `127.0.0.1` only,
 so to use it on a hosted server, reach it through an SSH tunnel rather than opening the port.
@@ -310,6 +313,7 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `src/aggervation/web/admin.py` | The admin portal (its own port): games list, live watching, bug reports |
 | `src/aggervation/web/admin_static/` | The admin portal's page, including the replay viewer |
 | `src/aggervation/web/static/` | The web page: HTML, CSS, and its scripts in `js/` |
+| `src/aggervation/web/static/changes.html` | The "What's new" page, opened from the home page. Add each update at the top |
 | `src/aggervation/game.py` | Dealing, turn order, folding, jack skips, winning |
 | `src/aggervation/rules.py` | What each card allows and carrying out moves |
 | `src/aggervation/models.py` | Pegs, positions, players |

@@ -248,6 +248,12 @@ async def index(code: str | None = None):
     return versioned_page(STATIC / "index.html", VERSION)
 
 
+@app.get("/whats-new")
+async def whats_new():
+    """What changed in the game, for players."""
+    return versioned_page(STATIC / "changes.html", VERSION)
+
+
 @app.get("/api/version")
 async def version():
     """For pages not in a game (no updates coming in) to check they're current."""

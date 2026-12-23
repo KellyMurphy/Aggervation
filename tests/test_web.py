@@ -958,6 +958,17 @@ def test_page_links_its_files_by_version(client):
         assert client.get(f"/static/js/{name}?v={server.VERSION}").status_code == 200
 
 
+def test_whats_new_page_opens_from_the_home_page(client):
+    from aggervation.web import server
+
+    assert 'id="whats-new"' in client.get("/").text
+    page = client.get("/whats-new")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+    assert f'href="/static/style.css?v={server.VERSION}"' in page.text
+    dates = re.findall(r'<time datetime="([0-9-]+)"', page.text)
+    assert dates and dates == sorted(dates, reverse=True)  # newest first
+
+
 def test_page_loads_every_script_file(client):
     """The page's scripts share their names, so one missing from index.html breaks the page."""
     from pathlib import Path
