@@ -155,3 +155,37 @@ def test_bot_helps_partner_once_home():
     card, move, _ = choose_play(game)
     game.play_card(card, move)
     assert blue.travelled == 22
+
+
+def test_bot_leaves_a_peg_on_its_start_for_a_six():
+    # Bug report 20261224-182442-MFP2-WCGU-034219: Blue, playing for Red, took Red's peg off its
+    # start with a 9 that Red's other peg could have used. Red held a 6.
+    game = setup()
+    for n, travelled in enumerate((93, 91, 94, 92)):
+        place(game, "BLUE", n, travelled)
+    place(game, "RED", 0, 94)
+    place(game, "RED", 1, 93)
+    place(game, "RED", 2, 28)
+    place(game, "RED", 3, 0)
+    for n in range(3):
+        place(game, "GREEN", n, 94 - n)
+    for n, travelled in enumerate((93, 94, 92, 32)):
+        place(game, "YELLOW", n, travelled)  # the last one on hole 8
+    game.current_idx = [p.color for p in game.players].index("BLUE")
+    game.player("BLUE").hand = [Card("5", "H"), Card("9", "H"), Card("4", "S"), Card("2", "D")]
+    for seed in range(20):  # it used to be a coin flip
+        card, move, _ = choose_play(game, random.Random(seed))
+        assert (card.rank, move.color, move.peg) == ("9", "RED", 2)
+
+
+def test_bot_counts_only_the_spots_a_six_gets_home_from():
+    game = setup("6")
+    peg = place(game, "RED", 0, 0)
+    for travelled in range(-5, 7):
+        place(game, "RED", 0, travelled)
+        trial = bot.copy_pegs(game.players)
+        back = next(m for m in game.legal_moves(Card("6", "H")) if m.kind is MoveKind.BACKWARD)
+        bot.apply_move(trial, "RED", back)
+        reaches = trial[0].pegs[0].travelled > 80
+        assert bot.six_shortcuts(game.players, {"RED"}) == reaches, travelled
+    assert peg.pos.zone is Zone.TRACK
