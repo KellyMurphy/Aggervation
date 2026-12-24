@@ -24,7 +24,7 @@ AGGRAVATION_TEST_GAMES=20 uv run --with pytest pytest tests/test_state_checks.py
 uv run ruff check .                         # lint (add --fix for the safe fixes)
 uv run aggervation-web                      # website; admin key is printed in the log
 uv run python tools/extract_layout.py       # regenerate layout_data*.py after editing a board SVG
-docker compose up --build -d                # how the site is actually hosted
+tools/deploy.sh                             # update the live site: docker compose up --build -d, then clear Cloudflare's cache
 ```
 
 Python 3.12 is managed by uv (`uv.lock` is committed). Lint with `uv run ruff check .` (ruff's default rules,
@@ -128,6 +128,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   reloads when an update's `version` differs, or, when it's not in a game, when `/api/version` does (checked
   when the tab is looked at again). The admin page checks its own `/api/version` every 30s and reloads, keeping
   its view and filters, but it waits while a bug-report review has unsaved edits.
+  `tools/deploy.sh` also clears Cloudflare's cache for the game's hostname after each update; always update the live site with it,
+  not with `docker compose` alone.
   **Keep this in place.** Stale scripts have made fixes look broken before.
 - `web/static/js/*.js`: the page, as plain scripts (no build step, no modules) that `index.html` loads in
   order with `defer`. They share their top-level names: a file may use anything from the files before it at
@@ -174,4 +176,5 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 ## Environment variables
 
 `PORT`, `HOST`, `ADMIN_PORT`, `ADMIN_HOST`, `AGGRAVATION_ADMIN_KEY`, `AGGRAVATION_BOT_DELAY`,
-`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`, `AGGRAVATION_PREVIEW_THEMES`. The README has the defaults.
+`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`, `AGGRAVATION_PREVIEW_THEMES`. `tools/deploy.sh` alone reads
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_HOSTNAME`. The README has the defaults.
