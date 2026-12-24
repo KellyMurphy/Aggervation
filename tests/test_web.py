@@ -1016,8 +1016,8 @@ def test_whats_new_page_opens_from_the_home_page(client):
 def test_new_years_theme_is_marked_to_stay_hidden(client):
     """theme.js shows these from December 30 to January 1; otherwise the theme is on no list and not in What's new."""
     theme_js = client.get("/static/js/theme.js").text
-    assert "NEW_YEAR_FROM = new Date(2026, 11, 30)" in theme_js  # months count from 0
-    assert "NEW_YEAR_UNTIL = new Date(2027, 0, 2)" in theme_js
+    assert "day.getMonth() === 11 && day.getDate() >= 30" in theme_js  # months count from 0
+    assert "day.getMonth() === 0 && day.getDate() === 1" in theme_js
     listed = re.search(r"const THEMES = \[(.*?)\]", theme_js).group(1)
     assert "newyear" not in listed
     entry = re.search(r'<article class="([^"]+)">\s*<time datetime="2026-12-30"', client.get("/whats-new").text)
