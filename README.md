@@ -194,10 +194,21 @@ These themes take over by themselves every year, by each player's own clock:
 |---|---|---|
 | December 20 to 29 | Winter Wonderland, with Santa | On these dates |
 | December 30 to January 1 | New Year's Eve | On these dates |
-| January 2 to the end of February | Winter Wonderland | All year |
+| January 2 to the end of February, except Valentine's week | Winter Wonderland | All year |
+| February 8 to 14 | Valentine's Day | On these dates |
+| March 11 to 17 | St. Patrick's Day | On these dates |
+| The Monday before Easter to Easter Sunday | Easter | On these dates |
+| The week ending on Mother's Day, the second Sunday in May | Mother's Day | On these dates |
+| The week ending on Memorial Day, the last Monday in May | Memorial Day | On these dates |
+| The week ending on Father's Day, the third Sunday in June | Father's Day | On these dates |
+| June 28 to July 4 | 4th of July | On these dates |
+| The week ending on Labor Day, the first Monday in September | Labor Day | On these dates |
+| October 18 to 31 | Halloween | On these dates |
+| November 1 to the Sunday before Thanksgiving | Fall Harvest | On these dates |
+| Monday to Sunday of Thanksgiving week | Thanksgiving | On these dates |
 | The rest of the year | Each player's own pick, or Up North if they never chose one | All year |
 
-Everyone is switched to each one once a year, and can then pick another. How it works, and ideas for more themes, are in
+Everyone is switched to each one once a year, and can then pick another. Holiday dates are for the United States. How it works, and how to add a theme, are in
 [docs/seasonal-themes.md](docs/seasonal-themes.md).
 
 ### Admin portal

@@ -138,7 +138,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
   `chat`, `awake` (keeps a phone's screen on during a game),
-  `learn` (the How to play lessons). `newyear` (the New Year's fireworks and clock). Themes: Up North/`lakeside`, the default; Winter Wonderland/`snow`; Classic/`default`; Game Day/`gameday`; and only in their seasons, Winter Wonderland with Santa/`winter` and New Year's Eve/`newyear`. `SEASONS` in `theme.js` has the dates each takes over, every year (`docs/seasonal-themes.md`, which also has ideas for more; the README has the schedule as a table, so keep it in step). All game
+  `learn` (the How to play lessons). `newyear` (the New Year's fireworks and clock). Themes: Up North/`lakeside`, the default; Winter Wonderland/`snow`; Classic/`default`; Game Day/`gameday`; and only in their seasons, Winter Wonderland with Santa/`winter`, New Year's Eve/`newyear` and eleven holidays (Valentine's Day to Thanksgiving). All but Classic and Game Day share Up North's layout (`.up-north`); the holidays share the `.holiday` rules and set only colours, words and a picture. `SEASONS` in `theme.js` has the dates each takes over, every year (`docs/seasonal-themes.md`, which also says how to add one; the README has the schedule as a table, so keep it in step). All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
