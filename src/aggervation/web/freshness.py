@@ -4,6 +4,9 @@ Without this, a browser may keep using an old copy of the page's scripts for a w
 keeps its old code even after the server restarts. So pages and files are sent with
 "Cache-Control: no-cache" (the browser checks for a newer copy each time; unchanged files
 still come from its cache), and every update carries a version the page compares with its own.
+
+The site is hosted behind Cloudflare. A file asked for by the current version (?v=<version>) may be kept, by
+Cloudflare and the browser: any change to the files makes a new version, so a new address.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -33,11 +37,20 @@ def build_version(*folders: Path) -> str:
 
 
 class FreshStaticFiles(StaticFiles):
-    """Static files the browser re-checks on every load (except recordings, which never change)."""
+    """Static files the browser re-checks on every load, except those whose address changes when they do:
+    recordings, and files asked for by ``version``, the current one."""
 
-    def file_response(self, full_path, *args, **kwargs):
-        response = super().file_response(full_path, *args, **kwargs)
-        response.headers.update(KEEP if str(full_path).endswith(".mp3") else NO_CACHE)
+    def __init__(self, *args, version: str | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.version = version
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        # Only the current version: a page from before or after an update may ask for another one, and
+        # this copy must not be kept under that address.
+        asked = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("v")
+        current = self.version is not None and asked == [self.version]
+        response.headers.update(KEEP if current or str(full_path).endswith(".mp3") else NO_CACHE)
         return response
 
 

@@ -968,6 +968,18 @@ def test_pages_tell_browsers_to_check_for_updates(client):
         assert client.get(path).headers["cache-control"] == "no-cache", path
 
 
+def test_only_the_current_version_of_a_file_is_kept(client):
+    """Cloudflare may keep a file under its versioned address, but never under another version's."""
+    from aggervation.web import server
+
+    def caching(query):
+        return client.get(f"/static/js/boardart.js{query}").headers["cache-control"]
+
+    assert "immutable" in caching(f"?v={server.VERSION}")
+    for query in ("", "?v=", "?v=000000000000", f"?v={server.VERSION}&v=0"):
+        assert caching(query) == "no-cache", query
+
+
 def test_updates_carry_the_version(client):
     from aggervation.web import server
 
@@ -982,7 +994,7 @@ def test_page_links_its_files_by_version(client):
 
     page = client.get("/g/XU8R-D4FG").text
     scripts = re.findall(r'src="/static/js/([a-z]+\.js)\?v=([0-9a-f]+)"', page)
-    assert scripts[0][0] == "common.js" and scripts[-1][0] == "main.js"
+    assert [name for name, _ in scripts[:2]] == ["theme.js", "common.js"] and scripts[-1][0] == "main.js"
     assert {v for _, v in scripts} == {server.VERSION}
     assert f'href="/static/style.css?v={server.VERSION}"' in page
     for name, _ in scripts:

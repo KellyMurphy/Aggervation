@@ -34,7 +34,11 @@ function buildBoard() {
   board.innerHTML = "";
   // Everything goes in one group so the whole board can be turned (your colour at the bottom).
   root = svg("g", {}, board);
-  boardTitle = drawBoardArt(root, layout, document.documentElement.dataset.theme === "lakeside");
+  const theme = document.documentElement.dataset.theme;
+  boardTitle = drawBoardArt(root, layout, ["lakeside", "winter"].includes(theme), theme === "winter");
+  // Santa's snow (winter only) stays put when the board turns: he is always upright, below the centre.
+  Object.assign($("santa-snow").style, { top: `${(h / 2 + SANTA_WINDOW.down) / h * 100}%`,
+    width: `${SANTA_WINDOW.r * 2 / w * 100}%` });
   gPegs = svg("g", {}, root);
   gAnim = svg("g", { "pointer-events": "none" }, root);
   gMarkers = svg("g", {}, root);

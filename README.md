@@ -144,8 +144,10 @@ Then open http://localhost:8500.
   The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
 - When a jacked player lays their card, the jack zooms out from the player who played it with
   "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
-- Three looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
-  **Up North — Lakeside Fire** (the default) adds a lakeside campfire backdrop, a smoked-cedar board, recessed holes
+- Four looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
+  **Winter Wonderland — Christmas** is a snowy version of Up North. Everyone is switched to it once, the first time they
+  open the site after it goes live, and can then pick another; see [docs/winter-theme.md](docs/winter-theme.md).
+  **Up North — Lakeside Fire** (the usual default) adds a lakeside campfire backdrop, a smoked-cedar board, recessed holes
   and a pine-and-lake engraving, preserving all 128 original hole positions. **Classic** is the plain original look.
   **Game Day** is an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
 - Every move is shown: the peg lifts, travels over each hole it passes (into home, too), and settles in its
