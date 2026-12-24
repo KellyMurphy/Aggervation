@@ -28,6 +28,11 @@ button {
 }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--board); font-weight: 700; }
+/* Something they haven't seen yet (js/badges.js). */
+button.has-new::after {
+  content: "New"; display: inline-block; margin-left: 0.6em; padding: 0.1em 0.6em; border-radius: 1em;
+  background: #c62828; color: #fff; font-size: 0.8em; font-weight: 700; line-height: 1.4;
+}
 input, select {
   font: inherit; padding: 0.5em 0.7em; border-radius: 8px; border: 1px solid #0006;
   background: #fff; color: var(--ink);

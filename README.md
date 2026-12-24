@@ -157,6 +157,8 @@ Then open http://localhost:8500.
   The 😀 button adds emoji. It shows a count of new messages while it's closed. Anyone who joins (or comes back) sees the recent
   messages, and the chat is kept if the server restarts. Voice chat isn't built yet; see
   [docs/voice-chat.md](docs/voice-chat.md).
+- A **New** badge marks **What's new** when there's an update you haven't seen, and **How to play** until you've opened the lessons
+  (each browser remembers).
 - **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
 - A game everyone has left is paused, and after 15 minutes it's taken off the server.
 - A game nobody has played in for an hour is taken off too, even if pages are still open on it. Playing a card,
