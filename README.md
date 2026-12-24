@@ -147,7 +147,7 @@ Then open http://localhost:8500.
 - Four looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
   **Winter Wonderland — Christmas** is a snowy version of Up North. Everyone is switched to it once, the first time they
   open the site after it goes live, and can then pick another; see [docs/winter-theme.md](docs/winter-theme.md).
-  **New Year's Eve** takes over from it on December 30 and hands back on January 2; see [docs/new-year-theme.md](docs/new-year-theme.md).
+  **New Year's Eve** takes over from it on December 30 every year and hands back on January 2; see [docs/new-year-theme.md](docs/new-year-theme.md).
   **Up North — Lakeside Fire** (the usual default) adds a lakeside campfire backdrop, a smoked-cedar board, recessed holes
   and a pine-and-lake engraving, preserving all 128 original hole positions. **Classic** is the plain original look.
   **Game Day** is an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
