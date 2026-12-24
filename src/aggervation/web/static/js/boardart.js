@@ -113,9 +113,11 @@ function drawPines(parent) {
   svg("path", { d: "M604 569 Q621 554 638 569 M638 569 Q655 554 670 569", "stroke-width": 3 }, art);
 }
 
-// The middle of the Winter Wonderland board: Santa in a round, snowy window.
+// The middle of the Winter Wonderland board: Santa in a round window. The page lays falling snow over it
+// (#santa-snow in style.css), placed with SANTA_WINDOW: how far below the board's centre, and its radius.
+const SANTA_WINDOW = { down: 67, r: 155 };
 function drawSanta(parent) {
-  const art = svg("g", { transform: "translate(625 692)", "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
+  const art = svg("g", { transform: `translate(625 ${625 + SANTA_WINDOW.down})`, "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
   art.innerHTML = `
     <defs>
       <clipPath id="santa-window"><circle r="160"/></clipPath>
@@ -131,12 +133,6 @@ function drawSanta(parent) {
     </defs>
     <circle r="160" fill="url(#santa-sky)"/>
     <g clip-path="url(#santa-window)">
-      <g fill="#fff" opacity=".8">
-        <circle cx="-118" cy="-60" r="4"/><circle cx="-92" cy="-103" r="3"/><circle cx="-133" cy="-8" r="3"/>
-        <circle cx="-48" cy="-137" r="3"/><circle cx="-108" cy="30" r="4"/><circle cx="22" cy="-143" r="3"/>
-        <circle cx="122" cy="-72" r="3"/><circle cx="136" cy="-22" r="4"/><circle cx="116" cy="40" r="3"/>
-        <circle cx="88" cy="-112" r="4"/>
-      </g>
       <!-- coat -->
       <path d="M-150 175 Q-142 78 -62 62 H62 Q142 78 150 175 Z" fill="url(#santa-red)" stroke="#5f1216" stroke-width="3"/>
       <!-- hat, folded over to the right -->
