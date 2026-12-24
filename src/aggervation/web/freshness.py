@@ -58,7 +58,7 @@ def fresh_file(path: Path) -> FileResponse:
     return FileResponse(path, headers=NO_CACHE)
 
 
-def versioned_page(path: Path, version: str) -> HTMLResponse:
+def versioned_page(path: Path, version: str, preview_themes: bool = False) -> HTMLResponse:
     """The page with its own files linked as /static/js/main.js?v=<version> and so on.
 
     A new version is then a new address, so no cache in between (the browser's, or a proxy such
@@ -66,4 +66,6 @@ def versioned_page(path: Path, version: str) -> HTMLResponse:
     """
     html = path.read_text(encoding="utf-8")
     html = re.sub(r'((?:src|href)="/static/[^"?]+)"', rf'\1?v={version}"', html)
+    if preview_themes:  # show themes before their day (theme.js)
+        html = html.replace("<html ", "<html data-preview-themes ", 1)
     return HTMLResponse(html, headers=NO_CACHE)

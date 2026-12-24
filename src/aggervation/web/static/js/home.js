@@ -7,6 +7,8 @@ $("name").value = localStorage.aggName || "";
 
 // Theme: each player's own choice, kept in this browser. index.html applies it before first paint.
 const themeControls = [$("theme"), $("game-theme")];
+// A theme that isn't out yet isn't offered (theme.js).
+for (const option of [...$("theme").options]) if (!THEMES.includes(option.value)) option.remove();
 // Share the same choices in the waiting room and during play.
 $("game-theme").replaceChildren(...Array.from($("theme").options, (option) => option.cloneNode(true)));
 for (const control of themeControls) {

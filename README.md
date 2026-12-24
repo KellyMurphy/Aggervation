@@ -147,6 +147,7 @@ Then open http://localhost:8500.
 - Four looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
   **Winter Wonderland — Christmas** is a snowy version of Up North. Everyone is switched to it once, the first time they
   open the site after it goes live, and can then pick another; see [docs/winter-theme.md](docs/winter-theme.md).
+  **New Year's Eve** takes over from it on December 30 and hands back on January 2; see [docs/new-year-theme.md](docs/new-year-theme.md).
   **Up North — Lakeside Fire** (the usual default) adds a lakeside campfire backdrop, a smoked-cedar board, recessed holes
   and a pine-and-lake engraving, preserving all 128 original hole positions. **Classic** is the plain original look.
   **Game Day** is an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
@@ -176,7 +177,8 @@ Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.
 `AGGRAVATION_ABANDON_MINUTES` (how long a game everyone has left is kept, default 15),
 `AGGRAVATION_IDLE_MINUTES` (how long a game nobody plays in is kept, default 60),
 `AGGRAVATION_SAVED_DAYS` (how long a game taken off partway through is kept to restore, default 7),
-`AGGRAVATION_GAMES_DIR` (where games are saved, default `games`).
+`AGGRAVATION_GAMES_DIR` (where games are saved, default `games`),
+`AGGRAVATION_PREVIEW_THEMES` (set to 1 on a test site to show themes that aren't out yet, off by default).
 
 **Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
 saves one JSON file per report in the reports folder, holding the description, who sent it, the seats, what

@@ -1013,6 +1013,29 @@ def test_whats_new_page_opens_from_the_home_page(client):
     assert dates and dates == sorted(dates, reverse=True)  # newest first
 
 
+def test_new_years_theme_is_marked_to_stay_hidden(client):
+    """theme.js shows these from December 30 to January 1; otherwise the theme is on no list and not in What's new."""
+    theme_js = client.get("/static/js/theme.js").text
+    assert "NEW_YEAR_FROM = new Date(2026, 11, 30)" in theme_js  # months count from 0
+    assert "NEW_YEAR_UNTIL = new Date(2027, 0, 2)" in theme_js
+    listed = re.search(r"const THEMES = \[(.*?)\]", theme_js).group(1)
+    assert "newyear" not in listed
+    entry = re.search(r'<article class="([^"]+)">\s*<time datetime="2026-12-30"', client.get("/whats-new").text)
+    assert "new-year-only" in entry.group(1).split()
+    assert ".new-year-only" in client.get("/static/style.css").text
+
+
+def test_only_a_test_site_shows_themes_early(client, monkeypatch):
+    monkeypatch.delenv("AGGRAVATION_PREVIEW_THEMES", raising=False)
+    for path in ("/", "/whats-new"):
+        assert "data-preview" not in client.get(path).text
+    monkeypatch.setenv("AGGRAVATION_PREVIEW_THEMES", "0")
+    assert "data-preview" not in client.get("/").text
+    monkeypatch.setenv("AGGRAVATION_PREVIEW_THEMES", "1")
+    for path in ("/", "/g/XU8R-D4FG", "/whats-new"):
+        assert '<html data-preview-themes lang="en">' in client.get(path).text
+
+
 def test_page_loads_every_script_file(client):
     """The page's scripts share their names, so one missing from index.html breaks the page."""
     from pathlib import Path

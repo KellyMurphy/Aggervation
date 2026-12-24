@@ -269,17 +269,23 @@ class SavedRequest(BaseModel):
     code: str = ""
 
 
+def page(name: str):
+    """A page, marked to show the themes that aren't out yet if this is a test site."""
+    preview = os.environ.get("AGGRAVATION_PREVIEW_THEMES", "").strip() not in ("", "0")
+    return versioned_page(STATIC / name, VERSION, preview_themes=preview)
+
+
 @app.get("/")
 @app.get("/g/{code}")
 @app.get("/learn")
 async def index(code: str | None = None):
-    return versioned_page(STATIC / "index.html", VERSION)
+    return page("index.html")
 
 
 @app.get("/whats-new")
 async def whats_new():
     """What changed in the game, for players."""
-    return versioned_page(STATIC / "changes.html", VERSION)
+    return page("changes.html")
 
 
 @app.get("/api/version")

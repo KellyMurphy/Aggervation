@@ -138,7 +138,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
   `chat`, `awake` (keeps a phone's screen on during a game),
-  `learn` (the How to play lessons). Four themes: Winter Wonderland/`winter`, featured for Christmas; Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
+  `learn` (the How to play lessons). `newyear` (the New Year's fireworks and clock). Five themes: New Year's Eve/`newyear`, shown and featured only from December 30, 2026 to January 1, 2027 (`docs/new-year-theme.md`); Winter Wonderland/`winter`, featured for Christmas; Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
@@ -173,4 +173,4 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 ## Environment variables
 
 `PORT`, `HOST`, `ADMIN_PORT`, `ADMIN_HOST`, `AGGRAVATION_ADMIN_KEY`, `AGGRAVATION_BOT_DELAY`,
-`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`. The README has the defaults.
+`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`, `AGGRAVATION_PREVIEW_THEMES`. The README has the defaults.
