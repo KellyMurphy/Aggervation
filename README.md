@@ -144,10 +144,9 @@ Then open http://localhost:8500.
   The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
 - When a jacked player lays their card, the jack zooms out from the player who played it with
   "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
-- Four looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
-  **Winter Wonderland — Christmas** is a snowy version of Up North. Everyone is switched to it once, the first time they
-  open the site after it goes live, and can then pick another; see [docs/winter-theme.md](docs/winter-theme.md).
-  **New Year's Eve** takes over from it on December 30 every year and hands back on January 2; see [docs/new-year-theme.md](docs/new-year-theme.md).
+- Several looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
+  **Winter Wonderland** is a snowy version of Up North. It and the holiday themes take over by themselves; see
+  [Theme schedule](#theme-schedule).
   **Up North — Lakeside Fire** (the usual default) adds a lakeside campfire backdrop, a smoked-cedar board, recessed holes
   and a pine-and-lake engraving, preserving all 128 original hole positions. **Classic** is the plain original look.
   **Game Day** is an afternoon game on the dining-room table with snacks, a notepad and sunlight through the window.
@@ -178,7 +177,7 @@ Settings (environment variables): `PORT` (default 8500), `HOST` (default `0.0.0.
 `AGGRAVATION_IDLE_MINUTES` (how long a game nobody plays in is kept, default 60),
 `AGGRAVATION_SAVED_DAYS` (how long a game taken off partway through is kept to restore, default 7),
 `AGGRAVATION_GAMES_DIR` (where games are saved, default `games`),
-`AGGRAVATION_PREVIEW_THEMES` (set to 1 on a test site to show themes that aren't out yet, off by default).
+`AGGRAVATION_PREVIEW_THEMES` (set to 1 on a test site to list the seasonal themes all year, off by default).
 
 **Report a problem:** anyone in a game can press **Report a problem** and describe what went wrong. The server
 saves one JSON file per report in the reports folder, holding the description, who sent it, the seats, what
@@ -186,6 +185,20 @@ the reporter's page was showing, and the whole game: every hand, the deck, and t
 (with each player's cards), every card played and every fold since the start. To replay it, open the report
 in the admin portal.
 With Docker Compose, reports land in `./bug_reports` next to `docker-compose.yml`.
+
+### Theme schedule
+
+These themes take over by themselves every year, by each player's own clock:
+
+| Dates | Theme | Can be picked |
+|---|---|---|
+| December 20 to 29 | Winter Wonderland, with Santa | On these dates |
+| December 30 to January 1 | New Year's Eve | On these dates |
+| January 2 to the end of February | Winter Wonderland | All year |
+| The rest of the year | Each player's own pick, or Up North if they never chose one | All year |
+
+Everyone is switched to each one once a year, and can then pick another. How it works, and ideas for more themes, are in
+[docs/seasonal-themes.md](docs/seasonal-themes.md).
 
 ### Admin portal
 

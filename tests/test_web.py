@@ -1013,13 +1013,15 @@ def test_whats_new_page_opens_from_the_home_page(client):
     assert dates and dates == sorted(dates, reverse=True)  # newest first
 
 
-def test_new_years_theme_is_marked_to_stay_hidden(client):
-    """theme.js shows these from December 30 to January 1; otherwise the theme is on no list and not in What's new."""
+def test_seasonal_themes_have_their_dates_and_stay_off_the_list(client):
+    """theme.js puts a seasonal theme on the list only while it's on (plain winter is always there)."""
     theme_js = client.get("/static/js/theme.js").text
-    assert "day.getMonth() === 11 && day.getDate() >= 30" in theme_js  # months count from 0
-    assert "day.getMonth() === 0 && day.getDate() === 1" in theme_js
-    listed = re.search(r"const THEMES = \[(.*?)\]", theme_js).group(1)
-    assert "newyear" not in listed
+    seasons = re.findall(r'theme: "(\w+)", from: \[(\d+), (\d+)\], to: \[(\d+), (\d+)\]', theme_js)
+    assert seasons == [("winter", "12", "20", "12", "29"), ("newyear", "12", "30", "1", "1"), ("snow", "1", "2", "2", "29")]
+    listed = re.findall(r'"(\w+)"', re.search(r"const THEMES = \[(.*?)\]", theme_js).group(1))
+    assert listed == ["snow", "lakeside", "default", "gameday"]
+    options = re.findall(r'<option value="(\w+)">', client.get("/").text)
+    assert {name for name, *_ in seasons} | set(listed) <= set(options)
     entry = re.search(r'<article class="([^"]+)">\s*<time datetime="2026-12-30"', client.get("/whats-new").text)
     assert "new-year-only" in entry.group(1).split()
     assert ".new-year-only" in client.get("/static/style.css").text
