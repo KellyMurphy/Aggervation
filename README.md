@@ -157,6 +157,8 @@ Then open http://localhost:8500.
   The 😀 button adds emoji. It shows a count of new messages while it's closed. Anyone who joins (or comes back) sees the recent
   messages, and the chat is kept if the server restarts. Voice chat isn't built yet; see
   [docs/voice-chat.md](docs/voice-chat.md).
+- A **New** badge marks **What's new** when there's an update you haven't seen, and **How to play** until you've opened the lessons
+  (each browser remembers).
 - **Show Rules**, in the waiting room and beside the board, opens the house rules over the page at any time.
 - A game everyone has left is paused, and after 15 minutes it's taken off the server.
 - A game nobody has played in for an hour is taken off too, even if pages are still open on it. Playing a card,
@@ -246,6 +248,24 @@ set `AGGRAVATION_PORT=8080` to use another port).
 
 To host it, build the included `Dockerfile` on any service that runs containers. Run a single instance:
 each game is played on one server.
+
+### Updating the live site
+
+```
+tools/deploy.sh
+```
+
+This rebuilds and restarts the Docker container, waits until the new version answers, then clears Cloudflare's cache for the
+game's address, so nobody is sent old files. Other sites on the same domain keep their cache. To clear the cache without
+updating the site, run `tools/deploy.sh --purge-only`.
+
+It needs three settings in `.env` (kept out of git), and changes nothing if one is missing:
+
+| Setting | What it is |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | An API token with one permission, **Zone > Cache Purge > Purge**, for your domain only. Make it in Cloudflare under **My Profile > API Tokens > Create Token > Create Custom Token** |
+| `CLOUDFLARE_ZONE_ID` | The domain's zone ID, on its Overview page in Cloudflare |
+| `CLOUDFLARE_HOSTNAME` | The game's address, such as `game.example.com` |
 
 **Restarting keeps games.** Games are saved to the games folder (`AGGRAVATION_GAMES_DIR`, `./games` with Docker
 Compose) a couple of seconds after each change, and again when the server stops. When it starts, it brings them
@@ -356,6 +376,7 @@ uv run python tools/bot_match.py -n 200 --six   # six players, two teams of 3
 | `src/aggervation/cards.py` | Cards and the deck |
 | `src/aggervation/layout_data.py` | Hole positions, generated from the board art (don't edit) |
 | `src/aggervation/layout_data_6.py` | The same for the 6-player board (don't edit) |
+| `tools/deploy.sh` | Updates the live site: rebuilds the Docker container, then clears Cloudflare's cache |
 | `tools/extract_layout.py` | Reads the board SVGs and writes `layout_data.py` and `layout_data_6.py` |
 | `basics/` | Board artwork (Illustrator + SVG) and the rules |
 | `tests/` | Tests for the layout, rules, game flow, clicking, the bot and the app |

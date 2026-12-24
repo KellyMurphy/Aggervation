@@ -220,6 +220,7 @@ async function showNews() {
     const changes = page.querySelectorAll(".change");
     if (!changes.length) throw new Error("nothing there");
     body.replaceChildren(...changes);
+    markNewsSeen(body);
   } catch { body.textContent = "Couldn't load what's new. Try again in a moment."; }
 }
 for (const b of document.querySelectorAll(".show-news")) b.onclick = showNews;

@@ -363,7 +363,8 @@ def test_last_one_quitting_still_lets_the_game_be_removed():
     room.join("ann", "Ann")
     room.leave("host")
     room.quit("ann")
-    assert room.abandoned(now=room.nobody_since + settings.ABANDON_AFTER)
+    # A second over, here and below: adding and taking away a clock time can round to just under the exact limit.
+    assert room.abandoned(now=room.nobody_since + settings.ABANDON_AFTER + 1)
 
 
 def test_only_the_host_closes_a_game_and_not_mid_game():
@@ -421,7 +422,7 @@ def test_game_everyone_left_is_removed_after_15_minutes():
     gone = room.nobody_since
     assert settings.ABANDON_AFTER == 15 * 60
     assert mgr.cleanup(now=gone + settings.ABANDON_AFTER - 1) == []  # still waiting for them
-    assert mgr.cleanup(now=gone + settings.ABANDON_AFTER) == [room.code]
+    assert mgr.cleanup(now=gone + settings.ABANDON_AFTER + 1) == [room.code]
     assert room.code not in mgr.rooms and mgr.get(room.code) is None
     assert "everyone had left" in mgr.why_ended(room.code)
 
@@ -438,7 +439,7 @@ def test_anyone_coming_back_keeps_the_game():
     room.leave("host")  # the 15 minutes start again from now
     again = room.nobody_since
     assert not room.abandoned(now=again + settings.ABANDON_AFTER - 1)
-    assert room.abandoned(now=again + settings.ABANDON_AFTER)
+    assert room.abandoned(now=again + settings.ABANDON_AFTER + 1)
 
 
 def test_one_person_still_here_keeps_the_game():
@@ -493,7 +494,7 @@ def test_game_whose_page_never_opened_is_removed():
     mgr = RoomManager()
     room = mgr.create("host", "Kelly")  # made, but the page never connected
     assert not room.anyone_here()
-    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER) == [room.code]
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER + 1) == [room.code]
 
 
 def test_computers_wait_while_nobody_is_here():
@@ -507,7 +508,7 @@ def test_computers_wait_while_nobody_is_here():
 def test_returning_player_told_the_game_ended(client):
     code = client.post("/api/rooms", json={"token": "host", "name": "Kelly"}).json()["code"]
     room = manager.rooms[code]
-    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
+    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER + 1)
     assert "everyone had left" in client.get(f"/api/rooms/{code}").json()["detail"]
     with client.websocket_connect(f"/ws/{code}?token=host") as ws:
         msg = ws.receive_json()
@@ -528,7 +529,7 @@ def timed_out(mgr=None, humans=("host", "a"), wall=1000.0):
         room.play_computer_turn()
     for t in humans:
         room.leave(t)
-    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER, wall=wall) == [room.code]
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER + 1, wall=wall) == [room.code]
     return mgr, room
 
 
@@ -553,7 +554,7 @@ def test_a_game_nobody_played_a_card_in_is_not_kept():
     room.join("host", "Kelly")
     room.start("host")
     room.leave("host")
-    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER) == [room.code]
+    assert mgr.cleanup(now=room.nobody_since + settings.ABANDON_AFTER + 1) == [room.code]
     assert not mgr.saved and mgr.take_finished() == []
     assert "ended" in mgr.why_ended(room.code)
 
@@ -613,7 +614,7 @@ def test_saved_game_is_kept_for_a_week():
 def test_waiting_room_and_computer_only_games_are_not_saved():
     mgr = RoomManager()
     lobby = mgr.create("host", "Kelly")
-    mgr.cleanup(now=lobby.nobody_since + settings.ABANDON_AFTER)
+    mgr.cleanup(now=lobby.nobody_since + settings.ABANDON_AFTER + 1)
     assert not mgr.saved and "ended" in mgr.why_ended(lobby.code)
 
     bots = mgr.create("host", "Kelly")
@@ -623,7 +624,7 @@ def test_waiting_room_and_computer_only_games_are_not_saved():
     bots.start("host")
     bots.play_computer_turn()
     bots.leave("host")
-    mgr.cleanup(now=bots.nobody_since + settings.ABANDON_AFTER)
+    mgr.cleanup(now=bots.nobody_since + settings.ABANDON_AFTER + 1)
     assert not mgr.saved and [r["outcome"] for r in mgr.take_finished()] == ["abandoned"]
 
 
@@ -676,7 +677,7 @@ def test_restoring_a_saved_game_over_the_wire(client):
         assert ws.receive_json()["phase"] == "playing"
     room = manager.rooms[code]
     room.play_computer_turn()
-    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
+    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER + 1)
     with client.websocket_connect(f"/ws/{code}?token=host") as ws:
         msg = ws.receive_json()
     assert msg["fatal"] and msg["saved"] and "was saved" in msg["message"]
@@ -698,7 +699,7 @@ def test_declining_a_saved_game_over_the_wire(client):
     room.start("host")
     room.play_computer_turn()
     room.leave("host")
-    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER)
+    manager.cleanup(now=room.nobody_since + settings.ABANDON_AFTER + 1)
     assert client.post("/api/saved/decline", json={"token": "host", "code": code}).json() == {"ok": True}
     assert client.post("/api/saved", json={"token": "host"}).json() == {"games": []}
     assert "ended" not in client.get(f"/api/rooms/{code}").json()["detail"]  # it says it was saved
@@ -1012,6 +1013,10 @@ def test_whats_new_page_opens_from_the_home_page(client):
     assert f'href="/static/style.css?v={server.VERSION}"' in page.text
     dates = re.findall(r'<time datetime="([0-9-]+)"', page.text)
     assert dates and dates == sorted(dates, reverse=True)  # newest first
+    # The "New" badge tells entries apart by date and heading (badges.js), so each needs both, and no two the same.
+    entries = re.findall(r'<article class="change[^"]*">\s*<time datetime="([0-9-]+)">[^<]*</time>\s*<h2>([^<]+)</h2>', page.text)
+    assert len(entries) == len(dates) == len(set(entries))
+    assert "/static/js/badges.js" in page.text
 
 
 def test_seasonal_themes_have_their_dates_and_stay_off_the_list(client):

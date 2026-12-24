@@ -24,7 +24,7 @@ AGGRAVATION_TEST_GAMES=20 uv run --with pytest pytest tests/test_state_checks.py
 uv run ruff check .                         # lint (add --fix for the safe fixes)
 uv run aggervation-web                      # website; admin key is printed in the log
 uv run python tools/extract_layout.py       # regenerate layout_data*.py after editing a board SVG
-docker compose up --build -d                # how the site is actually hosted
+tools/deploy.sh                             # update the live site: docker compose up --build -d, then clear Cloudflare's cache
 ```
 
 Python 3.12 is managed by uv (`uv.lock` is committed). Lint with `uv run ruff check .` (ruff's default rules,
@@ -67,8 +67,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   `Game.last_paths`), so the admin viewer can animate any game, old ones included. It reads `Move.describe()`'s
   text, so keep the two in step (`tests/test_replay.py` checks).
 - `bot.py`: greedy one-ply search. It tries every legal move, scores it with `evaluate()`, and picks
-  randomly among ties. It packs its home "high and tight" (`HOME_DEPTH`, for any card), which is basic
-  play. Beyond that, it stays the default computer player, a good match for new players: don't
+  randomly among ties. It packs its home "high and tight" (`HOME_DEPTH`, for any card) and prefers to leave
+  a peg where a 6 would take it back to its home entry (`SIX_BONUS`), which are basic play. Beyond that, it stays the default computer player, a good match for new players: don't
   make it smarter. Like a person, it sometimes misses that it's been jacked (1 time in 5, `MISS_JACK`)
   and lays the card it meant to play.
 - `hard_bot.py`: Hard Mode, chosen by the host (`Room.hard`). It scores every play with a richer score, then plays the best few
@@ -128,6 +128,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   reloads when an update's `version` differs, or, when it's not in a game, when `/api/version` does (checked
   when the tab is looked at again). The admin page checks its own `/api/version` every 30s and reloads, keeping
   its view and filters, but it waits while a bug-report review has unsaved edits.
+  `tools/deploy.sh` also clears Cloudflare's cache for the game's hostname after each update; always update the live site with it,
+  not with `docker compose` alone.
   **Keep this in place.** Stale scripts have made fixes look broken before.
 - `web/static/js/*.js`: the page, as plain scripts (no build step, no modules) that `index.html` loads in
   order with `defer`. They share their top-level names: a file may use anything from the files before it at
@@ -138,7 +140,8 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
   `chat`, `awake` (keeps a phone's screen on during a game),
-  `learn` (the How to play lessons). `newyear` (the New Year's fireworks and clock). Themes: Up North/`lakeside`, the default; Winter Wonderland/`snow`; Classic/`default`; Game Day/`gameday`; and only in their seasons, Winter Wonderland with Santa/`winter`, New Year's Eve/`newyear` and eleven holidays (Valentine's Day to Thanksgiving). All but Classic and Game Day share Up North's layout (`.up-north`); the holidays share the `.holiday` rules and set only colours, words and a picture. `SEASONS` in `theme.js` has the dates each takes over, every year (`docs/seasonal-themes.md`, which also says how to add one; the README has the schedule as a table, so keep it in step). All game
+  `learn` (the How to play lessons), `badges` (the "New" badges on What's new, until its newest entries are seen, and on How to play, until it's opened;
+  the What's new page loads it too). `newyear` (the New Year's fireworks and clock). Themes: Up North/`lakeside`, the default; Winter Wonderland/`snow`; Classic/`default`; Game Day/`gameday`; and only in their seasons, Winter Wonderland with Santa/`winter`, New Year's Eve/`newyear` and eleven holidays (Valentine's Day to Thanksgiving). All but Classic and Game Day share Up North's layout (`.up-north`); the holidays share the `.holiday` rules and set only colours, words and a picture. `SEASONS` in `theme.js` has the dates each takes over, every year (`docs/seasonal-themes.md`, which also says how to add one; the README has the schedule as a table, so keep it in step). All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions
@@ -173,4 +176,5 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
 ## Environment variables
 
 `PORT`, `HOST`, `ADMIN_PORT`, `ADMIN_HOST`, `AGGRAVATION_ADMIN_KEY`, `AGGRAVATION_BOT_DELAY`,
-`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`, `AGGRAVATION_PREVIEW_THEMES`. The README has the defaults.
+`AGGRAVATION_HAND_PAUSE`, `AGGRAVATION_REPORTS_DIR`, `AGGRAVATION_ABANDON_MINUTES`, `AGGRAVATION_IDLE_MINUTES`, `AGGRAVATION_SAVED_DAYS`, `AGGRAVATION_GAMES_DIR`, `AGGRAVATION_PREVIEW_THEMES`. `tools/deploy.sh` alone reads
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_HOSTNAME`. The README has the defaults.

@@ -28,6 +28,11 @@ button {
 }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--board); font-weight: 700; }
+/* Something they haven't seen yet (js/badges.js). */
+button.has-new::after {
+  content: "New"; display: inline-block; margin-left: 0.6em; padding: 0.1em 0.6em; border-radius: 1em;
+  background: #c62828; color: #fff; font-size: 0.8em; font-weight: 700; line-height: 1.4;
+}
 input, select {
   font: inherit; padding: 0.5em 0.7em; border-radius: 8px; border: 1px solid #0006;
   background: #fff; color: var(--ink);
@@ -265,7 +270,9 @@ h2 { margin: 0; }
 .congrats {
   position: absolute; left: 50%; top: 38%;
   transform: translate(-50%, -50%);
-  text-align: center; white-space: nowrap;
+  /* One line each where there's room; long names wrap rather than run off a phone. */
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 1.5rem);
+  text-align: center; overflow-wrap: anywhere;
   padding: 0.6em 1.2em; border-radius: 16px;
   background: #1d1b19e0; border: 3px solid var(--win);
   box-shadow: 0 0 0 3px var(--win2), 0 12px 40px #000a;
@@ -275,9 +282,10 @@ h2 { margin: 0; }
 }
 .congrats-big {
   font-family: "Special Elite", "Segoe UI", system-ui, sans-serif;
-  font-size: clamp(2rem, 6vw, 4.5rem); line-height: 1.1;
+  font-size: clamp(1.4rem, 7vw, 4.5rem); line-height: 1.1;
   color: #fff; text-shadow: 0 0 12px var(--win), 0 3px 0 var(--win2);
 }
+.congrats-team { font-size: clamp(1.2rem, 4.5vw, 2.8rem); font-weight: 700; line-height: 1.2; color: #fff; margin-top: 0.2em; }
 .congrats-small { font-size: clamp(1rem, 2.4vw, 1.5rem); color: #eee; margin-top: 0.2em; }
 @keyframes congrats-in {
   from { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }

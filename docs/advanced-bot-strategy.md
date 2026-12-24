@@ -13,7 +13,8 @@ because each one pays off turns later.
 Decided 2026-12-01: the advanced bot is an option, not a replacement.
 
 - **The current bot stays the default.** It's a good match for new and casual players, so don't make
-  it smarter or change how it plays.
+  it smarter or change how it plays. (Two bits of basic play have been added since: packing home, and
+  keeping a peg in range of the 6 shortcut.)
 - **The advanced bot is "Hard Mode",** a setting you choose for the computer players.
 - Build the advanced bot as its own player alongside `bot.py`, so the two can be compared and played
   against each other.
@@ -132,6 +133,12 @@ this shortcut.
 - A peg on start plus a 6 in hand is a strong combination.
 - That's another reason not to hurry a peg off its start spot, on top of its blocking value
   (strategy 2).
+
+**In the default computer too** (2026-12-24, from bug report `20261224-182442-MFP2-WCGU-034219`): Blue,
+playing for Red, used a 9 to take Red's peg off its start when another peg could have used the card, and
+Red held a 6. To the bot the two moves were a tie. It now gives 5 points (`SIX_BONUS`) to a team peg on its
+start or up to 5 spots behind it, as basic play, like packing home. With the bonus it won 57.1% ± 3.1 of
+1,000 games (4 players, partners on) against the bot without it. Not measured with 6 players.
 
 ## Swap start spots with your partner, but not too soon
 

@@ -4,7 +4,8 @@ It tries every legal play, scores the board that would result, and picks the
 best. The score rewards getting your team's pegs (yours and your partner's)
 round and safely home, and setting opponents back. It also rewards each hole a peg sits further
 up its home, whatever the card: no peg may jump another in home, so pegs packed to the far end
-("high and tight") leave room for the ones still to come.
+("high and tight") leave room for the ones still to come. A peg that a 6 would take back to its
+home entry is worth keeping there, if another peg can use the card.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import random
 from .cards import RANKS, Card
 from .game import Game
 from .models import Player, Zone
-from .rules import Move, apply_move, copy_pegs
+from .rules import BACKWARD_STEPS, Move, apply_move, copy_pegs
 
 OPPONENT_WEIGHT = 0.7  # how much setting an opponent back is worth vs. moving yourself
 HOME_BONUS = 20  # extra value for a peg being safe in home
@@ -26,6 +27,11 @@ JOKER_COST = 0.5  # use a joker only if it does better than every other card
 # holes (12 points): less than getting a peg home (HOME_BONUS) or sending back an opponent who is
 # well along, but more than sending back one that has only just come out.
 HOME_DEPTH = 4
+# For a team peg on its start, or up to 5 holes behind it: a 6 takes it back to its home entry or just
+# before, saving the whole lap. Enough to move another peg instead, even with a card a few steps smaller,
+# but not to pass up getting a peg home.
+SIX_BONUS = 5
+SIX_SPOTS = range(1 - BACKWARD_STEPS, 1)  # in steps from the start: past it, a 6 doesn't reach the entry
 
 # When skipped by a jack, lay the least useful card. Laying a jack passes the
 # skip on to the next player, so it's the best card to lay. A joker is kept
@@ -79,6 +85,12 @@ def home_depth(players: list[Player], team: set[str]) -> int:
     return sum(p.pos.index for pl in players if pl.color in team for p in pl.pegs if p.pos.zone is Zone.HOME)
 
 
+def six_shortcuts(players: list[Player], team: set[str]) -> int:
+    """How many of the team's pegs a 6 would take back to their home entry, or just before it."""
+    return sum(p.pos.zone is Zone.TRACK and p.travelled in SIX_SPOTS
+               for pl in players if pl.color in team for p in pl.pegs)
+
+
 def choose_play(game: Game, rng: random.Random | None = None, card: Card | None = None) -> Play:
     """The card, move, and (for a joker) the rank to play it as, for the current player.
 
@@ -115,7 +127,7 @@ def _best_play(game: Game, rng: random.Random, card: Card | None, even_if_skippe
             trial = copy_pegs(game.players)
             apply_move(trial, player.color, move)
             score = evaluate(trial, team) - (JOKER_COST if option.is_joker else 0)
-            score += HOME_DEPTH * home_depth(trial, team)
+            score += HOME_DEPTH * home_depth(trial, team) + SIX_BONUS * six_shortcuts(trial, team)
             if score > best_score + 1e-9:
                 best, best_score = [(option, move, as_rank)], score
             elif abs(score - best_score) <= 1e-9:

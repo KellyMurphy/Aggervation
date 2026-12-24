@@ -15,8 +15,10 @@ function celebrate(winners) {
   box.setAttribute("aria-live", "polite");
   const msg = document.createElement("div");
   msg.className = "congrats";
-  msg.innerHTML = '<div class="congrats-big"></div><div class="congrats-small"></div>';
-  msg.querySelector(".congrats-big").textContent = mine ? "Congratulations!" : `Congratulations, ${team}!`;
+  msg.innerHTML = '<div class="congrats-big">Congratulations!</div><div class="congrats-team"></div><div class="congrats-small"></div>';
+  // The team gets its own line, so the message fits across a phone.
+  if (mine) msg.querySelector(".congrats-team").remove();
+  else msg.querySelector(".congrats-team").textContent = team;
   msg.querySelector(".congrats-small").textContent = mine
     ? (winners.length > 1 ? "Your team wins!" : "You win!")
     : `${names.join(" & ")} ${winners.length > 1 ? "win" : "wins"} the game`;
