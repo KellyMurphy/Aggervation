@@ -10,7 +10,7 @@
 </head>
 <body>
   <div id="lake-scene" aria-hidden="true"></div>
-  <header id="lake-header"><div><strong>Aggravation</strong><small class="lakeside-caption">UP NORTH · LAKESIDE FIRE</small><small class="winter-caption">UP NORTH · WINTER WONDERLAND</small></div></header>
+  <header id="lake-header"><div><strong>Aggravation</strong><small class="lakeside-caption">UP NORTH · LAKESIDE FIRE</small><small class="winter-caption">UP NORTH · WINTER WONDERLAND</small><small class="newyear-caption">UP NORTH · NEW YEAR'S EVE</small></div></header>
   <!-- The dining table around the game: drinks and snacks, seen from above. Purely decoration. -->
   <div id="decor" aria-hidden="true">
     <svg class="decor-item lemonade" viewBox="0 0 220 220">
@@ -113,6 +113,7 @@
       </label>
       <label class="theme-row">Theme
         <select id="theme">
+          <option value="newyear">New Year's Eve</option>
           <option value="winter">Winter Wonderland — Christmas</option>
           <option value="lakeside">Up North — Lakeside Fire</option>
           <option value="default">Classic</option>
@@ -154,7 +155,7 @@
         <div id="seat-left" class="seat-area vert"></div>
         <div id="seat-top-left" class="seat-area vert hidden"></div>
         <div id="seat-bottom-left" class="seat-area vert hidden"></div>
-        <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg><div id="santa-snow" aria-hidden="true"></div></div>
+        <div id="board-wrap"><svg id="board" role="img" aria-label="Game board"></svg><div id="santa-snow" aria-hidden="true"></div><div id="new-year-clock" aria-hidden="true"></div></div>
         <div id="seat-right" class="seat-area vert"></div>
         <div id="seat-top-right" class="seat-area vert hidden"></div>
         <div id="seat-bottom-right" class="seat-area vert hidden"></div>
@@ -308,6 +309,7 @@
   <script defer src="/static/js/connection.js"></script>
   <script defer src="/static/js/screens.js"></script>
   <script defer src="/static/js/table.js"></script>
+  <script defer src="/static/js/newyear.js"></script>
   <script defer src="/static/js/board.js"></script>
   <script defer src="/static/js/moves.js"></script>
   <script defer src="/static/js/effects.js"></script>

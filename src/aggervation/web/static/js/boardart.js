@@ -53,7 +53,7 @@ function woodImage(w, h, lakeside) {
 
 // Decoration only: preserve every original hole and keep the engraving upright for each seat.
 // Returns the engraving, so the page can turn it upright.
-function decorateLakesideBoard(root, layout, boardTitle, santa) {
+function decorateLakesideBoard(root, layout, boardTitle, centre) {
   const defs = svg("defs", {}, root);
   defs.innerHTML = `
     <radialGradient id="recess" cx="60%" cy="85%">
@@ -85,13 +85,15 @@ function decorateLakesideBoard(root, layout, boardTitle, santa) {
   title.textContent = "Aggravation";
   // The drawing below was laid out for the 4-player board's centre (625, 625); move it to this one's.
   const shift = w / 2 - 625;
-  title.setAttribute("y", String(480 + shift));
+  // Higher above the clock, which sits in the exact centre.
+  title.setAttribute("y", String((centre === "clock" ? 440 : 480) + shift));
   Object.assign(title.style, { fontFamily: "Georgia,serif", fontSize: "66px",
     fill: "#301f16", stroke: "#d6a571", strokeOpacity: ".5" });
   const moved = svg("g", { transform: `translate(${shift} ${shift})` }, engraving);
-  if (santa) drawSanta(moved);
+  if (centre === "santa") drawSanta(moved);
+  else if (centre === "clock") drawClockCase(moved);
   else drawPines(moved);
-  svg("text", { x: 625, y: santa ? 890 : 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
+  if (centre !== "clock") svg("text", { x: 625, y: centre === "santa" ? 890 : 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
     "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
     "letter-spacing": 5 }, moved).textContent = "UP NORTH";
   return engraving;
@@ -166,10 +168,27 @@ function drawSanta(parent) {
     <circle r="165" fill="none" stroke="#bd8958" stroke-width="2"/>`;
 }
 
+// The exact middle of the New Year's board: the case of a digital clock. The page lights it up, and takes it
+// away on January 1 (newyear.js).
+function drawClockCase(parent) {
+  const art = svg("g", { id: "clock-case", transform: "translate(625 625)" }, parent);
+  art.innerHTML = `
+    <defs>
+      <linearGradient id="clock-night" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#1b2550"/><stop offset="1" stop-color="#080c20"/>
+      </linearGradient>
+      <linearGradient id="clock-gold" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#fff0bd"/><stop offset=".5" stop-color="#d9a441"/><stop offset="1" stop-color="#8d5f1c"/>
+      </linearGradient>
+    </defs>
+    <rect x="-262" y="-112" width="524" height="224" rx="30" fill="#30231b"/>
+    <rect x="-254" y="-104" width="508" height="208" rx="24" fill="url(#clock-night)" stroke="url(#clock-gold)" stroke-width="8"/>`;
+}
+
 // Draw an empty board into ``root``: ``layout`` from the server, ``lakeside`` for the Up North look, and
-// ``santa`` to put Santa in the middle of it instead of the pines (Winter Wonderland).
+// ``centre`` for what's in the middle of it: "pines", "santa" (Winter Wonderland) or "clock" (New Year's).
 // Returns the writing in the middle, which the page turns back upright if it turns the board.
-function drawBoardArt(root, layout, lakeside, santa = false) {
+function drawBoardArt(root, layout, lakeside, centre = "pines") {
   const [w, h] = layout.viewbox;
   svg("image", { href: woodImage(w, h, lakeside), x: 0, y: 0, width: w, height: h }, root);
   // The game's name across the middle of the board (the open space inside the track).
@@ -189,5 +208,5 @@ function drawBoardArt(root, layout, lakeside, santa = false) {
     for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "#100d0b", stroke: HEX[c], "stroke-width": 2 }, root);
     for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "#100d0b", stroke: HEX[c], "stroke-width": 3 }, root);
   }
-  return lakeside ? decorateLakesideBoard(root, layout, boardTitle, santa) : boardTitle;
+  return lakeside ? decorateLakesideBoard(root, layout, boardTitle, centre) : boardTitle;
 }
