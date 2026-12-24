@@ -7,6 +7,7 @@ Some themes take over by themselves every year, by each player's own clock.
 | December 20 to 29 | Winter Wonderland with Santa (`winter`) | Only on these dates | [winter-theme.md](winter-theme.md) |
 | December 30 to January 1 | New Year's Eve (`newyear`) | Only on these dates | [new-year-theme.md](new-year-theme.md) |
 | January 2 to the end of February, except Valentine's week | Plain Winter Wonderland (`snow`) | All year | [winter-theme.md](winter-theme.md) |
+| Super Bowl Sunday (date varies by year; not scheduled) | Super Bowl football party | Artwork only; not in game | [Background](seasonal-backgrounds/super-bowl-party.png) |
 | February 8 to 14 | Valentine's Day (`valentine`) | Only on these dates | [Background](seasonal-backgrounds/valentine.png) |
 | March 11 to 17 | St. Patrick's Day (`stpatrick`) | Only on these dates | [Background](seasonal-backgrounds/st-patricks-day.png) |
 | The Monday before Easter to Easter Sunday | Easter (`easter`) | Only on these dates | [Background](seasonal-backgrounds/easter.png) |

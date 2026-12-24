@@ -1,6 +1,6 @@
 # Seasonal background artwork
 
-Created with the built-in imagegen tool. The game uses WebP copies of these, in `src/aggervation/web/static/images/holidays/` (quality 86); after changing a picture here, make its copy again. How the themes work is in [seasonal-themes.md](../seasonal-themes.md). Each PNG is 1536 × 1024, using `src/aggervation/web/static/images/lakeside-fire.png` as the reference image.
+Created with the built-in imagegen tool. The game uses WebP copies of the implemented holiday backgrounds, in `src/aggervation/web/static/images/holidays/` (quality 86); after changing a picture here, make its copy again. How the themes work is in [seasonal-themes.md](../seasonal-themes.md). Each PNG is 1536 × 1024, using `src/aggervation/web/static/images/lakeside-fire.png` as the reference image.
 
 ## Final prompts
 
@@ -69,6 +69,16 @@ File: [fall-harvest.png](fall-harvest.png)
 File: [thanksgiving.png](thanksgiving.png)
 
 > Use case: stylized-concept. Create a photorealistic Thanksgiving seasonal game background, landscape 1536x1024. Reference image: preserve scenic composition, pine trees framing left and top, peaceful lake and distant forest, two Adirondack chairs and small campfire on right, large rustic wooden tabletop across foreground. Seasonal treatment: Late November glowing sunset, mostly bare deciduous trees mixed with pines, muted copper leaves, cozy plaid throws over chairs, small cornucopia with squash pears and corn plus a candle at far right table edge. Warm welcoming atmosphere. Keep central lake and middle tabletop uncluttered for future game interface. Natural photographic textures, cozy restrained holiday styling. No people, text, logos, watermark, game pieces or UI.
+
+## Super Bowl football party — artwork only
+
+File: [super-bowl-party.png](super-bowl-party.png)
+
+Created with the built-in imagegen tool, using the same lakeside reference. This 1536 × 1024 background is for review only; it has no game integration, WebP copy, board picture or schedule.
+
+Final prompt:
+
+> Use case: stylized-concept. Create a photorealistic Super Bowl football watch-party seasonal game background, landscape 1536x1024. Reference image: preserve the existing lakeside composition, pine trees framing left and top, peaceful lake and distant forest, two Adirondack chairs on right, small campfire at far right and large rustic wooden tabletop across foreground. Winter evening with light snow on shoreline and pine branches, cozy blankets on chairs, warm string lights overhead. At the far right edge of the foreground table place a clearly recognizable brown American football with white laces beside a modest bowl of chips and dip. Beside the chairs, a small outdoor television angled toward the seating displays a generic green American football field with yard lines, no readable text or team logos. Festive welcoming game-day party atmosphere, photographic natural textures and amber firelight against cool twilight. Keep the central lake and middle tabletop open and uncluttered for future game interface. No people, lettering, branding, watermark, board-game pieces or interface overlays.
 
 ## Board pictures
 
