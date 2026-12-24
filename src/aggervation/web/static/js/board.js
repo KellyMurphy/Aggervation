@@ -34,7 +34,8 @@ function buildBoard() {
   board.innerHTML = "";
   // Everything goes in one group so the whole board can be turned (your colour at the bottom).
   root = svg("g", {}, board);
-  boardTitle = drawBoardArt(root, layout, ["lakeside", "winter"].includes(document.documentElement.dataset.theme));
+  const theme = document.documentElement.dataset.theme;
+  boardTitle = drawBoardArt(root, layout, ["lakeside", "winter"].includes(theme), theme === "winter");
   gPegs = svg("g", {}, root);
   gAnim = svg("g", { "pointer-events": "none" }, root);
   gMarkers = svg("g", {}, root);

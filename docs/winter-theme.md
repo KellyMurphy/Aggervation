@@ -10,7 +10,7 @@ Choose **Up North — Lakeside Fire** in either theme picker. The choice persist
 
 After Christmas, set `FEATURED_THEME` to `""`. Players who never picked a theme go back to Lakeside Fire (`DEFAULT_THEME`), and those who had picked one before Christmas get it back. Anything picked during the season is kept.
 
-Winter shares the original Lakeside layout rules via CSS `:is()` selectors, with a separate seasonal override block at the end of `style.css`. It uses the existing cedar board and preserves player colors and gameplay. Snow decoration is behind the interface, cannot intercept clicks, and stops animating for reduced-motion preferences.
+Winter shares the original Lakeside layout rules via CSS `:is()` selectors, with a separate seasonal override block at the end of `style.css`. It uses the existing cedar board, with Santa in the middle instead of the pines (`drawSanta()` in `js/boardart.js`), and preserves player colors and gameplay. Snow decoration is behind the interface, cannot intercept clicks, and stops animating for reduced-motion preferences.
 
 ## Seasonal image
 

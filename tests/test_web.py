@@ -968,6 +968,18 @@ def test_pages_tell_browsers_to_check_for_updates(client):
         assert client.get(path).headers["cache-control"] == "no-cache", path
 
 
+def test_only_the_current_version_of_a_file_is_kept(client):
+    """Cloudflare may keep a file under its versioned address, but never under another version's."""
+    from aggervation.web import server
+
+    def caching(query):
+        return client.get(f"/static/js/boardart.js{query}").headers["cache-control"]
+
+    assert "immutable" in caching(f"?v={server.VERSION}")
+    for query in ("", "?v=", "?v=000000000000", f"?v={server.VERSION}&v=0"):
+        assert caching(query) == "no-cache", query
+
+
 def test_updates_carry_the_version(client):
     from aggervation.web import server
 

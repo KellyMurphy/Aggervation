@@ -53,7 +53,7 @@ function woodImage(w, h, lakeside) {
 
 // Decoration only: preserve every original hole and keep the engraving upright for each seat.
 // Returns the engraving, so the page can turn it upright.
-function decorateLakesideBoard(root, layout, boardTitle) {
+function decorateLakesideBoard(root, layout, boardTitle, santa) {
   const defs = svg("defs", {}, root);
   defs.innerHTML = `
     <radialGradient id="recess" cx="60%" cy="85%">
@@ -89,8 +89,18 @@ function decorateLakesideBoard(root, layout, boardTitle) {
   Object.assign(title.style, { fontFamily: "Georgia,serif", fontSize: "66px",
     fill: "#301f16", stroke: "#d6a571", strokeOpacity: ".5" });
   const moved = svg("g", { transform: `translate(${shift} ${shift})` }, engraving);
+  if (santa) drawSanta(moved);
+  else drawPines(moved);
+  svg("text", { x: 625, y: santa ? 890 : 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
+    "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
+    "letter-spacing": 5 }, moved).textContent = "UP NORTH";
+  return engraving;
+}
+
+// The middle of the Up North board: pines beside a lake.
+function drawPines(parent) {
   const art = svg("g", { stroke: "#30231b", "stroke-width": 4, fill: "none", opacity: ".78",
-    "stroke-linecap": "round", "stroke-linejoin": "round" }, moved);
+    "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
   // Decoration stays inside the open center; it adds no playable positions.
   svg("path", { d: "M445 665 Q510 650 568 664 T705 665 T803 657 M470 687 Q535 676 590 687 T768 685 M510 710 Q570 699 622 710 T730 709 M560 730 Q625 721 681 730" }, art);
   for (const [x, y, scale] of [[471, 625, 1], [515, 642, .72], [749, 630, .9], [786, 644, .6]]) {
@@ -101,15 +111,69 @@ function decorateLakesideBoard(root, layout, boardTitle) {
   }
   svg("path", { d: "M553 630 Q623 613 699 632 M573 644 Q624 636 678 646" }, art);
   svg("path", { d: "M604 569 Q621 554 638 569 M638 569 Q655 554 670 569", "stroke-width": 3 }, art);
-  svg("text", { x: 625, y: 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
-    "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
-    "letter-spacing": 5 }, moved).textContent = "UP NORTH";
-  return engraving;
 }
 
-// Draw an empty board into ``root``: ``layout`` from the server, ``lakeside`` for the Up North look.
+// The middle of the Winter Wonderland board: Santa in a round, snowy window.
+function drawSanta(parent) {
+  const art = svg("g", { transform: "translate(625 692)", "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
+  art.innerHTML = `
+    <defs>
+      <clipPath id="santa-window"><circle r="160"/></clipPath>
+      <radialGradient id="santa-sky" cy="40%" r="65%">
+        <stop stop-color="#47748a"/><stop offset="1" stop-color="#142f40"/>
+      </radialGradient>
+      <linearGradient id="santa-red" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#d13a35"/><stop offset="1" stop-color="#8f1c20"/>
+      </linearGradient>
+      <linearGradient id="santa-beard" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#fffdf6"/><stop offset="1" stop-color="#d9dfe0"/>
+      </linearGradient>
+    </defs>
+    <circle r="160" fill="url(#santa-sky)"/>
+    <g clip-path="url(#santa-window)">
+      <g fill="#fff" opacity=".8">
+        <circle cx="-118" cy="-60" r="4"/><circle cx="-92" cy="-103" r="3"/><circle cx="-133" cy="-8" r="3"/>
+        <circle cx="-48" cy="-137" r="3"/><circle cx="-108" cy="30" r="4"/><circle cx="22" cy="-143" r="3"/>
+        <circle cx="122" cy="-72" r="3"/><circle cx="136" cy="-22" r="4"/><circle cx="116" cy="40" r="3"/>
+        <circle cx="88" cy="-112" r="4"/>
+      </g>
+      <!-- coat -->
+      <path d="M-150 175 Q-142 78 -62 62 H62 Q142 78 150 175 Z" fill="url(#santa-red)" stroke="#5f1216" stroke-width="3"/>
+      <!-- hat, folded over to the right -->
+      <path d="M-72 -46 Q-66 -132 6 -138 Q80 -136 104 -48 Q84 -76 60 -80 Q68 -62 70 -46 Z"
+        fill="url(#santa-red)" stroke="#5f1216" stroke-width="3"/>
+      <path d="M60 -80 Q44 -100 22 -104" fill="none" stroke="#5f1216" stroke-width="3"/>
+      <!-- face -->
+      <ellipse cy="-6" rx="66" ry="58" fill="#efb990"/>
+      <circle cx="-40" cy="12" r="15" fill="#e0785f" opacity=".6"/>
+      <circle cx="40" cy="12" r="15" fill="#e0785f" opacity=".6"/>
+      <!-- beard -->
+      <path d="M-68 -26 Q-90 10 -82 50 Q-80 84 -54 98 Q-42 124 -20 124 Q0 142 20 124 Q42 124 54 98
+        Q80 84 82 50 Q90 10 68 -26 Q62 10 42 24 Q20 32 0 26 Q-20 32 -42 24 Q-62 10 -68 -26 Z"
+        fill="url(#santa-beard)" stroke="#a9b5b8" stroke-width="2.5"/>
+      <path d="M-52 58 Q-46 82 -30 92 M52 58 Q46 82 30 92 M-16 76 Q-14 98 0 110 M20 72 Q20 86 12 96"
+        fill="none" stroke="#b9c4c6" stroke-width="3"/>
+      <!-- mouth, moustache, nose -->
+      <path d="M-17 38 Q0 64 17 38 Z" fill="#8d2b2b"/>
+      <path d="M0 22 Q-18 10 -36 22 Q-48 32 -60 26 Q-50 50 -26 46 Q-8 44 0 32 Q8 44 26 46 Q50 50 60 26 Q48 32 36 22 Q18 10 0 22 Z"
+        fill="#fffdf6" stroke="#a9b5b8" stroke-width="2.5"/>
+      <ellipse cy="12" rx="13" ry="11" fill="#dc8064"/><ellipse cx="-4" cy="8" rx="4" ry="3" fill="#f6c4ab"/>
+      <!-- eyes and brows -->
+      <circle cx="-25" cy="-8" r="6.5" fill="#2b1c16"/><circle cx="25" cy="-8" r="6.5" fill="#2b1c16"/>
+      <circle cx="-23" cy="-10" r="2.2" fill="#fff"/><circle cx="27" cy="-10" r="2.2" fill="#fff"/>
+      <path d="M-38 -23 Q-26 -32 -14 -24 M38 -23 Q26 -32 14 -24" fill="none" stroke="#fffdf6" stroke-width="8"/>
+      <!-- fur band and bobble -->
+      <rect x="-84" y="-66" width="168" height="33" rx="16.5" fill="url(#santa-beard)" stroke="#a9b5b8" stroke-width="2.5"/>
+      <circle cx="106" cy="-38" r="19" fill="url(#santa-beard)" stroke="#a9b5b8" stroke-width="2.5"/>
+    </g>
+    <circle r="160" fill="none" stroke="#30231b" stroke-width="9"/>
+    <circle r="165" fill="none" stroke="#bd8958" stroke-width="2"/>`;
+}
+
+// Draw an empty board into ``root``: ``layout`` from the server, ``lakeside`` for the Up North look, and
+// ``santa`` to put Santa in the middle of it instead of the pines (Winter Wonderland).
 // Returns the writing in the middle, which the page turns back upright if it turns the board.
-function drawBoardArt(root, layout, lakeside) {
+function drawBoardArt(root, layout, lakeside, santa = false) {
   const [w, h] = layout.viewbox;
   svg("image", { href: woodImage(w, h, lakeside), x: 0, y: 0, width: w, height: h }, root);
   // The game's name across the middle of the board (the open space inside the track).
@@ -129,5 +193,5 @@ function drawBoardArt(root, layout, lakeside) {
     for (const [x, y] of layout.players[c].base) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "#100d0b", stroke: HEX[c], "stroke-width": 2 }, root);
     for (const [x, y] of layout.players[c].home) svg("circle", { cx: x, cy: y, r: HOLE_R, fill: "#100d0b", stroke: HEX[c], "stroke-width": 3 }, root);
   }
-  return lakeside ? decorateLakesideBoard(root, layout, boardTitle) : boardTitle;
+  return lakeside ? decorateLakesideBoard(root, layout, boardTitle, santa) : boardTitle;
 }

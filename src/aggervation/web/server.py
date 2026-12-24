@@ -256,7 +256,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Aggravation", lifespan=lifespan)
-app.mount("/static", FreshStaticFiles(directory=STATIC), name="static")
+app.mount("/static", FreshStaticFiles(directory=STATIC, version=VERSION), name="static")
 
 
 class CreateRequest(BaseModel):

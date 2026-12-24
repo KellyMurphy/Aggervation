@@ -119,13 +119,16 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   watching, the bug-report list and review, and the replay viewer in `admin_static/`.
 - `web/reports.py`: bug reports, one JSON file each in `AGGRAVATION_REPORTS_DIR` (default `bug_reports/`,
   which is git-ignored). Each includes the full `game` state, so the admin portal can replay a report.
-- `web/freshness.py`: cache busting. Pages and assets are sent `Cache-Control: no-cache`, and asset URLs
-  get `?v=<hash of static files>`. Each page reads its own version from its script's `?v=`. The game page
+- `web/freshness.py`: cache busting. **The site is hosted behind Cloudflare**, so any change players need to see
+  must reach them past its cache. Pages, and files asked for without a version, are sent `Cache-Control: no-cache`.
+  Asset URLs in the pages get `?v=<hash of static files>`, and a file asked for by the current version may be kept for
+  a year, by Cloudflare too: any change to the files makes a new address. So link new scripts, styles and images from
+  the HTML as `/static/...`, which adds the version. Files named in CSS or JS (such as the theme backgrounds) don't
+  get one, so they're re-checked each time; don't give them a long cache time unless their address changes with them. Each page reads its own version from its script's `?v=`. The game page
   reloads when an update's `version` differs, or, when it's not in a game, when `/api/version` does (checked
   when the tab is looked at again). The admin page checks its own `/api/version` every 30s and reloads, keeping
   its view and filters, but it waits while a bug-report review has unsaved edits.
-  **Keep this in place.** The site sits behind a proxy, possibly Cloudflare, and stale scripts have made
-  fixes look broken before.
+  **Keep this in place.** Stale scripts have made fixes look broken before.
 - `web/static/js/*.js`: the page, as plain scripts (no build step, no modules) that `index.html` loads in
   order with `defer`. They share their top-level names: a file may use anything from the files before it at
   load time, and any function once the page has loaded. `theme.js` (which theme to show, and `FEATURED_THEME`, the new one everyone is switched to once) runs in the `<head>`, on the What's new page too. `common.js` (shared state and helpers) comes first after it and
