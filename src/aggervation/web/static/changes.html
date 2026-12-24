@@ -6,17 +6,25 @@
   <title>What's new - Aggravation</title>
   <link rel="stylesheet" href="/static/style.css">
   <!-- The player's own theme, as in index.html. -->
-  <script>{ const t = ["default", "gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "lakeside"; if (t !== "default") document.documentElement.dataset.theme = t; }</script>
+  <script src="/static/js/theme.js"></script>
 </head>
 <body>
   <div id="lake-scene" aria-hidden="true"></div>
-  <header id="lake-header"><div><strong>Aggravation</strong><small>UP NORTH · LAKESIDE FIRE</small></div></header>
+  <header id="lake-header"><div><strong>Aggravation</strong><small class="lakeside-caption">UP NORTH · LAKESIDE FIRE</small><small class="winter-caption">UP NORTH · WINTER WONDERLAND</small></div></header>
   <main>
     <section id="changes" class="card-panel">
       <h1 class="title">What's new</h1>
       <p class="intro">The latest changes to the game, newest first.</p>
       <button class="primary" onclick="location.href = '/'">Back to the game</button>
       <!-- To add an update, copy an <article> to the top. Write it for players: what they'll notice. -->
+      <article class="change">
+        <time datetime="2026-12-24">December 24, 2026</time>
+        <h2>Winter Wonderland</h2>
+        <ul>
+          <li>The game is dressed up for Christmas, with snow, lights and a frozen lake. Everyone starts with the new look.</li>
+          <li>Prefer another? Pick it under Theme in the waiting room, or Your theme during a game, and it stays that way.</li>
+        </ul>
+      </article>
       <article class="change">
         <time datetime="2026-12-23">December 23, 2026</time>
         <h2>Learn how to play</h2>

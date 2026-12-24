@@ -128,14 +128,14 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   fixes look broken before.
 - `web/static/js/*.js`: the page, as plain scripts (no build step, no modules) that `index.html` loads in
   order with `defer`. They share their top-level names: a file may use anything from the files before it at
-  load time, and any function once the page has loaded. `common.js` (shared state and helpers) comes first and
+  load time, and any function once the page has loaded. `theme.js` (which theme to show, and `FEATURED_THEME`, the new one everyone is switched to once) runs in the `<head>`, on the What's new page too. `common.js` (shared state and helpers) comes first after it and
   `main.js` (start-up) last. A new file must be added to `index.html` (a test checks this). The files:
   `boardart` (the empty board: wood, holes, engraving) and `peganim` (pegs travelling hole by hole), which the
   admin viewer uses too, so they must use nothing from the other files, `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
   `chat`, `awake` (keeps a phone's screen on during a game),
-  `learn` (the How to play lessons). Three themes: Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
+  `learn` (the How to play lessons). Four themes: Winter Wonderland/`winter`, featured for Christmas; Up North/`lakeside`, the default; Classic/`default`; Game Day/`gameday`. All game
   logic is on the server. The page only shows state and sends indexes.
 
 ## Conventions

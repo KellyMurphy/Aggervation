@@ -6,12 +6,11 @@
   <title>Aggravation</title>
   <link rel="stylesheet" href="/static/style.css">
   <!-- Apply the saved theme before the first paint, so the page never flashes the wrong one. -->
-  <!-- Up North (lakeside) unless they've picked another; "default" is the Classic look (no data-theme). -->
-  <script>{ const t = ["default", "gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "lakeside"; if (t !== "default") document.documentElement.dataset.theme = t; }</script>
+  <script src="/static/js/theme.js"></script>
 </head>
 <body>
   <div id="lake-scene" aria-hidden="true"></div>
-  <header id="lake-header"><div><strong>Aggravation</strong><small>UP NORTH · LAKESIDE FIRE</small></div></header>
+  <header id="lake-header"><div><strong>Aggravation</strong><small class="lakeside-caption">UP NORTH · LAKESIDE FIRE</small><small class="winter-caption">UP NORTH · WINTER WONDERLAND</small></div></header>
   <!-- The dining table around the game: drinks and snacks, seen from above. Purely decoration. -->
   <div id="decor" aria-hidden="true">
     <svg class="decor-item lemonade" viewBox="0 0 220 220">
@@ -114,6 +113,7 @@
       </label>
       <label class="theme-row">Theme
         <select id="theme">
+          <option value="winter">Winter Wonderland — Christmas</option>
           <option value="lakeside">Up North — Lakeside Fire</option>
           <option value="default">Classic</option>
           <option value="gameday">Game Day</option>

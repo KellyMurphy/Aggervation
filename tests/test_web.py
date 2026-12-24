@@ -982,7 +982,7 @@ def test_page_links_its_files_by_version(client):
 
     page = client.get("/g/XU8R-D4FG").text
     scripts = re.findall(r'src="/static/js/([a-z]+\.js)\?v=([0-9a-f]+)"', page)
-    assert scripts[0][0] == "common.js" and scripts[-1][0] == "main.js"
+    assert [name for name, _ in scripts[:2]] == ["theme.js", "common.js"] and scripts[-1][0] == "main.js"
     assert {v for _, v in scripts} == {server.VERSION}
     assert f'href="/static/style.css?v={server.VERSION}"' in page
     for name, _ in scripts:

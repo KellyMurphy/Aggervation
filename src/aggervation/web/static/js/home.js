@@ -9,17 +9,12 @@ $("name").value = localStorage.aggName || "";
 const themeControls = [$("theme"), $("game-theme")];
 // Share the same choices in the waiting room and during play.
 $("game-theme").replaceChildren(...Array.from($("theme").options, (option) => option.cloneNode(true)));
-// Up North unless they've picked another. ("default" is the value for the Classic look, kept so
-// choices saved before Up North became the default still work.)
-const savedTheme = ["default", "gameday", "lakeside"].includes(localStorage.aggTheme) ? localStorage.aggTheme : "lakeside";
 for (const control of themeControls) {
-  control.value = savedTheme;
+  control.value = currentTheme();
   control.onchange = () => {
     const theme = control.value;
-    localStorage.aggTheme = theme;
+    pickTheme(theme);
     for (const other of themeControls) other.value = theme;
-    if (theme === "default") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
     // Rebuilding removes the animation layer: settle any travelling pegs first.
     // Keep the selected card, swap choice, and split-seven preview intact.
     stopMoveAnimation();
