@@ -464,7 +464,8 @@ def test_game_nobody_plays_in_for_an_hour_is_removed_even_with_pages_open():
     room.join("a", "Ann")  # a page reconnecting by itself isn't someone playing
     assert room.last_human == started
     assert mgr.cleanup(now=started + settings.IDLE_AFTER - 1) == []
-    assert mgr.cleanup(now=started + settings.IDLE_AFTER) == [room.code]
+    # A second over, not the exact hour: adding and taking away a clock time can round to just under it.
+    assert mgr.cleanup(now=started + settings.IDLE_AFTER + 1) == [room.code]
     assert "nobody had played" in mgr.why_ended(room.code)
     assert room.code in mgr.saved  # partway through: kept for its players to restore
 
@@ -1016,15 +1017,30 @@ def test_whats_new_page_opens_from_the_home_page(client):
 def test_seasonal_themes_have_their_dates_and_stay_off_the_list(client):
     """theme.js puts a seasonal theme on the list only while it's on (plain winter is always there)."""
     theme_js = client.get("/static/js/theme.js").text
-    seasons = re.findall(r'theme: "(\w+)", from: \[(\d+), (\d+)\], to: \[(\d+), (\d+)\]', theme_js)
-    assert seasons == [("winter", "12", "20", "12", "29"), ("newyear", "12", "30", "1", "1"), ("snow", "1", "2", "2", "29")]
+    seasons = dict(re.findall(r'theme: "(\w+)", (from: .+) \}', theme_js))
+    assert list(seasons) == ["winter", "newyear", "valentine", "snow", "stpatrick", "easter", "mothersday", "memorialday",
+                             "fathersday", "july4", "laborday", "halloween", "harvest", "thanksgiving"]
+    assert seasons["winter"] == "from: [12, 20], to: [12, 29]"
+    assert seasons["newyear"] == "from: [12, 30], to: [1, 1]"
+    assert seasons["snow"] == "from: [1, 2], to: [2, 29]"
     listed = re.findall(r'"(\w+)"', re.search(r"const THEMES = \[(.*?)\]", theme_js).group(1))
     assert listed == ["snow", "lakeside", "default", "gameday"]
     options = re.findall(r'<option value="(\w+)">', client.get("/").text)
-    assert {name for name, *_ in seasons} | set(listed) <= set(options)
+    assert set(seasons) | set(listed) <= set(options)
     entry = re.search(r'<article class="([^"]+)">\s*<time datetime="2026-12-30"', client.get("/whats-new").text)
     assert "new-year-only" in entry.group(1).split()
     assert ".new-year-only" in client.get("/static/style.css").text
+
+
+def test_each_holiday_theme_has_its_look_and_picture(client):
+    css = client.get("/static/style.css").text
+    pictures = dict(re.findall(r'\[data-theme="(\w+)"\] \{[^}]*--scene: url\("([^"]+)"\)', css))
+    seasons = re.findall(r'theme: "(\w+)", from', client.get("/static/js/theme.js").text)
+    assert set(pictures) == set(seasons) - {"winter", "newyear", "snow"}
+    for picture in pictures.values():
+        assert client.get(f"/static/{picture}").status_code == 200
+    for theme in pictures:  # and one for the middle of the board
+        assert client.get(f"/static/images/holidays/board/{theme}.webp").status_code == 200
 
 
 def test_only_a_test_site_shows_themes_early(client, monkeypatch):

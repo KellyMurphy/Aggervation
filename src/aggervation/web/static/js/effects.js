@@ -126,7 +126,7 @@ function stopDeal() {
   dealing = null;
 }
 
-// ---------- Announcements ("Jacked by ...", "... folds"): a card zooms out from a seat, then back ----------
+// ---------- Announcements ("Jacked by ...", "... folds", "... is home"): a card zooms out from a seat, then back ----------
 
 const FLY_GROW_MS = 550, FLY_HOLD_MS = 1500, FLY_BACK_MS = 550;
 let flyQueue = [];
@@ -172,6 +172,15 @@ function showFolded(color) {
     from: color,
     text: state.you.seat === color ? "You have no playable Cards, Folding" : `${whoIs(color)} folds`,
     card: null, // face down: the cards they couldn't play
+  });
+}
+
+// The last of a player's pegs is home. In a team game they carry on, playing for their teammates.
+function showHome(color) {
+  announce({
+    from: color,
+    text: state.you.seat === color ? "You're home!" : `${whoIs(color)} is home!`,
+    card: "🏠",
   });
 }
 

@@ -85,15 +85,17 @@ function decorateLakesideBoard(root, layout, boardTitle, centre) {
   title.textContent = "Aggravation";
   // The drawing below was laid out for the 4-player board's centre (625, 625); move it to this one's.
   const shift = w / 2 - 625;
-  // Higher above the clock, which sits in the exact centre.
-  title.setAttribute("y", String((centre === "clock" ? 440 : 480) + shift));
+  // Higher above a picture or the clock, which sit in the exact centre.
+  const isPicture = !["pines", "santa", "clock"].includes(centre); // a holiday's
+  title.setAttribute("y", String((centre === "pines" ? 480 : centre === "clock" ? 440 : isPicture ? 398 : 412) + shift));
   Object.assign(title.style, { fontFamily: "Georgia,serif", fontSize: "66px",
     fill: "#301f16", stroke: "#d6a571", strokeOpacity: ".5" });
   const moved = svg("g", { transform: `translate(${shift} ${shift})` }, engraving);
   if (centre === "santa") drawSanta(moved);
   else if (centre === "clock") drawClockCase(moved);
+  else if (isPicture) drawPicture(moved, centre);
   else drawPines(moved);
-  if (centre !== "clock") svg("text", { x: 625, y: centre === "santa" ? 890 : 790, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
+  if (centre !== "clock") svg("text", { x: 625, y: centre === "pines" ? 790 : isPicture ? 842 : 825, "text-anchor": "middle", fill: "#34251b", stroke: "#b98252",
     "stroke-width": ".5", "font-family": "Georgia,serif", "font-size": 19,
     "letter-spacing": 5 }, moved).textContent = "UP NORTH";
   return engraving;
@@ -116,10 +118,10 @@ function drawPines(parent) {
 }
 
 // The middle of the Winter Wonderland board: Santa in a round window. The page lays falling snow over it
-// (#santa-snow in style.css), placed with SANTA_WINDOW: how far below the board's centre, and its radius.
-const SANTA_WINDOW = { down: 67, r: 155 };
+// (#santa-snow in style.css), sized with SANTA_WINDOW: its radius.
+const SANTA_WINDOW = 155;
 function drawSanta(parent) {
-  const art = svg("g", { transform: `translate(625 ${625 + SANTA_WINDOW.down})`, "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
+  const art = svg("g", { transform: "translate(625 625)", "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
   art.innerHTML = `
     <defs>
       <clipPath id="santa-window"><circle r="160"/></clipPath>
@@ -168,6 +170,17 @@ function drawSanta(parent) {
     <circle r="165" fill="none" stroke="#bd8958" stroke-width="2"/>`;
 }
 
+// The middle of a holiday board: its picture (an address) in a round window like Santa's, a little bigger.
+function drawPicture(parent, href) {
+  const r = 175;
+  const art = svg("g", { transform: "translate(625 625)" }, parent);
+  const clip = svg("clipPath", { id: "picture-window" }, art);
+  svg("circle", { r }, clip);
+  svg("image", { href, x: -r, y: -r, width: r * 2, height: r * 2, "clip-path": "url(#picture-window)" }, art);
+  svg("circle", { r, fill: "none", stroke: "#30231b", "stroke-width": 9 }, art);
+  svg("circle", { r: r + 5, fill: "none", stroke: "#bd8958", "stroke-width": 2 }, art);
+}
+
 // The exact middle of the New Year's board: the case of a digital clock. The page lights it up, and takes it
 // away on January 1 (newyear.js).
 function drawClockCase(parent) {
@@ -186,7 +199,8 @@ function drawClockCase(parent) {
 }
 
 // Draw an empty board into ``root``: ``layout`` from the server, ``lakeside`` for the Up North look, and
-// ``centre`` for what's in the middle of it: "pines", "santa" (Winter Wonderland) or "clock" (New Year's).
+// ``centre`` for what's in the middle of it: "pines", "santa" (Winter Wonderland), "clock" (New Year's)
+// or the address of a picture (the holidays).
 // Returns the writing in the middle, which the page turns back upright if it turns the board.
 function drawBoardArt(root, layout, lakeside, centre = "pines") {
   const [w, h] = layout.viewbox;

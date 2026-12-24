@@ -172,6 +172,12 @@ function onState(s) {
     const winners = s.game.winners.slice();
     setTimeout(() => celebrate(winners), moveMs + 150);
   }
+  // Someone's last peg got home, but the game goes on (a win has its own celebration): say so once it lands.
+  if (fresh && prevGame && !s.game.winners.length) {
+    const home = Object.keys(s.game.players).filter((c) =>
+      s.game.players[c].all_home && prevGame.players[c] && !prevGame.players[c].all_home);
+    if (home.length) setTimeout(() => { if (state && state.game) home.forEach(showHome); }, moveMs);
+  }
   noteNewBlockers(s.game, fresh);
   if (fresh && s.game.jacked) showJacked(s.game.jacked);
   // A new hand dealt while watching (not on loading the page): show the cards going round,

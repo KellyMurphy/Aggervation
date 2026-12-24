@@ -440,65 +440,66 @@ h2 { margin: 0; }
 }
 
 
-/* Up North: Lakeside Fire. The original geometry and mobile seat layout are shared. */
+/* Up North: Lakeside Fire. The original geometry and mobile seat layout are shared.
+   theme.js puts .up-north on the page for this theme and every seasonal one built on it. */
 #lake-scene, #lake-header { display:none; }
-:root:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) {--muted:#b8c9ca;--panel:#173237;--card:#fff6e4;--board:#e8b778;background:#102b37;color:#f9eedc}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) body {background:transparent!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) body::before, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) body::after {display:none!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #decor {display:none}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-scene {position:fixed;inset:0;z-index:-1;width:100%;height:100%}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header {height:104px;display:flex;align-items:center;justify-content:space-between;padding:0 62px;background:linear-gradient(#0b202ed9,transparent)}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header strong {font-family:Georgia,serif;font-size:33px;font-weight:normal;color:#fff0d7}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header small {display:block;letter-spacing:3px;font-size:11px;color:#ddbd96;margin-top:9px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header span {font-size:12px;letter-spacing:2px;color:#c2d3d4}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .card-panel {max-width:530px;margin:6px auto;padding:27px 32px;background:#132e36ed;border:1px solid #b7a27a70;box-shadow:0 20px 80px #0007;border-radius:18px;gap:11px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) h2 {font-family:Georgia,serif;font-size:30px;font-weight:normal;color:#ffecd0}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .code-box {background:#0b222b99;border:1px solid #afc4bd30;padding:12px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .code {font-size:26px;color:#f4d19d}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat {background:#28434b99;padding:11px;border-left-width:5px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat.mine {outline:1px solid #f0d5a0}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) button {background:#e9ddc5;color:#19323a;border:1px solid #edd5ac;border-radius:7px}
+:root.up-north {--muted:#b8c9ca;--panel:#173237;--card:#fff6e4;--board:#e8b778;background:#102b37;color:#f9eedc}
+.up-north body {background:transparent!important}
+.up-north body::before, .up-north body::after {display:none!important}
+.up-north #decor {display:none}
+.up-north #lake-scene {position:fixed;inset:0;z-index:-1;width:100%;height:100%}
+.up-north #lake-header {height:104px;display:flex;align-items:center;justify-content:space-between;padding:0 62px;background:linear-gradient(#0b202ed9,transparent)}
+.up-north #lake-header strong {font-family:Georgia,serif;font-size:33px;font-weight:normal;color:#fff0d7}
+.up-north #lake-header small {display:block;letter-spacing:3px;font-size:11px;color:#ddbd96;margin-top:9px}
+.up-north #lake-header span {font-size:12px;letter-spacing:2px;color:#c2d3d4}
+.up-north .card-panel {max-width:530px;margin:6px auto;padding:27px 32px;background:#132e36ed;border:1px solid #b7a27a70;box-shadow:0 20px 80px #0007;border-radius:18px;gap:11px}
+.up-north h2 {font-family:Georgia,serif;font-size:30px;font-weight:normal;color:#ffecd0}
+.up-north .code-box {background:#0b222b99;border:1px solid #afc4bd30;padding:12px}
+.up-north .code {font-size:26px;color:#f4d19d}
+.up-north .seat {background:#28434b99;padding:11px;border-left-width:5px}
+.up-north .seat.mine {outline:1px solid #f0d5a0}
+.up-north button {background:#e9ddc5;color:#19323a;border:1px solid #edd5ac;border-radius:7px}
 /* Not on the cards: they size their own rank. :where() keeps this from outranking later button rules. */
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) button:where(:not(.playing-card)) {font-size:13px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) button.primary {background:#e5b675;color:#152e35;padding:13px;font-size:16px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .hint {font-size:12px;line-height:1.5;margin:3px 0}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .tools {opacity:.8;margin-top:4px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .error:empty {display:none}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .theme-row {margin:0;font-size:13px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .theme-row select {background:#203d45;color:#f5e6cb;border:1px solid #ffffff30}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .check {font-size:13px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat-area {background:#102b34dc;border-radius:12px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #side {margin-top:72px;background:#142e36ee!important;color:#f9eedc!important;border:1px solid #b7a27a60;padding:24px!important;border-radius:14px;box-shadow:0 15px 40px #0004;transform:none!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #side::before, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #side::after, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .pencil {display:none!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .prompt {color:#e4c8a1}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .player {background:#25424b}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .player .pname {color:var(--seat-text)}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .player .pstat, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .teams-line, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .log, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .code-small {color:#b8c9ca}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat-label {color:var(--seat-text)!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat-label .tag {color:#c0cece}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat-area.current {border-color:#e7b875;background:#16373fe8}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .card-back {background:repeating-linear-gradient(45deg,#1e4c55,#1e4c55 4px,#295d66 4px,#295d66 6px);border:2px solid #dfcda9!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .hole {fill:#49362230;stroke:#503a26;stroke-width:2.5}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .track-line {stroke:#71543b55}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-scene {display:block;pointer-events:none;background:linear-gradient(#06182133,#06182122),url("images/lakeside-fire.png") center/cover}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header {display:flex;height:92px}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lobby {margin-left:13%;margin-right:auto}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #side {backdrop-filter:blur(8px);align-self:start}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .turn {color:#ecd4ad!important}
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #board-wrap {filter:drop-shadow(0 15px 20px #0007)}
+.up-north button:where(:not(.playing-card)) {font-size:13px}
+.up-north button.primary {background:#e5b675;color:#152e35;padding:13px;font-size:16px}
+.up-north .hint {font-size:12px;line-height:1.5;margin:3px 0}
+.up-north .tools {opacity:.8;margin-top:4px}
+.up-north .error:empty {display:none}
+.up-north .theme-row {margin:0;font-size:13px}
+.up-north .theme-row select {background:#203d45;color:#f5e6cb;border:1px solid #ffffff30}
+.up-north .check {font-size:13px}
+.up-north .seat-area {background:#102b34dc;border-radius:12px}
+.up-north #side {margin-top:72px;background:#142e36ee!important;color:#f9eedc!important;border:1px solid #b7a27a60;padding:24px!important;border-radius:14px;box-shadow:0 15px 40px #0004;transform:none!important}
+.up-north #side::before, .up-north #side::after, .up-north .pencil {display:none!important}
+.up-north .prompt {color:#e4c8a1}
+.up-north .player {background:#25424b}
+.up-north .player .pname {color:var(--seat-text)}
+.up-north .player .pstat, .up-north .teams-line, .up-north .log, .up-north .code-small {color:#b8c9ca}
+.up-north .seat-label {color:var(--seat-text)!important}
+.up-north .seat-label .tag {color:#c0cece}
+.up-north .seat-area.current {border-color:#e7b875;background:#16373fe8}
+.up-north .card-back {background:repeating-linear-gradient(45deg,#1e4c55,#1e4c55 4px,#295d66 4px,#295d66 6px);border:2px solid #dfcda9!important}
+.up-north .hole {fill:#49362230;stroke:#503a26;stroke-width:2.5}
+.up-north .track-line {stroke:#71543b55}
+.up-north #lake-scene {display:block;pointer-events:none;background:linear-gradient(#06182133,#06182122),url("images/lakeside-fire.png") center/cover}
+.up-north #lake-header {display:flex;height:92px}
+.up-north #lobby {margin-left:13%;margin-right:auto}
+.up-north #side {backdrop-filter:blur(8px);align-self:start}
+.up-north .turn {color:#ecd4ad!important}
+.up-north #board-wrap {filter:drop-shadow(0 15px 20px #0007)}
 @media (min-width:1100px) {
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #table {max-width:1420px;grid-template-columns:minmax(0,1fr) 270px;padding:0 25px;gap:32px}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #board-wrap {max-width:620px;min-width:0}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat-area.vert {width:110px;padding:12px 6px}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat-area.vert .seat-label {font-size:12px}
+  .up-north #table {max-width:1420px;grid-template-columns:minmax(0,1fr) 270px;padding:0 25px;gap:32px}
+  .up-north #board-wrap {max-width:620px;min-width:0}
+  .up-north .seat-area.vert {width:110px;padding:12px 6px}
+  .up-north .seat-area.vert .seat-label {font-size:12px}
 }
 @media (max-width:820px) {
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header {height:76px;padding:12px 20px}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lake-header strong {font-size:26px}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .card-panel, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #lobby {margin:12px auto;max-width:calc(100% - 24px);padding:20px}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #side {margin-top:12px;padding:16px!important}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .seat {flex-wrap:wrap}
-  :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .join-row input {min-width:0}
+  .up-north #lake-header {height:76px;padding:12px 20px}
+  .up-north #lake-header strong {font-size:26px}
+  .up-north .card-panel, .up-north #lobby {margin:12px auto;max-width:calc(100% - 24px);padding:20px}
+  .up-north #side {margin-top:12px;padding:16px!important}
+  .up-north .seat {flex-wrap:wrap}
+  .up-north .join-row input {min-width:0}
 }
 
 /* Fit the in-game personal theme picker inside the sidebar on every theme. */
@@ -527,8 +528,8 @@ h2 { margin: 0; }
 :root[data-theme="gameday"] .reading-dialog { background: #fffdf6; color: #3a3026; border-color: #0002; }
 :root[data-theme="gameday"] .rules-head, :root[data-theme="gameday"] .rules-cards th, :root[data-theme="gameday"] .rules-cards td { border-color: #0001; }
 :root[data-theme="gameday"] .rules-body h3 { color: #b5532b; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .reading-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .rules-body h3 { color: #e5b675; font-family: Georgia, serif; }
+.up-north .reading-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
+.up-north .rules-body h3 { color: #e5b675; font-family: Georgia, serif; }
 #news-body { display: flex; flex-direction: column; gap: 0.8em; padding-top: 1em; }
 
 /* Yes/no question (askConfirm in js/screens.js), e.g. the host closing the game. */
@@ -549,11 +550,11 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 :root[data-theme="gameday"] #confirm-dialog { background: #fffdf6; color: #3a3026; border-color: #0002; }
 :root[data-theme="gameday"] #confirm-dialog p { color: #6b5d4d; }
 :root[data-theme="gameday"] button.danger { background: linear-gradient(#f0574d, #c9302c); color: #fff; border-color: #8f1f1b; box-shadow: 0 3px 0 #8f1f1b; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #confirm-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #confirm-dialog h2 { font-size: 26px; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #confirm-dialog p { color: #d8ccb6; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .confirm-buttons button { font-size: 15px; padding: 11px; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) button.danger { background: #c0563f; color: #fff6ea; border-color: #e08a72; }
+.up-north #confirm-dialog { background: #132e36f5; color: #f9eedc; border-color: #b7a27a70; }
+.up-north #confirm-dialog h2 { font-size: 26px; }
+.up-north #confirm-dialog p { color: #d8ccb6; }
+.up-north .confirm-buttons button { font-size: 15px; padding: 11px; }
+.up-north button.danger { background: #c0563f; color: #fff6ea; border-color: #e08a72; }
 
 /* Table chat: a button in the corner that opens a small panel (all themes). */
 #chat { position: fixed; right: 16px; bottom: 16px; z-index: 40; }
@@ -584,7 +585,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 :root[data-theme="gameday"] #chat-toggle, :root[data-theme="gameday"] #chat-panel { background: #fffaf0; color: #3b3127; border-color: #0002; }
 :root[data-theme="gameday"] #chat-lines { background: #0000000d; }
 :root[data-theme="gameday"] #chat-lines li b { color: var(--seat-ink, #5b4d3d); }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #chat-toggle, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #chat-panel { background: #132e36f2; color: #f5e6cb; border-color: #b7a27a70; }
+.up-north #chat-toggle, .up-north #chat-panel { background: #132e36f2; color: #f5e6cb; border-color: #b7a27a70; }
 @media (max-width: 600px) {
   #chat { right: 8px; bottom: 8px; }
   #chat-lines { height: 180px; }
@@ -622,9 +623,9 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 .change a { color: inherit; font-weight: bold; }
 :root[data-theme="gameday"] .change { background: #ffffffa8; border-left-color: #f08a24; }
 :root[data-theme="gameday"] #changes .intro, :root[data-theme="gameday"] .change time { color: #6b5d4d; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) #changes .title { font-family: Georgia, serif; font-weight: normal; letter-spacing: 0.03em; color: #ffecd0; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .change { background: #0b222b99; border: 1px solid #afc4bd30; border-left: 5px solid #e5b675; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .change h2 { font-size: 22px; color: #f4d19d; }
+.up-north #changes .title { font-family: Georgia, serif; font-weight: normal; letter-spacing: 0.03em; color: #ffecd0; }
+.up-north .change { background: #0b222b99; border: 1px solid #afc4bd30; border-left: 5px solid #e5b675; }
+.up-north .change h2 { font-size: 22px; color: #f4d19d; }
 
 /* How to play (js/learn.js): what to do, above the board and always in sight. */
 .lesson {
@@ -647,10 +648,10 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 @keyframes lesson-ring { from { opacity: 1; } to { opacity: 0.25; } }
 .learning #chat, .learning #players, .learning #teams-line, .learning .code-small, .learning .report-bug, .learning #table-how-to-play { display: none; }
 :root[data-theme="gameday"] .lesson { background: #fffaf0; color: #3b3127; border-color: #0002; border-left-color: #f08a24; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .lesson { background: #132e36f2; border-color: #b7a27a70; border-left-color: #e5b675; }
-:root[data-theme="gameday"] .lesson.done, :is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .lesson.done { border-left-color: #3fae6b; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .lesson h2 { font-size: 22px; }
-:is([data-theme="lakeside"], [data-theme="winter"], [data-theme="newyear"], [data-theme="snow"]) .lesson-buttons button { padding: 8px 14px; font-size: 14px; }
+.up-north .lesson { background: #132e36f2; border-color: #b7a27a70; border-left-color: #e5b675; }
+:root[data-theme="gameday"] .lesson.done, .up-north .lesson.done { border-left-color: #3fae6b; }
+.up-north .lesson h2 { font-size: 22px; }
+.up-north .lesson-buttons button { padding: 8px 14px; font-size: 14px; }
 /* Beside the board, so your cards below it stay on the screen. */
 @media (min-width: 821px) {
   .learning #table { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; }
@@ -808,4 +809,122 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 .firework i {
   position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%;
   background: currentColor; box-shadow: 0 0 8px 2px currentColor;
+}
+
+
+/* The holidays: Up North with its own picture and colours. theme.js puts .holiday on the page for them.
+   Each theme below sets only its colours, words and picture; the rules after them are shared. */
+[data-theme="valentine"] {
+  --deep: #3a1426; --raised: #5a2340; --accent: #f2a0b5; --title: #ffe3e8;
+  --button: #b8324f; --button-text: #fff5f6; --back: #7d2340; --back-stripe: #9c3555;
+  --caption: "UP NORTH · VALENTINE'S DAY"; --greeting: "♥  Happy Valentine's Day  ♥";
+  --scene: url("images/holidays/valentine.webp");
+}
+[data-theme="stpatrick"] {
+  --deep: #0f3323; --raised: #194531; --accent: #8fd3a0; --title: #e6f7df;
+  --button: #287a44; --button-text: #f6fff4; --back: #1f5c3a; --back-stripe: #2f754d;
+  --caption: "UP NORTH · ST. PATRICK'S DAY"; --greeting: "☘  Happy St. Patrick's Day  ☘";
+  --scene: url("images/holidays/st-patricks-day.webp");
+}
+[data-theme="easter"] {
+  --deep: #33294d; --raised: #423660; --accent: #f3d98b; --title: #fff3d6;
+  --button: #c9b0ee; --button-text: #2a1f45; --back: #6a5a9a; --back-stripe: #8273b3;
+  --caption: "UP NORTH · EASTER"; --greeting: "✿  Happy Easter  ✿";
+  --scene: url("images/holidays/easter.webp");
+}
+[data-theme="mothersday"] {
+  --deep: #40203a; --raised: #562e4f; --accent: #f0b4d4; --title: #ffe6f2;
+  --button: #e79ac0; --button-text: #3a1530; --back: #8a4a78; --back-stripe: #a3608f;
+  --caption: "UP NORTH · MOTHER'S DAY"; --greeting: "❀  Happy Mother's Day  ❀";
+  --scene: url("images/holidays/mothers-day.webp");
+}
+[data-theme="memorialday"] {
+  --deep: #14263f; --raised: #243b5c; --accent: #e0c58f; --title: #f6efe0;
+  --button: #a33a3a; --button-text: #fff8ee; --back: #243f66; --back-stripe: #33527d;
+  --caption: "UP NORTH · MEMORIAL DAY"; --greeting: "★  Remembering on Memorial Day  ★";
+  --scene: url("images/holidays/memorial-day.webp");
+}
+[data-theme="fathersday"] {
+  --deep: #1b3324; --raised: #284435; --accent: #e0b872; --title: #f8ecd0;
+  --button: #c98d3f; --button-text: #1c2a1c; --back: #3d5a3a; --back-stripe: #4d6d49;
+  --caption: "UP NORTH · FATHER'S DAY"; --greeting: "✦  Happy Father's Day  ✦";
+  --scene: url("images/holidays/fathers-day.webp");
+}
+[data-theme="july4"] {
+  --deep: #101c42; --raised: #1f2f63; --accent: #f3f0e6; --title: #ffffff;
+  --button: #bf2f3d; --button-text: #ffffff; --back: #a12b38; --back-stripe: #bb404c;
+  --caption: "UP NORTH · 4TH OF JULY"; --greeting: "★  Happy 4th of July  ★";
+  --scene: url("images/holidays/fourth-of-july.webp");
+}
+[data-theme="laborday"] {
+  --deep: #213a3f; --raised: #274147; --accent: #f2c14e; --title: #fff0c9;
+  --button: #e5ac35; --button-text: #22322f; --back: #2f5f66; --back-stripe: #3f757c;
+  --caption: "UP NORTH · LABOR DAY"; --greeting: "✦  Happy Labor Day  ✦";
+  --scene: url("images/holidays/labor-day.webp");
+}
+[data-theme="halloween"] {
+  --deep: #231338; --raised: #3a2358; --accent: #f59a3c; --title: #ffd9a8;
+  --button: #e87a1d; --button-text: #1d0f2e; --back: #3a1f5c; --back-stripe: #4f2f78;
+  --caption: "UP NORTH · HALLOWEEN"; --greeting: "☾  Happy Halloween  ☾";
+  --scene: url("images/holidays/halloween.webp");
+}
+[data-theme="harvest"] {
+  --deep: #3b2116; --raised: #573423; --accent: #e9a94f; --title: #ffe6bf;
+  --button: #b5531d; --button-text: #fff8ee; --back: #8a3a1c; --back-stripe: #a34d29;
+  --caption: "UP NORTH · FALL HARVEST"; --greeting: "❧  Happy Fall  ❧";
+  --scene: url("images/holidays/fall-harvest.webp");
+}
+[data-theme="thanksgiving"] {
+  --deep: #33241c; --raised: #4d382b; --accent: #d99a5b; --title: #f8e4c8;
+  --button: #d99a45; --button-text: #2b1c12; --back: #6b3f24; --back-stripe: #845333;
+  --caption: "UP NORTH · THANKSGIVING"; --greeting: "❧  Happy Thanksgiving  ❧";
+  --scene: url("images/holidays/thanksgiving.webp");
+}
+.holiday-caption { display: none !important; }
+.holiday .lakeside-caption { display: none !important; }
+.holiday .holiday-caption { display: block !important; }
+.holiday-caption::before { content: var(--caption); }
+:root.holiday {
+  --muted: #d8d2cd; --panel: var(--deep); --card: #fffaf0; --board: #f0d49a;
+  background: var(--deep); color: #fdf8f2;
+}
+.holiday #lake-scene { background: linear-gradient(#0003, #0002), var(--scene) center/cover; }
+.holiday #lake-header { background: linear-gradient(#000a, transparent); }
+.holiday #lake-header strong { color: var(--title); }
+.holiday #lake-header small { color: var(--accent); }
+.holiday .card-panel {
+  background: color-mix(in srgb, var(--deep) 93%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent); border-top: 5px solid var(--accent);
+}
+.holiday :is(h2, #home .title, #changes .title) { color: var(--title); }
+.holiday #home .title::after {
+  content: var(--greeting); display: block; margin-top: 12px;
+  font: normal 16px Georgia, serif; letter-spacing: 2px; color: var(--accent);
+}
+.holiday button.primary { background: var(--button); color: var(--button-text); border-color: var(--accent); }
+.holiday button.primary:hover { background: color-mix(in srgb, var(--button) 88%, #fff); }
+.holiday #side {
+  background: color-mix(in srgb, var(--deep) 95%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent); border-top: 4px solid var(--accent);
+}
+.holiday :is(.seat, .player, .theme-row select) { background: var(--raised); }
+.holiday .seat.mine { outline-color: var(--accent); }
+.holiday .code-box, .holiday .change { background: #0003; border-color: #ffffff30; }
+.holiday .change { border-left-color: var(--accent); }
+.holiday :is(.code, .prompt, .change h2, .rules-body h3) { color: var(--accent); }
+.holiday .turn { color: var(--title) !important; }
+.holiday :is(.pstat, .teams-line, .log, .code-small, .seat-label .tag) { color: var(--muted); }
+.holiday .seat-area {
+  background: color-mix(in srgb, var(--deep) 90%, transparent);
+  box-shadow: inset 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.holiday .seat-area.current { background: color-mix(in srgb, var(--raised) 93%, transparent); border-color: var(--accent); }
+.holiday :is(.reading-dialog, #confirm-dialog, #chat-toggle, #chat-panel, .lesson) {
+  background: color-mix(in srgb, var(--deep) 96%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.holiday .lesson:not(.done) { border-left-color: var(--accent); }
+.holiday .card-back {
+  background: repeating-linear-gradient(45deg, var(--back), var(--back) 5px, var(--back-stripe) 5px, var(--back-stripe) 7px);
+  border-color: var(--title) !important;
 }
