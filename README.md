@@ -136,7 +136,8 @@ Then open http://localhost:8500.
   **Card laid is card played:** clicking a card lays it face up for everyone, and you must play it.
   Cards played this hand stay face up in front of each player, and after each hand there's a short pause
   so everyone can look them over; the next hand is dealt when it ends. When someone folds, everyone sees
-  "*Name* folds" (or, for you, "You have no playable Cards, Folding"). Any number of games can run at once, each with its own code.
+  "*Name* folds" (or, for you, "You have no playable Cards, Folding"). In a team game, when a player's last
+  peg gets home, everyone sees "*Name* is home!". Any number of games can run at once, each with its own code.
 - When the game is over, the host can **Play again** (a new game, same seats and settings) or go **Back to lobby**
   to change seats first. **Quit**, there or in the waiting room, closes the game for everyone when the host
   presses it (everyone goes back to the first page). When anyone else presses it, only they leave, and their seat is freed.
