@@ -718,6 +718,11 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
   animation: winter-snow 28s linear infinite;
 }
 @keyframes winter-snow { to { background-position: 137px 346px, -181px 606px; } }
+/* Christmas: Santa in the middle of each card back. */
+[data-theme="winter"] .card-back {
+  background: url("images/santa-card.svg") center / 74% auto no-repeat,
+    repeating-linear-gradient(45deg, #852d3c, #852d3c 5px, #a14450 5px, #a14450 7px);
+}
 [data-theme="snow"] button.primary { background: #2f7fa6; color: #f5fbff; border-color: #a8dcef; }
 [data-theme="snow"] button.primary:hover { background: #3a92bd; }
 [data-theme="snow"] .card-back {
