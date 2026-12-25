@@ -798,7 +798,9 @@ class Room(RoomViews):
             self._finish("won")
         elif self.game and self.game.deal_pending:
             if settings.HAND_PAUSE > 0:
-                self.review_until = time.monotonic() + settings.HAND_PAUSE
+                # The pages announce anyone who folded first, one at a time, then look over the hand.
+                self.review_until = (time.monotonic() + settings.HAND_PAUSE
+                                     + settings.FOLD_DELAY * len(self.game.last_folded))
             else:
                 self._deal_if_waiting()
         self._check()
