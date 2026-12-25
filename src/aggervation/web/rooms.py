@@ -666,10 +666,32 @@ class Room(RoomViews):
     def _deal_if_waiting(self) -> None:
         """Deal the next hand, now that everyone's seen the last one. Only now do the new cards
         exist, for anyone (people or computers) to see."""
-        if self.game and self.game.deal_pending:
+        while self.game and self.game.deal_pending:
             self.game.deal_next_hand()
             self._new_turn()
             self.just_dealt = True
+            if self.game.deal_pending and settings.HAND_PAUSE > 0:
+                # Nobody could play a card, so that hand is over already. Show it being dealt and
+                # folded, then pause as after any hand. Without a new pause, nothing would deal the next.
+                self.review_until = time.monotonic() + self._deal_showing() + settings.HAND_PAUSE
+                return
+
+    def fold_look(self) -> float:
+        """Seconds to look at the cards just dealt before the folds are shown: only when a person
+        was dealt a hand they can't play."""
+        if not self.just_dealt or self.game is None:
+            return 0.0
+        stuck = (self.holder(c) for c in self.game.last_folded if c in self.game.folded)
+        return settings.FOLD_LOOK if any(m and m.connected for m in stuck) else 0.0
+
+    def _deal_showing(self) -> float:
+        """Seconds the pages take to show a new hand going round and anyone folding it."""
+        return settings.DEAL_DELAY + self.fold_look() + self._folds_showing()
+
+    def _folds_showing(self) -> float:
+        """Seconds the pages take to announce who folded, one after another."""
+        return sum(settings.BOT_FOLD_DELAY if c in self.computers else settings.FOLD_DELAY
+                   for c in self.game.last_folded)
 
     def _my_card(self, token: str, card_idx: int, turn_seq: int):
         """The current player's card, after checking it's really their turn."""
@@ -799,8 +821,9 @@ class Room(RoomViews):
         if self.game.last_jacked:
             delay += settings.JACKED_DELAY
         if self.just_dealt:
-            delay += settings.DEAL_DELAY
-        delay += settings.FOLD_DELAY * len(self.game.last_folded)
+            delay += self._deal_showing()
+        else:
+            delay += self._folds_showing()
         if now - self.last_change < delay or self.reviewing(now) or now < self.retry_at:
             return False
         color = self._current_color()

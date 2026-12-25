@@ -880,7 +880,7 @@ def test_pause_after_a_hand_shows_its_cards(monkeypatch):
     assert not room.game.deal_pending and room.game.hand_number != hand_number
     room.computers.add(room.game.current_player.color)
     # Computers wait while the page shows the cards being dealt (and any folds announced).
-    wait = settings.BOT_DELAY + settings.DEAL_DELAY + settings.FOLD_DELAY * len(room.game.last_folded)
+    wait = settings.BOT_DELAY + settings.DEAL_DELAY + room.fold_look() + settings.FOLD_DELAY * len(room.game.last_folded)
     assert room.just_dealt
     assert not room.computer_should_play(now=room.last_change + wait - 0.1)
     assert room.computer_should_play(now=room.last_change + wait + 0.1)
@@ -1162,6 +1162,87 @@ def test_view_says_who_folded_and_computers_wait_for_it():
     room.computers.add(game.current_player.color)
     assert not room.computer_should_play(now=t + 2 * settings.FOLD_DELAY - 0.1)
     assert room.computer_should_play(now=t + 2 * settings.FOLD_DELAY + 0.1)
+
+
+def test_only_you_see_the_cards_you_folded():
+    # Stuck players fold as the hand is dealt, so the page needs their cards to deal them face up.
+    room = started_room()
+    game = room.game
+    game.folded.clear()
+    red = game.player("RED")
+    for peg in red.pegs:
+        peg.pos, peg.travelled = PegPos.base(peg.number), 0
+    red.hand = [Card("5", "D"), Card("8", "S")]
+    game.current_idx = game.players.index(red)
+    assert room.view("host")["game"]["folded_hand"] == []
+    game._fold_stuck_players()
+    mine = room.view("host")["game"]
+    assert mine["hand"] == [] and mine["players"]["RED"]["folded"]
+    assert [c["rank"] for c in mine["folded_hand"]] == ["5", "8"]
+    assert room.view("a")["game"]["folded_hand"] == []
+
+
+def deal_stuck_hand(room: Room) -> None:
+    """Deal the next hand with every peg in base and nothing but 5s, so everyone folds."""
+    game = room.game
+    for p in game.players:
+        p.hand.clear()
+        for peg in p.pegs:
+            peg.pos, peg.travelled, peg.blocking = PegPos.base(peg.number), 0, False
+    game.deck.cards = [Card("5", "D")] * 40
+    game.hand_number = 0
+    game.deal_pending = True
+    room.review_until = 0.0
+    assert room.end_review()
+
+
+def test_a_hand_nobody_can_play_is_shown_and_then_the_next_is_dealt(monkeypatch):
+    monkeypatch.setattr(settings, "HAND_PAUSE", 5.0)
+    room = started_room()
+    deal_stuck_hand(room)
+    assert room.game.deal_pending and len(room.game.last_folded) == 4
+    assert len(room.view("host")["game"]["folded_hand"]) == 4
+    showing = settings.DEAL_DELAY + settings.FOLD_LOOK + 4 * settings.FOLD_DELAY
+    assert room.review_until - room.last_change == pytest.approx(showing + 5.0, abs=0.5)
+    seq = room.turn_seq
+    assert room.end_review(now=room.review_until + 0.1)  # it used to stop here for good
+    assert room.turn_seq > seq
+
+
+def test_a_person_gets_a_look_at_a_hand_they_must_fold():
+    room = started_room(("host",))
+    game = room.game
+    person = room.members["host"].seat
+    other = next(c for c in room.order if c != person)
+    game.last_jacked, game.last_paths = None, []
+    game.current_idx = next(i for i, p in enumerate(game.players) if p.color not in (person, other))
+    room.just_dealt = True
+    # A computer that can't play doesn't need a look.
+    game.folded, game.last_folded = {other}, [other]
+    assert room.view("host")["game"]["fold_look"] == 0
+    game.folded, game.last_folded = {person}, [person]
+    assert room.view("host")["game"]["fold_look"] == settings.FOLD_LOOK
+    # The computers wait for it.
+    wait = settings.BOT_DELAY + settings.DEAL_DELAY + settings.FOLD_LOOK + settings.FOLD_DELAY
+    assert not room.computer_should_play(now=room.last_change + wait - 0.1)
+    assert room.computer_should_play(now=room.last_change + wait + 0.1)
+    # Folding later in a hand, they've already seen their cards.
+    room.just_dealt = False
+    assert room.view("host")["game"]["fold_look"] == 0
+
+
+def test_computers_fold_faster_than_people():
+    room = started_room(("host",))
+    game = room.game
+    person = room.members["host"].seat
+    bots = [c for c in room.order if c != person]
+    game.current_idx = next(i for i, p in enumerate(game.players) if p.color == bots[2])
+    game.last_jacked, game.last_paths = None, []
+    room.just_dealt = False
+    game.last_folded = [person, *bots[:2]]
+    wait = settings.BOT_DELAY + settings.FOLD_DELAY + 2 * settings.BOT_FOLD_DELAY
+    assert not room.computer_should_play(now=room.last_change + wait - 0.1)
+    assert room.computer_should_play(now=room.last_change + wait + 0.1)
 
 
 def test_version_can_be_checked_without_a_game(client):

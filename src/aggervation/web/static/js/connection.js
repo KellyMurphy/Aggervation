@@ -132,7 +132,8 @@ document.addEventListener("visibilitychange", () => {
 
 // Players who folded after the last play, held back until that play's pegs have moved:
 // they keep their cards (as they were before the play) and aren't marked folded until then.
-// {colors: Set, players: {color: previous player info}, myHand: [cards], timer}
+// Also players who can't play the hand just dealt, held back so a person gets a look at it (look: true).
+// {colors: Set, players: {color: previous player info}, myHand: [cards], look, timer}
 let heldFolds = null;
 
 function releaseFolds() {
@@ -143,8 +144,28 @@ function releaseFolds() {
   h.colors.forEach(showFolded);
 }
 
+// The new cards have gone round: leave them in hand for a few seconds, then announce the folds.
+function lookThenFold(g, folds) {
+  const cards = HAND_SIZES[COLORS.length][g.hand_number - 1];
+  const colors = folds.filter((c) => g.players[c].folded);
+  heldFolds = {
+    colors: new Set(colors),
+    players: Object.fromEntries(colors.map((c) => [c, { cards, face_down: cards }])),
+    myHand: g.folded_hand,
+    look: true,
+    timer: setTimeout(() => {
+      if (!state || !state.game) { heldFolds = null; return; } // left the game meanwhile
+      releaseFolds();
+      render();
+    }, g.fold_look * 1000),
+  };
+  render();
+}
+
 function onState(s) {
-  releaseFolds(); // a new update before the last move finished showing: announce its folds now
+  // A new update before the last move finished showing: announce its folds now. But one with no new
+  // play (someone's connection dropped, say) doesn't cut short a look at the new cards.
+  if (!(heldFolds && heldFolds.look && s.game && s.game.turn_seq === lastSeq)) releaseFolds();
   const prevSeq = lastSeq;
   const prevPhase = state ? state.phase : null;
   const prevGame = state && state.game;
@@ -188,7 +209,10 @@ function onState(s) {
   const newHand = s.game && lastHandKey !== null && handKey !== lastHandKey && (fresh || fromLobby);
   lastHandKey = handKey;
   const folds = (fresh || fromLobby) && s.game.folded ? s.game.folded.slice() : [];
-  if (newHand) startDeal(s.game, () => folds.forEach(showFolded));
+  if (newHand) startDeal(s.game, () => {
+    if (folds.length && s.game.fold_look) lookThenFold(s.game, folds);
+    else folds.forEach(showFolded);
+  });
   else if (folds.length && moveMs && prevGame) {
     // Fold only once the pegs have finished moving.
     const prevLaid = prevGame.laid && prevGame.laid.color === s.you.seat ? prevGame.laid.index : null;

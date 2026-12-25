@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from ..cards import parse_card
 from ..replay import turn_paths
 from ..rules import SPLIT_RANK
 from . import settings
@@ -87,6 +88,7 @@ class RoomViews:
             "skip_by": game.skip_by if game.skip_pending else None,  # who jacked the current player
             "jacked": game.last_jacked,  # the last play was a jacked player laying a card
             "folded": game.last_folded,  # who folded after the last play, in order (and if in the next hand)
+            "fold_look": self.fold_look(),  # seconds to look at the new cards before showing those folds
             "winners": [p.color for p in game.winners()],
             "log": game.log[-settings.LOG_LINES:],
             "last_moved": [list(k) for k in game.last_moved],
@@ -94,6 +96,7 @@ class RoomViews:
             "players": players,
             "pegs": pegs_json(game.players),
             "hand": [],
+            "folded_hand": [],  # your own cards, if you folded this hand: shown until the fold is announced
             "moves": None,
             "joker": None,
             "playable": None,
@@ -111,6 +114,11 @@ class RoomViews:
         if me and me.seat:
             seat_player = game.player(me.seat)
             view["hand"] = [card_json(c) for c in seat_player.hand]
+            if me.seat in game.folded:
+                # Someone stuck folds as soon as the hand is dealt, so their hand is already empty.
+                fold = next((e for e in reversed(game.history)
+                             if e["event"] == "fold" and e["color"] == me.seat), None)
+                view["folded_hand"] = [card_json(parse_card(c)) for c in fold["cards"]] if fold else []
             if me.seat == current.color and self.phase == PLAYING and not game.skip_pending:
                 # A 7's moves aren't listed: the page asks for them a piece at a time (see seven()).
                 own = current.color
