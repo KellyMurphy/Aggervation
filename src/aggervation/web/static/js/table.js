@@ -3,7 +3,12 @@
 
 function myTurn() {
   const g = state.game;
-  return state.phase === "playing" && g && !g.review && !dealing && !lessonDone() && state.you.seat === g.current;
+  return state.phase === "playing" && g && !g.review && !dealing && !lookingAtDeal() && !lessonDone() && state.you.seat === g.current;
+}
+
+// The new hand has been dealt, and someone who can't play it is getting a look before they fold.
+function lookingAtDeal() {
+  return !!(heldFolds && heldFolds.look);
 }
 
 // A player as named in messages: "You", a person's name, or their colour for a computer.
@@ -32,11 +37,12 @@ function renderTable() {
   // Turn line
   let turn;
   if (s.phase === "over") turn = "Game over";
+  else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
+  else if (lookingAtDeal()) turn = "Looking at the new cards";
   else if (g.review) {
     const secs = Math.max(0, Math.ceil((reviewEnds - Date.now()) / 1000));
     turn = `Hand over - next hand in ${secs}s`;
   }
-  else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
   else if (myTurn()) turn = "Your turn";
   else if (lessonDone() && g.current === s.you.seat) turn = "Well done!";
   else {
@@ -53,7 +59,11 @@ function renderTable() {
   // Prompt
   const mine = myTurn();
   let prompt = "";
-  if (g.review) prompt = "Have a look at the cards everyone played.";
+  if (dealing) prompt = "";
+  else if (lookingAtDeal()) {
+    if (heldFolds.colors.has(s.you.seat)) prompt = "None of your cards can be played, so you'll have to fold this hand.";
+  }
+  else if (g.review) prompt = "Have a look at the cards everyone played.";
   else if (mine) {
     prompt = g.skip_pending
       ? `Jacked${g.skip_by ? ` by ${whoIs(g.skip_by)}` : ""}! Pick a card to lay without moving.`
@@ -179,7 +189,9 @@ function heldFold(color) {
 }
 
 function renderSeats() {
-  const s = state, g = s.game, review = g.review;
+  const s = state, g = s.game;
+  // If nobody could play the new hand it's over already, but it's dealt and looked at first.
+  const review = dealing || lookingAtDeal() ? null : g.review;
   showSeatAreas();
   for (const color of COLORS) {
     const el = $(`seat-${sideOf(color)}`);
@@ -218,6 +230,12 @@ function renderSeats() {
       // Only what's been dealt so far. Someone who'll fold holds theirs until the deal is done.
       const got = dealing.got[color];
       if (color === s.you.seat && !p.folded) renderMyHand(hand, Math.min(got, g.hand.length));
+      else if (color === s.you.seat) for (const c of g.folded_hand.slice(0, got)) {
+        // I'm about to fold these: face up like any other deal, so I can see why.
+        const b = cardEl(c);
+        b.disabled = true;
+        hand.appendChild(b);
+      }
       else for (let i = 0; i < (p.folded ? got : Math.min(got, p.face_down)); i++) {
         hand.appendChild(cardEl(null, "small"));
       }
