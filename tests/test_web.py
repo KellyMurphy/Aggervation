@@ -859,7 +859,9 @@ def test_pause_after_a_hand_shows_its_cards(monkeypatch):
     finish_hand(room)
     assert room.reviewing()
     review = room.view("a")["game"]["review"]
-    assert review and 0 < review["seconds"] <= 5
+    # Longer when players folded at the end of the hand: each fold is announced first.
+    folds = settings.FOLD_DELAY * len(room.game.last_folded)
+    assert review and folds < review["seconds"] <= 5 + folds
     assert sum(len(v) for v in review["played"].values()) > 0
     # The next hand isn't dealt yet: nobody, person or computer, knows their new cards.
     assert room.game.deal_pending

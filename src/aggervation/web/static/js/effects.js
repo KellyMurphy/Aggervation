@@ -156,7 +156,10 @@ function announce(fly) {
 function nextFlyout() {
   flyQueue.shift();
   if (flyQueue.length) showFlyout(flyQueue[0]);
-  else $("flyout")?.classList.add("hidden");
+  else {
+    $("flyout")?.classList.add("hidden");
+    showNext();
+  }
 }
 
 function showJacked(j) {
@@ -169,8 +172,10 @@ function showJacked(j) {
   });
 }
 
-function showFolded(color) {
+// ``onShow`` runs as it comes up (others may be ahead of it).
+function showFolded(color, onShow) {
   announce({
+    onShow,
     from: color,
     text: state.you.seat === color ? "You have no playable Cards, Folding" : `${whoIs(color)} folds`,
     card: null, // face down: the cards they couldn't play
@@ -187,6 +192,7 @@ function showHome(color) {
 }
 
 function showFlyout(f) {
+  f.onShow?.();
   let box = $("flyout");
   if (!box) {
     box = document.createElement("div");

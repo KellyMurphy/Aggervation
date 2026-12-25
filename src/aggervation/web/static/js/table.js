@@ -3,7 +3,7 @@
 
 function myTurn() {
   const g = state.game;
-  return state.phase === "playing" && g && !g.review && !dealing && !lookingAtDeal() && !lessonDone() && state.you.seat === g.current;
+  return state.phase === "playing" && g && !g.review && !showing() && !lessonDone() && state.you.seat === g.current;
 }
 
 // The new hand has been dealt, and someone who can't play it is getting a look before they fold.
@@ -26,6 +26,8 @@ function seatName(color) {
 
 function renderTable() {
   const s = state, g = s.game;
+  const current = turnShown();
+  const review = showing() ? null : g.review; // the hand's last turns are shown before it's looked over
   if (!boardBuilt) buildBoard();
   // First, so the board below knows a laid card is selected (its pegs become clickable at once).
   syncLaid();
@@ -39,20 +41,23 @@ function renderTable() {
   if (s.phase === "over") turn = "Game over";
   else if (dealing) turn = `${seatName(g.dealer)} ${g.dealer === s.you.seat ? "are" : "is"} dealing`;
   else if (lookingAtDeal()) turn = "Looking at the new cards";
-  else if (g.review) {
+  else if (review) {
     const secs = Math.max(0, Math.ceil((reviewEnds - Date.now()) / 1000));
     turn = `Hand over - next hand in ${secs}s`;
   }
   else if (myTurn()) turn = "Your turn";
-  else if (lessonDone() && g.current === s.you.seat) turn = "Well done!";
+  else if (lessonDone() && current === s.you.seat) turn = "Well done!";
   else {
-    const seat = s.seats[g.current];
-    turn = `${seatName(g.current)}'s turn` + (seat.kind === "computer" ? " (computer)" : "") +
+    const seat = s.seats[current];
+    turn = (current === s.you.seat ? "Your turn" : `${seatName(current)}'s turn`) + (seat.kind === "computer" ? " (computer)" : "") +
       (seat.kind === "human" && !seat.connected ? " (disconnected)" : "");
   }
-  if (g.control !== g.current && s.phase === "playing" && !g.review) turn += ` - moving ${pegsOf(g.controls)}`;
+  const { control, controls } = g.players[current];
+  if (control !== current && s.phase === "playing" && !review && !dealing && !lookingAtDeal()) {
+    turn += ` - moving ${pegsOf(controls || [control])}`;
+  }
   $("turn").textContent = turn;
-  $("turn").style.color = g.review ? "" : darken(HEX[g.current], 0.15);
+  $("turn").style.color = review ? "" : darken(HEX[current], 0.15);
 
   renderSeats();
 
@@ -63,7 +68,7 @@ function renderTable() {
   else if (lookingAtDeal()) {
     if (heldFolds.colors.has(s.you.seat)) prompt = "None of your cards can be played, so you'll have to fold this hand.";
   }
-  else if (g.review) prompt = "Have a look at the cards everyone played.";
+  else if (review) prompt = "Have a look at the cards everyone played.";
   else if (mine) {
     prompt = g.skip_pending
       ? `Jacked${g.skip_by ? ` by ${whoIs(g.skip_by)}` : ""}! Pick a card to lay without moving.`
@@ -92,7 +97,7 @@ function renderTable() {
   for (const color of COLORS) {
     const p = g.players[color], seat = s.seats[color];
     const div = document.createElement("div");
-    div.className = "player" + (color === g.current && s.phase === "playing" ? " current" : "");
+    div.className = "player" + (color === current && s.phase === "playing" ? " current" : "");
     seatStyle(div, color);
     const lines = [];
     const held = heldFold(color);
@@ -118,7 +123,9 @@ function renderTable() {
   // Log, newest first
   const log = $("log");
   log.innerHTML = "";
-  for (const line of g.log.slice().reverse()) {
+  // A fold's line comes with its announcement. (They're the newest lines, one for each fold.)
+  const told = heldFolds ? g.log.slice(0, -heldFolds.colors.size) : g.log.slice();
+  for (const line of told.reverse()) {
     const li = document.createElement("li");
     li.textContent = line;
     log.appendChild(li);
@@ -183,22 +190,21 @@ function cardEl(card, cls = "") {
   return b;
 }
 
-// What a player held before the last play, while their fold waits for its pegs to move.
+// What a player holds while their fold waits to be shown.
 function heldFold(color) {
   return heldFolds && heldFolds.colors.has(color) ? heldFolds.players[color] : null;
 }
 
 function renderSeats() {
   const s = state, g = s.game;
-  // If nobody could play the new hand it's over already, but it's dealt and looked at first.
-  const review = dealing || lookingAtDeal() ? null : g.review;
+  const review = showing() ? null : g.review; // the hand's last turns are shown before it's looked over
   showSeatAreas();
   for (const color of COLORS) {
     const el = $(`seat-${sideOf(color)}`);
     const p = g.players[color], seat = s.seats[color];
     el.innerHTML = "";
     seatStyle(el, color);
-    el.classList.toggle("current", !review && s.phase === "playing" && color === g.current);
+    el.classList.toggle("current", !review && s.phase === "playing" && color === turnShown());
 
     const label = document.createElement("div");
     label.className = "seat-label";

@@ -12,6 +12,7 @@ function enterRoom(c) {
 function leaveRoom(message) {
   code = null;
   resetChat();
+  stopShowing();
   $("elsewhere").classList.add("hidden");
   state = null;
   $("confirm-dialog").close("dismiss"); // a question about this room no longer applies
@@ -31,7 +32,7 @@ function connect() {
   sock.onmessage = (ev) => {
     clearTimeout(pongTimer); // heard from the server, so the connection is alive
     const msg = JSON.parse(ev.data);
-    if (msg.type === "state") onState(msg);
+    if (msg.type === "state") receiveState(msg);
     else if (msg.type === "seven") onSeven(msg);
     else if (msg.type === "chat") onChat(msg);
     else if (msg.type === "chat_error") $("chat-error").textContent = msg.message;
@@ -130,42 +131,96 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !code) checkVersion();
 });
 
-// Players who folded after the last play, held back until that play's pegs have moved:
-// they keep their cards (as they were before the play) and aren't marked folded until then.
-// Also players who can't play the hand just dealt, held back so a person gets a look at it (look: true).
-// {colors: Set, players: {color: previous player info}, myHand: [cards], look, timer}
+// ---------- Showing each turn in order ----------
+// An update holds everything up to the next choice: a play, everyone who folded after it, and whose
+// turn it now is. The page shows those one at a time, and keeps later updates waiting meanwhile, so
+// nobody's hand or turn changes before the turns ahead of it have been shown.
+
+let mover = null; // {color, timer}: whose play is being shown on the board
+
+// Players whose fold hasn't been shown yet, in turn order: until it is, they keep their cards and
+// aren't marked folded. look: true while someone gets a look at a new hand they can't play.
+// {colors: Set, players: {color: {cards, face_down}}, myHand: [cards], look, timer}
 let heldFolds = null;
 
-function releaseFolds() {
-  if (!heldFolds) return;
-  const h = heldFolds;
-  heldFolds = null;
-  clearTimeout(h.timer);
-  h.colors.forEach(showFolded);
+let laterStates = []; // updates to show next, oldest first
+const LANDED_MS = 50; // a frame or two, so a peg is drawn in its hole before anything else changes
+const WAITING_MAX = 3; // further behind than this (the phone was asleep, say): skip to the newest
+
+// Is something still to be shown before the next player's turn?
+function showing() {
+  return !!(mover || heldFolds || dealing);
 }
 
-// The new cards have gone round: leave them in hand for a few seconds, then announce the folds.
-function lookThenFold(g, folds) {
-  const cards = HAND_SIZES[COLORS.length][g.hand_number - 1];
-  const colors = folds.filter((c) => g.players[c].folded);
+// Whose turn the page is showing. The server is often further on.
+function turnShown() {
+  if (mover) return mover.color;
+  if (heldFolds) return heldFolds.colors.values().next().value;
+  return state.game.current;
+}
+
+function receiveState(s) {
+  const last = laterStates.at(-1);
+  if (last && last.game.turn_seq === s.game?.turn_seq) laterStates[laterStates.length - 1] = s; // the same turn, updated
+  else if (state && state.game && s.game && !document.hidden && laterStates.length < WAITING_MAX &&
+    // An announcement still up delays the next play too, but never my own.
+    (laterStates.length || showing() || (flyQueue.length && state.game.current !== state.you.seat))) laterStates.push(s);
+  else {
+    if (laterStates.length || showing()) stopShowing();
+    onState(s);
+  }
+}
+
+// Something has finished being shown: on to the next update, if one is waiting.
+function showNext() {
+  while (laterStates.length && !showing() && !flyQueue.length) onState(laterStates.shift());
+}
+
+// Drop whatever is being shown or waiting (leaving the game, or skipping to the newest update).
+function stopShowing() {
+  clearTimeout(mover?.timer);
+  clearTimeout(heldFolds?.timer);
+  mover = heldFolds = null;
+  laterStates = [];
+  flyQueue.splice(1); // the one on screen finishes by itself
+  stopDeal();
+}
+
+function holdFolds(folds, handSize, g) {
+  if (!folds.length) return;
   heldFolds = {
-    colors: new Set(colors),
-    players: Object.fromEntries(colors.map((c) => [c, { cards, face_down: cards }])),
+    colors: new Set(folds),
+    players: Object.fromEntries(folds.map((c) => [c, { cards: handSize(c), face_down: handSize(c) }])),
     myHand: g.folded_hand,
-    look: true,
-    timer: setTimeout(() => {
-      if (!state || !state.game) { heldFolds = null; return; } // left the game meanwhile
-      releaseFolds();
-      render();
-    }, g.fold_look * 1000),
+    look: false,
+    timer: null,
   };
+}
+
+// Announce the folds one after another. Each player's cards go as their own announcement comes up.
+function announceFolds() {
+  if (!heldFolds) return;
+  heldFolds.look = false;
+  for (const color of [...heldFolds.colors]) {
+    showFolded(color, () => {
+      if (!heldFolds) return;
+      heldFolds.colors.delete(color);
+      if (!heldFolds.colors.size) heldFolds = null;
+      if (state && state.game) render();
+    });
+  }
+}
+
+// The new cards have gone round. A person who can't play theirs gets a few seconds to look at them.
+function afterDeal(g) {
+  if (!heldFolds) { setTimeout(showNext); return; } // not at once: onState may still be running
+  if (!g.fold_look) { announceFolds(); return; }
+  heldFolds.look = true;
+  heldFolds.timer = setTimeout(announceFolds, g.fold_look * 1000);
   render();
 }
 
 function onState(s) {
-  // A new update before the last move finished showing: announce its folds now. But one with no new
-  // play (someone's connection dropped, say) doesn't cut short a look at the new cards.
-  if (!(heldFolds && heldFolds.look && s.game && s.game.turn_seq === lastSeq)) releaseFolds();
   const prevSeq = lastSeq;
   const prevPhase = state ? state.phase : null;
   const prevGame = state && state.game;
@@ -208,25 +263,30 @@ function onState(s) {
   const fromLobby = lastHandKey === "lobby" && s.game;
   const newHand = s.game && lastHandKey !== null && handKey !== lastHandKey && (fresh || fromLobby);
   lastHandKey = handKey;
-  const folds = (fresh || fromLobby) && s.game.folded ? s.game.folded.slice() : [];
-  if (newHand) startDeal(s.game, () => {
-    if (folds.length && s.game.fold_look) lookThenFold(s.game, folds);
-    else folds.forEach(showFolded);
-  });
-  else if (folds.length && moveMs && prevGame) {
-    // Fold only once the pegs have finished moving.
-    const prevLaid = prevGame.laid && prevGame.laid.color === s.you.seat ? prevGame.laid.index : null;
-    heldFolds = {
-      colors: new Set(folds),
-      players: prevGame.players,
-      myHand: (prevGame.hand || []).filter((_, i) => i !== prevLaid),
-      timer: setTimeout(() => { releaseFolds(); if (state) render(); }, moveMs),
-    };
-  } else folds.forEach(showFolded);
+  const folds = (fresh || fromLobby) && s.game.folded
+    ? s.game.folded.filter((c) => s.game.players[c].folded) : [];
+  if (newHand) {
+    const size = HAND_SIZES[COLORS.length][s.game.hand_number - 1];
+    holdFolds(folds, () => size, s.game);
+    startDeal(s.game, () => afterDeal(s.game));
+  } else if (fresh && prevGame) {
+    // The player who just played may fold too, with one card fewer than before.
+    const player = prevGame.current;
+    holdFolds(folds, (c) => prevGame.players[c].cards - (c === player ? 1 : 0), s.game);
+    if (moveMs) {
+      mover = { color: player, timer: setTimeout(() => {
+        mover = null;
+        announceFolds();
+        render();
+        showNext();
+      }, moveMs + LANDED_MS) };
+    }
+  }
   const review = s.game && s.game.review;
   reviewEnds = review ? Date.now() + review.seconds * 1000 : 0;
   clearInterval(reviewTimer);
   if (review) reviewTimer = setInterval(() => { if (state) render(); }, 500);
+  if (!mover && !newHand) announceFolds(); // no pegs to wait for
   render();
 }
 
