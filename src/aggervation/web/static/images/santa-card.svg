@@ -1,0 +1,46 @@
+<!-- Santa for the backs of the Christmas cards: the one on the board (drawSanta in js/boardart.js). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-168 -168 336 336" width="336" height="336" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <radialGradient id="santa-sky" cy="40%" r="65%">
+      <stop stop-color="#47748a"/><stop offset="1" stop-color="#142f40"/>
+    </radialGradient>
+    <linearGradient id="santa-red" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#d13a35"/><stop offset="1" stop-color="#8f1c20"/>
+    </linearGradient>
+    <linearGradient id="santa-beard" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffdf6"/><stop offset="1" stop-color="#d9dfe0"/>
+    </linearGradient>
+  </defs>
+  <circle r="160" fill="url(#santa-sky)"/>
+  <g>
+    <!-- coat -->
+    <path d="M-62 62 H62 Q118 68 141 76 A160 160 0 0 1 -141 76 Q-118 68 -62 62 Z" fill="url(#santa-red)" stroke="#5f1216" stroke-width="3"/>
+    <!-- hat, folded over to the right -->
+    <path d="M-72 -46 Q-66 -132 6 -138 Q80 -136 104 -48 Q84 -76 60 -80 Q68 -62 70 -46 Z"
+      fill="url(#santa-red)" stroke="#5f1216" stroke-width="3"/>
+    <path d="M60 -80 Q44 -100 22 -104" fill="none" stroke="#5f1216" stroke-width="3"/>
+    <!-- face -->
+    <ellipse cy="-6" rx="66" ry="58" fill="#efb990"/>
+    <circle cx="-40" cy="12" r="15" fill="#e0785f" opacity=".6"/>
+    <circle cx="40" cy="12" r="15" fill="#e0785f" opacity=".6"/>
+    <!-- beard -->
+    <path d="M-68 -26 Q-90 10 -82 50 Q-80 84 -54 98 Q-42 124 -20 124 Q0 142 20 124 Q42 124 54 98
+      Q80 84 82 50 Q90 10 68 -26 Q62 10 42 24 Q20 32 0 26 Q-20 32 -42 24 Q-62 10 -68 -26 Z"
+      fill="url(#santa-beard)" stroke="#a9b5b8" stroke-width="2.5"/>
+    <path d="M-52 58 Q-46 82 -30 92 M52 58 Q46 82 30 92 M-16 76 Q-14 98 0 110 M20 72 Q20 86 12 96"
+      fill="none" stroke="#b9c4c6" stroke-width="3"/>
+    <!-- mouth, moustache, nose -->
+    <path d="M-17 38 Q0 64 17 38 Z" fill="#8d2b2b"/>
+    <path d="M0 22 Q-18 10 -36 22 Q-48 32 -60 26 Q-50 50 -26 46 Q-8 44 0 32 Q8 44 26 46 Q50 50 60 26 Q48 32 36 22 Q18 10 0 22 Z"
+      fill="#fffdf6" stroke="#a9b5b8" stroke-width="2.5"/>
+    <ellipse cy="12" rx="13" ry="11" fill="#dc8064"/><ellipse cx="-4" cy="8" rx="4" ry="3" fill="#f6c4ab"/>
+    <!-- eyes and brows -->
+    <circle cx="-25" cy="-8" r="6.5" fill="#2b1c16"/><circle cx="25" cy="-8" r="6.5" fill="#2b1c16"/>
+    <circle cx="-23" cy="-10" r="2.2" fill="#fff"/><circle cx="27" cy="-10" r="2.2" fill="#fff"/>
+    <path d="M-38 -23 Q-26 -32 -14 -24 M38 -23 Q26 -32 14 -24" fill="none" stroke="#fffdf6" stroke-width="8"/>
+    <!-- fur band and bobble -->
+    <rect x="-84" y="-66" width="168" height="33" rx="16.5" fill="url(#santa-beard)" stroke="#a9b5b8" stroke-width="2.5"/>
+    <circle cx="106" cy="-38" r="19" fill="url(#santa-beard)" stroke="#a9b5b8" stroke-width="2.5"/>
+  </g>
+  <circle r="160" fill="none" stroke="#f5e6c3" stroke-width="12"/>
+</svg>

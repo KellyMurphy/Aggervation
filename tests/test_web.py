@@ -1039,6 +1039,14 @@ def test_seasonal_themes_have_their_dates_and_stay_off_the_list(client):
     assert ".new-year-only" in client.get("/static/style.css").text
 
 
+def test_only_the_christmas_cards_have_santa_on_the_back(client):
+    css = client.get("/static/style.css").text
+    rules = [rule for rule in css.split("}") if "santa-card.svg" in rule]
+    assert len(rules) == 1 and '[data-theme="winter"] .card-back {' in rules[0]
+    picture = client.get("/static/images/santa-card.svg")
+    assert picture.status_code == 200 and picture.headers["content-type"].startswith("image/svg+xml")
+
+
 def test_each_holiday_theme_has_its_look_and_picture(client):
     css = client.get("/static/style.css").text
     pictures = dict(re.findall(r'\[data-theme="(\w+)"\] \{[^}]*--scene: url\("([^"]+)"\)', css))
