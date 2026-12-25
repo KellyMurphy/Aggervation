@@ -686,12 +686,7 @@ class Room(RoomViews):
 
     def _deal_showing(self) -> float:
         """Seconds the pages take to show a new hand going round and anyone folding it."""
-        return settings.DEAL_DELAY + self.fold_look() + self._folds_showing()
-
-    def _folds_showing(self) -> float:
-        """Seconds the pages take to announce who folded, one after another."""
-        return sum(settings.BOT_FOLD_DELAY if c in self.computers else settings.FOLD_DELAY
-                   for c in self.game.last_folded)
+        return settings.DEAL_DELAY + self.fold_look() + settings.FOLD_DELAY * len(self.game.last_folded)
 
     def _my_card(self, token: str, card_idx: int, turn_seq: int):
         """The current player's card, after checking it's really their turn."""
@@ -823,7 +818,7 @@ class Room(RoomViews):
         if self.just_dealt:
             delay += self._deal_showing()
         else:
-            delay += self._folds_showing()
+            delay += settings.FOLD_DELAY * len(self.game.last_folded)
         if now - self.last_change < delay or self.reviewing(now) or now < self.retry_at:
             return False
         color = self._current_color()

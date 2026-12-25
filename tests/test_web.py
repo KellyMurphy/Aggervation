@@ -1231,20 +1231,6 @@ def test_a_person_gets_a_look_at_a_hand_they_must_fold():
     assert room.view("host")["game"]["fold_look"] == 0
 
 
-def test_computers_fold_faster_than_people():
-    room = started_room(("host",))
-    game = room.game
-    person = room.members["host"].seat
-    bots = [c for c in room.order if c != person]
-    game.current_idx = next(i for i, p in enumerate(game.players) if p.color == bots[2])
-    game.last_jacked, game.last_paths = None, []
-    room.just_dealt = False
-    game.last_folded = [person, *bots[:2]]
-    wait = settings.BOT_DELAY + settings.FOLD_DELAY + 2 * settings.BOT_FOLD_DELAY
-    assert not room.computer_should_play(now=room.last_change + wait - 0.1)
-    assert room.computer_should_play(now=room.last_change + wait + 0.1)
-
-
 def test_version_can_be_checked_without_a_game(client):
     from aggervation.web import server
 

@@ -20,7 +20,6 @@ DEAL_DELAY = 2.5  # more time after a hand is dealt, for the cards to be shown g
 # More time for each player who folded, for the "... folds" announcement. It's shown after the last
 # move has played out (which BOT_DELAY covers), so this is the announcement's full length.
 FOLD_DELAY = 2.6
-BOT_FOLD_DELAY = 1.0  # the same for a computer that folds: its announcement is quicker (effects.js)
 # When a person is dealt a hand they can't play, how long they get to look at it before they're
 # shown folding. The computers, and everyone's pages, wait for it.
 FOLD_LOOK = 4.0

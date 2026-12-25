@@ -130,8 +130,7 @@ function stopDeal() {
 
 // ---------- Announcements ("Jacked by ...", "... folds", "... is home"): a card zooms out from a seat, then back ----------
 
-const FLY_TIMES = { grow: 550, hold: 1500, back: 550 };
-const FLY_QUICK = { grow: 250, hold: 500, back: 250 }; // a computer folding (BOT_FOLD_DELAY in settings.py)
+const FLY_GROW_MS = 550, FLY_HOLD_MS = 1500, FLY_BACK_MS = 550;
 let flyQueue = [];
 
 // Lay the flyout over the board, so what it shows is centred on the board rather than the window
@@ -175,7 +174,6 @@ function showFolded(color) {
     from: color,
     text: state.you.seat === color ? "You have no playable Cards, Folding" : `${whoIs(color)} folds`,
     card: null, // face down: the cards they couldn't play
-    quick: state.seats[color]?.kind === "computer",
   });
 }
 
@@ -214,22 +212,21 @@ function showFlyout(f) {
   const dx = from.left + from.width / 2 - (to.left + to.width / 2);
   const dy = from.top + from.height / 2 - (to.top + to.height / 2);
   const away = `translate(${dx}px, ${dy}px) scale(0.2)`;
-  const { grow, hold, back } = f.quick ? FLY_QUICK : FLY_TIMES;
-  const total = grow + hold + back;
+  const total = FLY_GROW_MS + FLY_HOLD_MS + FLY_BACK_MS;
   const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (card.animate && !quiet) {
     card.animate([
       { transform: away, opacity: 0.3, offset: 0 },
-      { transform: "none", opacity: 1, offset: grow / total },
-      { transform: "none", opacity: 1, offset: (grow + hold) / total },
+      { transform: "none", opacity: 1, offset: FLY_GROW_MS / total },
+      { transform: "none", opacity: 1, offset: (FLY_GROW_MS + FLY_HOLD_MS) / total },
       { transform: away, opacity: 0, offset: 1 },
     ], { duration: total, easing: "ease-in-out", fill: "forwards" });
     msg.animate([
-      { opacity: 0, offset: 0 }, { opacity: 0, offset: grow / total * 0.6 },
-      { opacity: 1, offset: grow / total }, { opacity: 1, offset: (grow + hold) / total },
-      { opacity: 0, offset: Math.min(1, (grow + hold + 150) / total) }, { opacity: 0, offset: 1 },
+      { opacity: 0, offset: 0 }, { opacity: 0, offset: FLY_GROW_MS / total * 0.6 },
+      { opacity: 1, offset: FLY_GROW_MS / total }, { opacity: 1, offset: (FLY_GROW_MS + FLY_HOLD_MS) / total },
+      { opacity: 0, offset: Math.min(1, (FLY_GROW_MS + FLY_HOLD_MS + 150) / total) }, { opacity: 0, offset: 1 },
     ], { duration: total, fill: "forwards" });
   }
   clearTimeout(showFlyout.timer);
-  showFlyout.timer = setTimeout(nextFlyout, quiet && !f.quick ? 2200 : total);
+  showFlyout.timer = setTimeout(nextFlyout, quiet ? 2200 : total);
 }
