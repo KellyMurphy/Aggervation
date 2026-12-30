@@ -5,7 +5,8 @@ best. The score rewards getting your team's pegs (yours and your partner's)
 round and safely home, and setting opponents back. It also rewards each hole a peg sits further
 up its home, whatever the card: no peg may jump another in home, so pegs packed to the far end
 ("high and tight") leave room for the ones still to come. A peg that a 6 would take back to its
-home entry is worth keeping there, if another peg can use the card.
+home entry is worth keeping there, if another peg can use the card. A block that's holding up an
+opponent's peg is worth keeping shut.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import random
 from .cards import RANKS, Card
 from .game import Game
 from .models import Player, Zone
-from .rules import BACKWARD_STEPS, Move, apply_move, copy_pegs
+from .rules import BACKWARD_STEPS, Move, apply_move, copy_pegs, home_entry_steps
 
 OPPONENT_WEIGHT = 0.7  # how much setting an opponent back is worth vs. moving yourself
 HOME_BONUS = 20  # extra value for a peg being safe in home
@@ -31,6 +32,9 @@ HOME_DEPTH = 4
 # before, saving the whole lap. Enough to move another peg instead, even with a card a few steps smaller,
 # but not to pass up getting a peg home.
 SIX_BONUS = 5
+# Lost for each opponent's peg a play lets go, by moving a team's blocking peg out of its way.
+FREED_COST = 20
+BLOCK_REACH = 13  # a peg this close behind a block, or closer, is held up by it: the furthest one card goes
 SIX_SPOTS = range(1 - BACKWARD_STEPS, 1)  # in steps from the start: past it, a 6 doesn't reach the entry
 
 # When skipped by a jack, lay the least useful card. Laying a jack passes the
@@ -91,6 +95,34 @@ def six_shortcuts(players: list[Player], team: set[str]) -> int:
                for pl in players if pl.color in team for p in pl.pegs)
 
 
+def held_up(players: list[Player], team: set[str]) -> set[tuple[str, int, int]]:
+    """Opponents' pegs waiting close behind one of the team's blocking pegs, with that still to
+    pass on their way home: (color, peg number, hole)."""
+    board = players[0].board
+    held = set()
+    for blocker in players:
+        if blocker.color not in team or not any(p.blocking for p in blocker.pegs):
+            continue
+        for other in players:
+            if other.color in team:
+                continue
+            entry = home_entry_steps(other.color, board)
+            for peg in other.pegs:
+                gap = (blocker.start_index - peg.pos.index) % board.track_len
+                if peg.pos.zone is Zone.TRACK and 0 < gap <= BLOCK_REACH and peg.travelled + gap <= entry:
+                    held.add((other.color, peg.number, peg.pos.index))
+    return held
+
+
+def let_go(held: set[tuple[str, int, int]], after: list[Player], team: set[str]) -> int:
+    """How many of the ``held`` pegs a play set free: still where they were, with no block ahead.
+    (One that was sent back or swapped away wasn't let go.)"""
+    if not held:
+        return 0
+    where = {(pl.color, p.number, p.pos.index) for pl in after for p in pl.pegs if p.pos.zone is Zone.TRACK}
+    return len((held & where) - held_up(after, team))
+
+
 def choose_play(game: Game, rng: random.Random | None = None, card: Card | None = None) -> Play:
     """The card, move, and (for a joker) the rank to play it as, for the current player.
 
@@ -120,6 +152,7 @@ def _best_play(game: Game, rng: random.Random, card: Card | None, even_if_skippe
     """The best-scoring play (ties broken at random), or None if there's no move."""
     player = game.current_player
     team = {p.color for p in game.team(player)}
+    held = held_up(game.players, team)
     best: list[Play] = []
     best_score = float("-inf")
     for option, as_rank in card_options(player.hand, card):
@@ -128,6 +161,7 @@ def _best_play(game: Game, rng: random.Random, card: Card | None, even_if_skippe
             apply_move(trial, player.color, move)
             score = evaluate(trial, team) - (JOKER_COST if option.is_joker else 0)
             score += HOME_DEPTH * home_depth(trial, team) + SIX_BONUS * six_shortcuts(trial, team)
+            score -= FREED_COST * let_go(held, trial, team)
             if score > best_score + 1e-9:
                 best, best_score = [(option, move, as_rank)], score
             elif abs(score - best_score) <= 1e-9:
