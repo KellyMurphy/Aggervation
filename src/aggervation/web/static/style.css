@@ -162,6 +162,8 @@ h2 { margin: 0; }
 .hole { fill: #100d0b; stroke: #3c3228; stroke-width: 2.5; }
 .track-line { fill: none; stroke: #96785566; stroke-width: 3; }
 .peg { stroke: #0007; stroke-width: 2; }
+/* The marked peg beside a name, with "Marks on pegs" ticked */
+.mark-key { width: 1.3em; height: 1.3em; margin-right: 0.3em; vertical-align: -0.3em; }
 .peg.clickable, .marker { cursor: pointer; }
 .ring-select { fill: none; stroke: #fff; stroke-width: 5; pointer-events: none; }
 /* "Aggravation" across the middle of the board, as if burned into the wood */
@@ -587,6 +589,7 @@ button.danger { background: var(--red); color: #fff; border-color: #0006; }
 }
 #chat-lines li { padding: 0.15em 0.2em; }
 #chat-lines li b { color: var(--seat-text, var(--muted)); }
+#chat-lines li.from-admin { border-left: 4px solid #ffd400; padding-left: 0.5em; font-weight: 700; }
 #chat-form { display: flex; gap: 0.4em; }
 #chat-form input { flex: 1; min-width: 0; }
 #chat-panel .error:empty { display: none; }

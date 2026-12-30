@@ -10,6 +10,7 @@ from aggervation.game import Game
 from aggervation.web import admin as admin_mod
 from aggervation.web import server
 from aggervation.web.admin import admin_app
+from aggervation.web.rooms import Room
 from aggervation.web.settings import PLAYING
 
 KEY = "test-admin-key"
@@ -231,3 +232,27 @@ def test_admin_page_can_load_the_games_picture(admin):
     css = admin.get("/static/admin.css").text
     assert 'url("game/images/lakeside-fire.png")' in css
     assert admin.get("/static/game/images/lakeside-fire.png").headers["content-type"] == "image/png"
+
+
+def test_a_message_goes_to_every_room_from_admin(admin):
+    rooms = [server.manager.create("host", "Kelly"), started_room("Sam")]
+    seen = [r.last_human for r in rooms]
+    with TestClient(server.app).websocket_connect(f"/ws/{rooms[0].code}?token=host&name=Kelly") as ws:
+        assert ws.receive_json()["type"] == "state"
+        sent = admin.post("/api/message", headers=H, json={"text": "  Restarting \n soon "})
+        assert sent.json() == {"games": 2}
+        msg = ws.receive_json()
+        assert msg["type"] == "chat" and msg["lines"][0]["name"] == "Admin"
+    for room in rooms:
+        line = room.chat[-1]
+        assert (line["name"], line["text"], line["admin"]) == ("Admin", "Restarting soon", True)
+        assert Room.from_state(json.loads(json.dumps(room.to_state()))).chat[-1]["admin"] is True
+    assert rooms[1].last_human == seen[1]  # it isn't someone playing
+
+
+def test_a_message_needs_the_key_and_some_words(admin):
+    room = server.manager.create("host", "Kelly")
+    assert admin.post("/api/message", json={"text": "hi"}).status_code == 401
+    assert admin.post("/api/message", headers=H, json={"text": "  "}).status_code == 400
+    assert admin.post("/api/message", headers=H, json={"text": "x" * 201}).status_code == 400
+    assert room.chat == []

@@ -32,6 +32,11 @@
           <tbody id="rooms"></tbody>
         </table>
         <p id="no-rooms" class="hint hidden">No games right now.</p>
+        <form id="message-form" class="message" autocomplete="off">
+          <input id="message-text" maxlength="200" placeholder="Message from Admin" aria-label="Message to all rooms">
+          <button>Send to all rooms</button>
+        </form>
+        <p id="message-note" class="hint" role="status"></p>
       </div>
       <div class="panel">
         <h2>Bug reports <span id="report-count" class="hint"></span></h2>

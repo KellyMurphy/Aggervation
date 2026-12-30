@@ -13,8 +13,8 @@ because each one pays off turns later.
 Decided 2026-12-01: the advanced bot is an option, not a replacement.
 
 - **The current bot stays the default.** It's a good match for new and casual players, so don't make
-  it smarter or change how it plays. (Two bits of basic play have been added since: packing home, and
-  keeping a peg in range of the 6 shortcut.)
+  it smarter or change how it plays. (Three bits of basic play have been added since: packing home,
+  keeping a peg in range of the 6 shortcut, and keeping a block shut while it holds up an opponent.)
 - **The advanced bot is "Hard Mode",** a setting you choose for the computer players.
 - Build the advanced bot as its own player alongside `bot.py`, so the two can be compared and played
   against each other.

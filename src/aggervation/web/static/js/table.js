@@ -116,6 +116,7 @@ function renderTable() {
     div.innerHTML = `<div class="pname"></div>` + lines.map(() => '<div class="pstat"></div>').join("");
     div.querySelector(".pname").textContent =
       `${title(color)}: ${seat.kind === "computer" ? "Computer" : seatName(color)}`;
+    addMarkKey(div.querySelector(".pname"), color);
     div.querySelectorAll(".pstat").forEach((el, i) => { el.textContent = lines[i]; });
     players.appendChild(div);
   }
@@ -216,6 +217,7 @@ function renderSeats() {
     if (g.dealer === color) tags.push("dealer");
     if (seat.kind === "human" && !seat.connected) tags.push("away");
     label.textContent = `${title(color)}: ${who}`;
+    addMarkKey(label, color);
     if (tags.length) {
       const t = document.createElement("span");
       t.className = "tag";

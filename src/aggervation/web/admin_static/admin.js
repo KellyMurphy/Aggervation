@@ -63,6 +63,7 @@ async function checkVersion() {
     $("review-note").textContent = "The admin portal was updated: it will reload once this review is saved";
     return;
   }
+  if ($("message-text").value.trim()) return; // half-written: reload once it's sent or cleared
   sessionStorage.aggAdminFilters = JSON.stringify(Object.fromEntries(
     FILTERS.map((id) => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
   location.reload();
@@ -124,6 +125,21 @@ function signOut(message = "") {
 $("sign-in").onclick = signIn;
 $("key").addEventListener("keydown", (e) => { if (e.key === "Enter") signIn(); });
 $("sign-out").onclick = () => signOut();
+
+// A message from "Admin" in every game's chat.
+$("message-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const button = $("message-form").querySelector("button");
+  button.disabled = true; // no sending it twice
+  try {
+    const { games } = await api("/api/message", "POST", { text: $("message-text").value });
+    $("message-text").value = "";
+    $("message-note").textContent = games ? `Sent to ${games} room${games === 1 ? "" : "s"}` : "No rooms to send it to right now";
+  } catch (err) {
+    if (err.message !== "unauthorized") $("message-note").textContent = `Not sent: ${err.message}`;
+  }
+  button.disabled = false;
+};
 
 // ---------- Lists: games in progress, bug reports ----------
 

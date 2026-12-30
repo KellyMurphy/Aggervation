@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aggervation import hard_bot
-from aggervation.boards import BOARD_4
+from aggervation.boards import ALL_COLORS, BOARD_4
 from aggervation.cards import Card
 from aggervation.game import Game
 from aggervation.models import PegPos
@@ -1034,9 +1034,18 @@ def test_seasonal_themes_have_their_dates_and_stay_off_the_list(client):
     assert listed == ["snow", "lakeside", "default", "gameday"]
     options = re.findall(r'<option value="(\w+)">', client.get("/").text)
     assert set(seasons) | set(listed) <= set(options)
-    entry = re.search(r'<article class="([^"]+)">\s*<time datetime="2026-12-30"', client.get("/whats-new").text)
+    entry = re.search(r'<article class="([^"]+)">\s*<time datetime="2026-12-30">[^<]*</time>\s*<h2>New Year',
+                      client.get("/whats-new").text)
     assert "new-year-only" in entry.group(1).split()
     assert ".new-year-only" in client.get("/static/style.css").text
+
+
+def test_every_colour_has_a_mark_for_its_pegs(client):
+    art = client.get("/static/js/boardart.js").text
+    marks = re.search(r"const MARKS = \{(.*?)\n\};", art, re.DOTALL).group(1)
+    shapes = dict(re.findall(r"^  (\w+): (\[.*\]),", marks, re.MULTILINE))
+    assert set(shapes) == set(ALL_COLORS)
+    assert len(set(shapes.values())) == len(ALL_COLORS)  # no two alike
 
 
 def test_only_the_christmas_cards_have_santa_on_the_back(client):

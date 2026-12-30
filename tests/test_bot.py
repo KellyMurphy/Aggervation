@@ -189,3 +189,55 @@ def test_bot_counts_only_the_spots_a_six_gets_home_from():
         reaches = trial[0].pegs[0].travelled > 80
         assert bot.six_shortcuts(game.players, {"RED"}) == reaches, travelled
     assert peg.pos.zone is Zone.TRACK
+
+
+def blocked_green() -> Game:
+    """Bug report 20261226-142652-CWHM-AVVF-cabe86: Red's peg blocks its start with Green's stuck
+    one hole behind. It's Blue's turn (Red's partner)."""
+    game = setup()
+    place(game, "RED", 0, 85)
+    place(game, "RED", 1, 94)
+    place(game, "RED", 2, 54)
+    place(game, "RED", 3, 0).blocking = True
+    place(game, "GREEN", 0, 92)
+    place(game, "GREEN", 1, 71)
+    place(game, "BLUE", 0, 0)
+    place(game, "BLUE", 1, 80)
+    place(game, "YELLOW", 0, 94)
+    place(game, "YELLOW", 1, 92)
+    place(game, "YELLOW", 2, 88)
+    game.current_idx = [p.color for p in game.players].index("BLUE")
+    game.player("BLUE").hand = [Card("10", "S"), Card("J", "D"), Card("7", "H"), Card("A", "S")]
+    return game
+
+
+def test_bot_keeps_its_partners_block_shut_on_an_opponent():
+    game = blocked_green()
+    for seed in range(10):
+        card, move, _ = choose_play(game, random.Random(seed))
+        trial = bot.copy_pegs(game.players)
+        bot.apply_move(trial, "BLUE", move)
+        assert trial[0].pegs[3].blocking, (card, move.describe())
+
+
+def test_bot_opens_a_block_that_holds_nobody_up():
+    game = blocked_green()
+    place(game, "GREEN", 1, 40)  # now well short of the block
+    assert bot.held_up(game.players, {"RED", "BLUE"}) == set()
+    _card, move, _ = choose_play(game, random.Random(0))
+    trial = bot.copy_pegs(game.players)
+    bot.apply_move(trial, "BLUE", move)
+    assert not trial[0].pegs[3].blocking
+
+
+def test_an_opponent_sent_back_was_not_let_go():
+    game = blocked_green()
+    team = {"RED", "BLUE"}
+    held = bot.held_up(game.players, team)
+    assert len(held) == 1
+    trial = bot.copy_pegs(game.players)
+    trial[0].pegs[3].blocking = False
+    assert bot.let_go(held, trial, team) == 1
+    green = trial[1].pegs[1]
+    green.travelled, green.pos = 0, green.pos.base(1)
+    assert bot.let_go(held, trial, team) == 0

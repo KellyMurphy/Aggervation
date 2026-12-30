@@ -132,6 +132,7 @@
           <option value="gameday">Game Day</option>
         </select>
       </label>
+      <label class="check"><input type="checkbox" id="lobby-peg-marks"> Marks on pegs: a shape for each colour</label>
       <button id="start" class="primary">Start game</button>
       <button id="quit-lobby">Quit</button>
       <p id="lobby-note" class="hint"></p>
@@ -207,7 +208,8 @@
           <label class="theme-row" for="game-theme">Your theme
             <select id="game-theme" aria-describedby="game-theme-note"></select>
           </label>
-          <div id="game-theme-note" class="hint">Only changes your view.</div>
+          <label class="check"><input type="checkbox" id="table-peg-marks" aria-describedby="game-theme-note"> Marks on pegs</label>
+          <div id="game-theme-note" class="hint">These only change your view.</div>
           <div class="hint report-note"></div>
           <button class="show-news">What's new</button>
         </div>
@@ -317,6 +319,7 @@
   <script defer src="/static/js/common.js"></script>
   <script defer src="/static/js/boardart.js"></script>
   <script defer src="/static/js/peganim.js"></script>
+  <script defer src="/static/js/pegmarks.js"></script>
   <script defer src="/static/js/home.js"></script>
   <script defer src="/static/js/connection.js"></script>
   <script defer src="/static/js/screens.js"></script>

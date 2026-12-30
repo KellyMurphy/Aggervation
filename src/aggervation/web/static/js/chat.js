@@ -50,10 +50,11 @@ function onChat(msg) {
     const who = document.createElement("b");
     who.textContent = line.name + ": ";
     if (line.color) seatStyle(li, line.color);
+    li.classList.toggle("from-admin", !!line.admin); // so a player who calls themselves Admin doesn't look the same
     li.append(who, document.createTextNode(line.text));
     li.title = new Date(line.at * 1000).toLocaleTimeString();
     box.append(li);
-    if (!msg.earlier && line.name !== state?.you?.name && !chatOpen()) chatUnread++;
+    if (!msg.earlier && (line.admin || line.name !== state?.you?.name) && !chatOpen()) chatUnread++;
   }
   showUnread();
   if (atBottom || msg.earlier) box.scrollTop = box.scrollHeight;

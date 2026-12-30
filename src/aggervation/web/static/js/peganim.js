@@ -14,7 +14,8 @@ const LIFT_SCALE = 1.5;
 // one after another: the parts of a 7 in the order they were chosen, then any peg knocked home.
 // Draws into ``layer`` (an SVG group); ``holeXY(color, zone, index)`` says where a hole is. ``keys``
 // in the answer are the pegs it draws ("RED:0"), for the page to leave out until ``onEnd``.
-function animateLegs(legs, layer, holeXY, onEnd) {
+// ``drawTop(group, color)`` draws what's on top of a peg: the shine, unless the page passes its own.
+function animateLegs(legs, layer, holeXY, onEnd, drawTop = (g) => drawShine(g)) {
   const steps = [...new Set(legs.map((l) => l.step ?? 0))].sort((a, b) => a - b);
   const pegKey = (l) => `${l.color}:${l.num}`;
   // Pegs knocked home fly straight there: a leg of just [from, base hole].
@@ -46,7 +47,7 @@ function animateLegs(legs, layer, holeXY, onEnd) {
       const g = svg("g", {}, layer);
       svg("circle", { cx: 0, cy: 3, r: PEG_R, fill: "#0005" }, g); // shadow, to look lifted
       svg("circle", { cx: 0, cy: 0, r: PEG_R, fill: HEX[t.l.color], class: "peg" }, g);
-      svg("circle", { cx: -4, cy: -4, r: 3, fill: "#fff" }, g);
+      drawTop(g, t.l.color);
       pegs.set(k, { g, legs: [] });
     }
     pegs.get(k).legs.push(t);
