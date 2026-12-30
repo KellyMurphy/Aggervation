@@ -19,6 +19,9 @@
   background: var(--bg);
 }
 
+/* Room for the scrollbar even when there isn't one: the side panel's height changes during play, and the
+   board jumped sideways each time the scrollbar came or went. */
+html { scrollbar-gutter: stable; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; }
 .hidden { display: none !important; }
