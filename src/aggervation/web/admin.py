@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from ..boards import BOARDS
 from ..replay import turn_paths
-from . import reports, store
+from . import reports, settings, store
 from .freshness import FreshStaticFiles, build_version, versioned_page
 
 STATIC = Path(__file__).parent / "admin_static"
@@ -100,6 +100,25 @@ async def list_rooms():
     rooms = [room.summary() for room in list(manager.rooms.values())]
     rooms.sort(key=lambda r: r["idle_seconds"])
     return {"rooms": rooms}
+
+
+class MessageRequest(BaseModel):
+    text: str
+
+
+@admin_app.post("/api/message", dependencies=[Depends(require_key)])
+async def message_everyone(req: MessageRequest):
+    """Say something from "Admin" in the chat of every game."""
+    from .server import manager, send_chat
+
+    text = " ".join(req.text.split())
+    if not text:
+        raise HTTPException(400, "Type a message first")
+    if len(text) > settings.CHAT_MAX:
+        raise HTTPException(400, f"Keep it to {settings.CHAT_MAX} characters")
+    said = [(code, room.admin_say(text)) for code, room in list(manager.rooms.items())]
+    await asyncio.gather(*(send_chat(code, [line]) for code, line in said))
+    return {"games": len(said)}
 
 
 def _report_summaries() -> list[dict]:

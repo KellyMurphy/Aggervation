@@ -3,7 +3,7 @@
 // It uses nothing from the other files.
 "use strict";
 
-const HEX = { RED: "#ed1c24", GREEN: "#009d48", ORANGE: "#f7941d", BLUE: "#034ea2", YELLOW: "#ffd400", PURPLE: "#7f3f98" };
+const HEX = { RED: "#ed1c24", GREEN: "#009d48", ORANGE: "#f7941d", BLUE: "#034ea2", YELLOW: "#ffd400", PURPLE: "#b07cc6" };
 const SVGNS = "http://www.w3.org/2000/svg";
 const HOLE_R = 15, PEG_R = 12, RING_R = 21;
 
@@ -18,6 +18,28 @@ function svg(tag, attrs, parent) {
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   if (parent) parent.appendChild(el);
   return el;
+}
+
+// The shine on a plain peg.
+function drawShine(parent, x = 0, y = 0) {
+  svg("circle", { cx: x - 4, cy: y - 4, r: 3, fill: "#fff", "pointer-events": "none" }, parent);
+}
+
+// A shape for each colour, drawn on its pegs if the player asks (pegmarks.js). Colours that look alike to
+// a colourblind player get shapes that don't: red and green, blue and purple, green and orange, orange and yellow.
+const MARKS = {
+  RED: ["circle", { r: 5 }],
+  GREEN: ["path", { d: "M-2 -7H2V-2H7V2H2V7H-2V2H-7V-2H-2Z" }], // plus
+  ORANGE: ["path", { d: "M0 -7.5L7 5H-7Z" }], // triangle
+  BLUE: ["path", { d: "M0 -7A7 7 0 1 0 0 7A7 7 0 1 0 0 -7ZM0 -3.5A3.5 3.5 0 1 1 0 3.5A3.5 3.5 0 1 1 0 -3.5Z", "fill-rule": "evenodd" }], // ring
+  YELLOW: ["rect", { x: -7.5, y: -2.5, width: 15, height: 5 }], // bar
+  PURPLE: ["rect", { x: -5.5, y: -5.5, width: 11, height: 11 }],
+};
+const DARK_MARKS = ["ORANGE", "YELLOW", "PURPLE"]; // white wouldn't show up on these
+
+function drawMark(parent, color, transform = "") {
+  const [tag, shape] = MARKS[color];
+  svg(tag, { ...shape, fill: DARK_MARKS.includes(color) ? "#1a1412" : "#fff", transform, class: "peg-mark", "pointer-events": "none" }, parent);
 }
 
 // The board's wood: muted grain from stretched noise, wavered a little, on a warm gradient. Drawn as an

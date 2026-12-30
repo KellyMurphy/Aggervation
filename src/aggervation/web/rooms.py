@@ -382,16 +382,18 @@ class Room(RoomViews):
             raise RoomError("Slow down a little, then try again")
         recent.append(now)
         self.chat_times[token] = recent
-        line = {
-            "id": (self.chat[-1]["id"] + 1) if self.chat else 1,
-            "name": member.name,
-            "color": member.seat,
-            "text": text,
-            "at": time.time(),
-        }
+        self.last_human = now
+        return self._add_chat({"name": member.name, "color": member.seat, "text": text})
+
+    def admin_say(self, text: str) -> dict:
+        """Add a message from the admin portal. It doesn't count as someone playing (last_human), so an
+        abandoned game still times out."""
+        return self._add_chat({"name": "Admin", "color": None, "text": text, "admin": True})
+
+    def _add_chat(self, said: dict) -> dict:
+        line = {"id": (self.chat[-1]["id"] + 1) if self.chat else 1, **said, "at": time.time()}
         self.chat.append(line)
         del self.chat[:-settings.CHAT_KEEP]
-        self.last_human = now
         # Saved with the game, but not _touch(): a chat must never hold up the computer's turn.
         self.dirty = True
         return line
@@ -883,6 +885,7 @@ def _saved_chat(lines) -> list[dict]:
                 "color": color if color in ALL_COLORS else None,
                 "text": str(line["text"])[:settings.CHAT_MAX],
                 "at": float(line["at"]),
+                **({"admin": True} if line.get("admin") is True else {}),
             })
         except (AttributeError, KeyError, TypeError, ValueError):
             continue

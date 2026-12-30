@@ -46,6 +46,7 @@ function renderLobby() {
     if (seat.kind === "human" && !seat.connected) name += " - disconnected";
     who.innerHTML = `<span class="color">${title(color)}</span> <span class="name"></span>`;
     who.querySelector(".name").textContent = name;
+    addMarkKey(who, color);
     row.appendChild(who);
 
     const button = (label, msg) => {

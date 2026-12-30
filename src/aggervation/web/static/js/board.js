@@ -84,7 +84,7 @@ function drawPieces() {
       peg.setAttribute("stroke", "#231f20"); peg.setAttribute("stroke-width", 5);
       svg("title", {}, peg).textContent = `${title(p.color)}'s peg is blocking its start spot: nothing can pass it`;
     }
-    svg("circle", { cx: x - 4, cy: y - 4, r: 3, fill: "#fff", "pointer-events": "none" }, gPegs);
+    drawPegTop(gPegs, p.color, x, y);
     if (chosen.has(k)) svg("circle", { cx: x, cy: y, r: RING_R, class: "ring-chosen" }, gPegs);
     else if (selectable.has(k)) svg("circle", { cx: x, cy: y, r: RING_R, class: "ring-select" }, gPegs);
     if (selectable.has(k) || chosen.has(k)) {

@@ -119,6 +119,8 @@ code { background: #0004; padding: 0 0.3em; border-radius: 4px; }
 }
 
 /* Bug report review: status + comment, and filtering the list */
+.message { display: flex; gap: 0.5em; margin-top: 0.8em; }
+.message input { flex: 1; min-width: 0; }
 .filters { display: flex; gap: 1em; align-items: center; margin-bottom: 0.5em; font-size: 0.9em; }
 .filters select, .review select { font: inherit; padding: 0.25em 0.4em; border-radius: 6px; margin-left: 0.3em; }
 .status { display: inline-block; padding: 0.1em 0.5em; border-radius: 999px; font-size: 0.85em; white-space: nowrap; }

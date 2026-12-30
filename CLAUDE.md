@@ -91,7 +91,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   and stale requests are rejected. Card and move choices are sent as **indexes** into the server's lists.
   A joker is sent with `as` (the rank it's played as); its moves are listed per rank in the view's `joker`.
   Chat (`Room.say`) is kept in `room.chat` and sent as its own `chat` message, not in the view, so a
-  message doesn't redraw the table. It sets `dirty` but not `_touch()`, so chatting never delays a computer's turn.
+  message doesn't redraw the table. The admin portal's message to all rooms (`Room.admin_say`) goes there too, marked `admin`. It sets `dirty` but not `_touch()`, so chatting never delays a computer's turn.
 - `web/server.py`: HTTP and `/ws/{code}`. Each client message is dispatched by `handle()` and followed by
   `broadcast()`, which sends every socket its own view. A background `computer_turns()` loop (every 0.25s)
   plays bot turns, ends hand reviews, cleans up abandoned rooms, and every 2s saves changed rooms to disk.
@@ -136,7 +136,7 @@ top: `selection`/`view`/`main` for pygame, and `web/*` for the site.
   load time, and any function once the page has loaded. `theme.js` (which theme to show, and `SEASONS`, the ones everyone is switched to once a year) runs in the `<head>`, on the What's new page too. `common.js` (shared state and helpers) comes first after it and
   `main.js` (start-up) last. A new file must be added to `index.html` (a test checks this). The files:
   `boardart` (the empty board: wood, holes, engraving) and `peganim` (pegs travelling hole by hole), which the
-  admin viewer uses too, so they must use nothing from the other files, `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
+  admin viewer uses too, so they must use nothing from the other files, `pegmarks` (the "Marks on pegs" checkbox; the shapes are in `boardart`), `home`, `connection` (the socket and `onState`), `screens` (lobby, dialogs, saved games, reports), `table`
   (turn messages and each seat's cards), `board` (SVG from `/api/layout`), `moves` (peg animation, blocker
   gates), `effects` (confetti, dealing, jack and fold announcements), `play` (choosing a card and pegs),
   `chat`, `awake` (keeps a phone's screen on during a game),

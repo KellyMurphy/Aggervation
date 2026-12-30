@@ -145,6 +145,9 @@ Then open http://localhost:8500.
   The bars flash when it first comes out. A card you can't play because of a blocker says so when you tap it.
 - When a jacked player lays their card, the jack zooms out from the player who played it with
   "Jacked by ..." (or "... jacked by ..." for everyone else), then zooms back.
+- **Marks on pegs**, a checkbox in the waiting room and beside the board, puts a shape on each colour's pegs and beside
+  each name, for anyone who finds the colours hard to tell apart: red dot, green plus, orange triangle, blue ring,
+  yellow bar, purple square. It's each player's own choice, remembered by their browser, and off to start with.
 - Several looks, picked in the waiting room or changed during play with **Your theme** (each player's own choice, remembered by their browser; other players' views stay unchanged):
   **Winter Wonderland** is a snowy version of Up North. It and the holiday themes take over by themselves; see
   [Theme schedule](#theme-schedule).
@@ -222,6 +225,7 @@ The same server runs an admin portal on its own port: http://localhost:8501. It 
 
 - **Games in progress** lists every game with its players, hand and last activity. Click one to watch it live
   with every hand face up. You can step back through everything played so far; tick **Follow live** to catch up.
+  **Send to all rooms**, under the list, puts a message from "Admin" in the chat of every game, waiting rooms included.
 - **Bug reports** lists the reports players sent. Click one to see the description and replay the game from
   the first deal: step one play at a time (arrow keys), jump a whole hand (Page Up / Page Down), drag the slider,
   or click any line in the list of plays. It opens at the moment the report was sent.

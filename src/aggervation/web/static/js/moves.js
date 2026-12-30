@@ -9,7 +9,7 @@ let moving = null; // the move being shown (see animateLegs in peganim.js)
 function startMoveAnimation(legs) {
   stopMoveAnimation();
   if (!layout || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-  moving = animateLegs(legs, gAnim, holeXY, () => { moving = null; render(); });
+  moving = animateLegs(legs, gAnim, holeXY, () => { moving = null; render(); }, drawPegTop);
   return moving.total;
 }
 
